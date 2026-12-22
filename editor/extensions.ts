@@ -11,40 +11,9 @@ import { LinearTaskList } from "./task-list";
 import { LinearTable } from "./table";
 import Image from "@tiptap/extension-image";
 import { Placeholder } from "@tiptap/extensions";
-import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
-import { createLowlight } from "lowlight";
-import bash from "highlight.js/lib/languages/bash";
-import c from "highlight.js/lib/languages/c";
-import cpp from "highlight.js/lib/languages/cpp";
-import csharp from "highlight.js/lib/languages/csharp";
-import css from "highlight.js/lib/languages/css";
-import diff from "highlight.js/lib/languages/diff";
-import dockerfile from "highlight.js/lib/languages/dockerfile";
-import go from "highlight.js/lib/languages/go";
-import ini from "highlight.js/lib/languages/ini";
-import java from "highlight.js/lib/languages/java";
-import javascript from "highlight.js/lib/languages/javascript";
-import json from "highlight.js/lib/languages/json";
-import kotlin from "highlight.js/lib/languages/kotlin";
-import markdown from "highlight.js/lib/languages/markdown";
-import php from "highlight.js/lib/languages/php";
-import python from "highlight.js/lib/languages/python";
-import ruby from "highlight.js/lib/languages/ruby";
-import rust from "highlight.js/lib/languages/rust";
-import shell from "highlight.js/lib/languages/shell";
-import sql from "highlight.js/lib/languages/sql";
-import swift from "highlight.js/lib/languages/swift";
-import typescript from "highlight.js/lib/languages/typescript";
-import xml from "highlight.js/lib/languages/xml";
-import yaml from "highlight.js/lib/languages/yaml";
+import { HighlightedCodeBlock } from "./code-highlight";
 import { RawHtmlBlock, RawHtmlInline } from "./nodes/raw-html";
 import { Callouts } from "./callouts";
-
-export const lowlight = createLowlight({
-  bash, c, cpp, csharp, css, diff, dockerfile, go, ini, java, javascript, json, kotlin,
-  markdown, php, python, ruby, rust, shell, sql, swift, typescript, xml, yaml,
-});
-lowlight.registerAlias({ bash: ["sh", "zsh"], javascript: ["js", "jsx"], typescript: ["ts", "tsx"], xml: ["html"], yaml: ["yml"], ini: ["toml"] });
 
 /** http(s), mailto, in-page anchors and relative paths; never javascript:, data:, etc. */
 export function isAllowedUri(url: string): boolean {
@@ -65,7 +34,7 @@ export interface ExtensionOptions {
 // visible editor parse and serialize identically.
 export function createExtensions(options: ExtensionOptions = {}): AnyExtension[] {
   const { codeBlockView, resolveImageSrc } = options;
-  const codeBlock = codeBlockView ? CodeBlockLowlight.extend({ addNodeView: () => codeBlockView }) : CodeBlockLowlight;
+  const codeBlock = codeBlockView ? HighlightedCodeBlock.extend({ addNodeView: () => codeBlockView }) : HighlightedCodeBlock;
   // The DOM shows a loadable URL, but copy/paste must carry the path written in the
   // file, or a cut-and-paste would save a short-lived preview URL into the Markdown.
   const image = Image.extend({
@@ -85,14 +54,14 @@ export function createExtensions(options: ExtensionOptions = {}): AnyExtension[]
   });
   return [
     StarterKit.configure({
-      codeBlock: false, // replaced by CodeBlockLowlight
+      codeBlock: false, // replaced by HighlightedCodeBlock (./code-highlight.ts)
       underline: false, // Markdown has no underline syntax
       trailingNode: false, // an extra empty paragraph would change the saved file
       orderedList: false, // replaced by FixedOrderedList
       // Tiptap's default scheme allowlist (blocks javascript:, keeps tel:, ftp: …) decides which hrefs render live.
       link: { openOnClick: false, autolink: true, linkOnPaste: true },
     }),
-    codeBlock.configure({ lowlight, defaultLanguage: null }),
+    codeBlock.configure({ defaultLanguage: null }),
     FixedOrderedList, // see ./ordered-list.ts
     LinearTaskList, // see ./task-list.ts
     TaskItem.configure({ nested: true }),
