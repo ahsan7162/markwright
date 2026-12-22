@@ -3,6 +3,7 @@
 import type { AnyExtension, NodeViewRenderer } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { Markdown } from "@tiptap/markdown";
+import { Marked, type marked } from "marked";
 import { TableKit } from "@tiptap/extension-table";
 import { TaskItem } from "@tiptap/extension-list";
 import { FixedOrderedList } from "./ordered-list";
@@ -102,6 +103,9 @@ export function createExtensions(options: ExtensionOptions = {}): AnyExtension[]
     RawHtmlInline,
     Callouts,
     Placeholder.configure({ placeholder: options.placeholder ?? "Type / for blocks" }),
-    Markdown.configure({ indentation: { style: "space", size: 2 }, markedOptions: { gfm: true } }),
+    // Each editor gets its own parser. On the shared global `marked`, every editor adds its
+    // tokenizers again and destroy() never removes them, so parsing slowed down with every
+    // file opened. (Tiptap types the option as the global; a Marked instance has the same API.)
+    Markdown.configure({ marked: new Marked() as unknown as typeof marked, indentation: { style: "space", size: 2 }, markedOptions: { gfm: true } }),
   ];
 }
