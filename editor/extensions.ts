@@ -4,8 +4,10 @@ import type { AnyExtension, NodeViewRenderer } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { Markdown } from "@tiptap/markdown";
 import { TableKit } from "@tiptap/extension-table";
-import { TaskItem, TaskList } from "@tiptap/extension-list";
+import { TaskItem } from "@tiptap/extension-list";
 import { FixedOrderedList } from "./ordered-list";
+import { LinearTaskList } from "./task-list";
+import { LinearTable } from "./table";
 import Image from "@tiptap/extension-image";
 import { Placeholder } from "@tiptap/extensions";
 import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
@@ -91,9 +93,10 @@ export function createExtensions(options: ExtensionOptions = {}): AnyExtension[]
     }),
     codeBlock.configure({ lowlight, defaultLanguage: null }),
     FixedOrderedList, // see ./ordered-list.ts
-    TaskList,
+    LinearTaskList, // see ./task-list.ts
     TaskItem.configure({ nested: true }),
-    TableKit.configure({ table: { resizable: false } }),
+    LinearTable.configure({ resizable: false }), // see ./table.ts; TableKit adds the rest in the same order
+    TableKit.configure({ table: false }),
     image.configure({ inline: true }),
     RawHtmlBlock,
     RawHtmlInline,
