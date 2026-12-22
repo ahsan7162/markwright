@@ -184,7 +184,7 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
       return;
     }
     setNotice(null);
-    session.remount(text, true);
+    session.remount(text, true, opened);
     setMode("rich");
   };
 
@@ -294,10 +294,10 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
       <div className="min-h-0 flex-1 overflow-y-auto">
         {mode === "source" ? (
           <SourceEditor key={`s${phase.mountId}`} text={sourceSeed || phase.text} writer={session.writer} onDirty={session.markDirty} />
-        ) : gated ? (
+        ) : !phase.opened.ok ? (
           <Original />
         ) : (
-          <RichEditor key={`r${phase.mountId}`} text={phase.text} resolveImageSrc={resolveImageSrc} writer={session.writer} onDirty={session.markDirty} onOpenLink={openLink} />
+          <RichEditor key={`r${phase.mountId}`} text={phase.text} opened={phase.opened} resolveImageSrc={resolveImageSrc} writer={session.writer} onDirty={session.markDirty} onOpenLink={openLink} />
         )}
       </div>
     </div>

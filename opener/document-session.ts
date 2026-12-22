@@ -3,7 +3,7 @@
 // touches editor state directly.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { useSdk } from "@get-bb/plugin-sdk/app";
-import { openDocument, type GateReason } from "../fidelity/document";
+import { openDocument, type GateReason, type Opened } from "../fidelity/document";
 import type { ResolvedFile } from "./resolve-file";
 
 type Sdk = ReturnType<typeof useSdk>;
@@ -24,7 +24,8 @@ export interface Writer {
 export type Phase =
   | { kind: "loading" }
   | { kind: "error"; message: string }
-  | { kind: "ready"; text: string; gate: GateReason | null; mountId: number; startDirty: boolean };
+  /** `opened` is the one parse of `text` for this mount; the rich editor reuses it. */
+  | { kind: "ready"; text: string; opened: Opened; gate: GateReason | null; mountId: number; startDirty: boolean };
 
 export type SaveStatus = "saved" | "unsaved" | "saving" | "conflict" | "failed";
 
@@ -70,11 +71,6 @@ function clearDraft(file: ResolvedFile) {
   }
 }
 
-const gateOf = (text: string): GateReason | null => {
-  const opened = openDocument(text);
-  return opened.ok ? null : opened.reason;
-};
-
 export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave: boolean) {
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const [status, setStatus] = useState<SaveStatus>("saved");
@@ -103,9 +99,10 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     return result;
   }, [sdk, file]);
 
-  const mount = useCallback((text: string, startDirty = false) => {
+  // Parse once per mount. A caller that already opened `text` passes the result in.
+  const mount = useCallback((text: string, startDirty = false, opened: Opened = openDocument(text)) => {
     mountId.current += 1;
-    setPhase({ kind: "ready", text, gate: gateOf(text), mountId: mountId.current, startDirty });
+    setPhase({ kind: "ready", text, opened, gate: opened.ok ? null : opened.reason, mountId: mountId.current, startDirty });
   }, []);
 
   useEffect(() => {

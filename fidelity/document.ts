@@ -140,6 +140,8 @@ export type Opened =
   | { ok: true; body: string; frontMatter: string; baseline: Baseline; doc: PMNode }
   | { ok: false; reason: GateReason };
 
+export type Editable = Extract<Opened, { ok: true }>;
+
 // Blocks that mean something even with no text.
 const MEANINGFUL_WHEN_EMPTY = new Set(["horizontalRule", "table", "codeBlock", "rawHtmlBlock", "heading"]);
 
@@ -288,6 +290,26 @@ export function openDocument(text: string, codec: MarkdownCodec = sharedCodec())
       endsWithNewline: parts.body === "" || parts.body.endsWith("\n"),
     },
   };
+}
+
+/**
+ * The baseline of `opened`, for an editor loaded from `opened.doc.toJSON()`.
+ *
+ * ProseMirror compares node types by identity, so the shared parser's nodes never
+ * `eq` an editor's own. Rather than parse the file a second time in the editor's
+ * schema, take the editor's blocks: they are the same blocks, in the same order.
+ * Null when the editor's document is not exactly what was parsed; never save then.
+ */
+export function adoptBaseline(opened: Editable, doc: PMNode): Baseline | null {
+  if (doc !== opened.doc && JSON.stringify(doc.toJSON()) !== JSON.stringify(opened.doc.toJSON())) return null;
+  const nodes = contentNodes(doc);
+  let at = 0;
+  const segments = opened.baseline.segments.map((segment) => {
+    const own = nodes.slice(at, at + segment.nodes.length);
+    at += segment.nodes.length;
+    return { ...segment, nodes: own };
+  });
+  return at === nodes.length ? { ...opened.baseline, segments } : null;
 }
 
 /** The full file text for `doc`. Untouched blocks keep their original bytes. */

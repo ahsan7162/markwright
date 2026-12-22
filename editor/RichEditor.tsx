@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "rea
 import { EditorContent, ReactNodeViewRenderer, useEditor, useEditorState } from "@tiptap/react";
 import type { Editor } from "@tiptap/core";
 import { NodeSelection } from "@tiptap/pm/state";
-import { createCodec, openDocument, saveDocument, type Baseline, type MarkdownCodec } from "../fidelity/document";
+import { adoptBaseline, createCodec, openDocument, saveDocument, type Baseline, type Editable, type MarkdownCodec } from "../fidelity/document";
 import { DOCUMENT_TEMPLATES, fillTemplate } from "../templates/documents";
 import type { Writer } from "../opener/document-session";
 import { filterCatalog, markdownNodes, type CatalogItem } from "./catalog";
@@ -22,6 +22,8 @@ type Prompt = { kind: "link" | "image"; anchor: Anchor; initial: string };
 export interface RichEditorProps {
   /** Full file text at mount; a new text remounts the editor (parent keys it). */
   text: string;
+  /** `text`, already opened by the session: the editor never parses it again on mount. */
+  opened: Editable;
   resolveImageSrc(src: string): string;
   writer: MutableRefObject<Writer | null>;
   onDirty(): void;
@@ -39,8 +41,8 @@ export function RichEditor(props: RichEditorProps) {
   const container = useRef<HTMLDivElement>(null);
   const live = useRef(props);
   live.current = props;
-  const opened = useMemo(() => openDocument(props.text), [props.text]);
-  const [frontMatter, setFrontMatter] = useState(opened.ok ? opened.frontMatter : "");
+  const { opened } = props;
+  const [frontMatter, setFrontMatter] = useState(opened.frontMatter);
   const fidelity = useRef<{ codec: MarkdownCodec; baseline: Baseline } | null>(null);
 
   const [menu, setMenuState] = useState<Menu | null>(null);
@@ -70,7 +72,7 @@ export function RichEditor(props: RichEditorProps) {
   const editor = useEditor({
     extensions,
     // Load the exact document the fidelity layer parsed, not a second parse by Tiptap.
-    content: opened.ok ? opened.doc.toJSON() : "",
+    content: opened.doc.toJSON(),
     immediatelyRender: true,
     shouldRerenderOnTransaction: false,
     editorProps: {
@@ -92,10 +94,10 @@ export function RichEditor(props: RichEditorProps) {
     },
     onCreate: ({ editor: created }) => {
       const codec = createCodec(created);
-      const own = openDocument(live.current.text, codec);
       // Safety net: never save from an editor whose document differs from what was parsed,
       // or the first autosave could rewrite (or empty) the file.
-      if (own.ok && created.state.doc.eq(own.doc)) fidelity.current = { codec, baseline: own.baseline };
+      const baseline = adoptBaseline(live.current.opened, created.state.doc);
+      if (baseline) fidelity.current = { codec, baseline };
       else {
         created.setEditable(false);
         setUnsafe(true);
@@ -233,7 +235,7 @@ export function RichEditor(props: RichEditorProps) {
         if (!own) return false;
         const reopened = openDocument(text, own.codec);
         if (!reopened.ok) return false;
-        const next = own.codec.parse(reopened.body);
+        const next = reopened.doc; // already parsed with this editor's codec
         const { doc } = editor.state;
         own.baseline = reopened.baseline;
         setFrontMatter(reopened.frontMatter);
