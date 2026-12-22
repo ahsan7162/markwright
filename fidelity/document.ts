@@ -244,7 +244,26 @@ function unsupportedReason(tokens: LexToken[], links: Record<string, unknown>): 
   return null;
 }
 
-export function openDocument(text: string, codec: MarkdownCodec = sharedCodec()): Opened {
+/** Work already done for this text, so opening it again repeats none of it. */
+export interface OpenHints {
+  /**
+   * The baseline this text was saved or changed from. A block whose source is
+   * unchanged keeps its parse and its passed stability check: both depend only on
+   * that source. Its nodes must come from `codec`'s schema.
+   */
+  previous?: Baseline;
+  /** A parse of the body already made with `codec` (a save's final proof). Used only for that exact body. */
+  parsed?: Proof | null;
+}
+
+export interface Proof {
+  body: string;
+  doc: PMNode;
+  /** codec.serialize of the doc's content nodes, when the save already made it. */
+  canonical?: string;
+}
+
+export function openDocument(text: string, codec: MarkdownCodec = sharedCodec(), hints: OpenHints = {}): Opened {
   if (utf8Length(text) > MAX_RICH_BYTES) return { ok: false, reason: "too-large" };
   const parts = splitFile(text);
   const { tokens, links } = codec.lex(parts.body);
@@ -252,24 +271,33 @@ export function openDocument(text: string, codec: MarkdownCodec = sharedCodec())
   const unsupported = unsupportedReason(tokens, links);
   if (unsupported) return { ok: false, reason: unsupported };
 
+  const known = new Map<string, PMNode[]>();
+  for (const segment of hints.previous?.segments ?? []) known.set(segment.raw, segment.nodes);
+
   let lead = "";
   const segments: Segment[] = [];
+  const proven = new Set<Segment>();
   for (const token of tokens) {
-    const nodes = token.type === "space" ? [] : contentNodes(codec.parse(token.raw));
+    const reused = token.type === "space" ? undefined : known.get(token.raw);
+    const nodes = token.type === "space" ? [] : (reused ?? contentNodes(codec.parse(token.raw)));
     const last = segments[segments.length - 1];
     if (nodes.length === 0) {
       if (last) last.trail += token.raw;
       else lead += token.raw;
     } else {
-      segments.push({ raw: token.raw, trail: "", nodes });
+      const segment = { raw: token.raw, trail: "", nodes };
+      segments.push(segment);
+      if (reused) proven.add(segment);
     }
   }
 
-  const doc = codec.parse(parts.body);
+  const doc = hints.parsed?.body === parts.body ? hints.parsed.doc : codec.parse(parts.body);
   const docNodes = contentNodes(doc);
   if (!sameNodes(segments.flatMap((segment) => segment.nodes), docNodes)) return { ok: false, reason: "structure" };
   // Every block must survive serialize → parse, or editing it would lose content.
+  // A block reused from `previous` already passed this check with the same source.
   for (const segment of segments) {
+    if (proven.has(segment)) continue;
     if (!equivalent(contentNodes(codec.parse(serializeBlocks(segment.nodes, codec))), segment.nodes)) {
       return { ok: false, reason: "unstable" };
     }
@@ -286,7 +314,7 @@ export function openDocument(text: string, codec: MarkdownCodec = sharedCodec())
       original: text,
       lead,
       segments,
-      canonical: codec.serialize(docNodes),
+      canonical: (doc === hints.parsed?.doc ? hints.parsed.canonical : undefined) ?? codec.serialize(docNodes),
       endsWithNewline: parts.body === "" || parts.body.endsWith("\n"),
     },
   };
@@ -314,16 +342,32 @@ export function adoptBaseline(opened: Editable, doc: PMNode): Baseline | null {
 
 /** The full file text for `doc`. Untouched blocks keep their original bytes. */
 export function saveDocument(doc: PMNode, baseline: Baseline, codec: MarkdownCodec = sharedCodec()): string {
-  const current = contentNodes(doc);
-  if (codec.serialize(current) === baseline.canonical) return baseline.original;
-  const body = reuseBlocks(current, baseline, codec) ?? canonicalBody(current, baseline, codec);
-  return joinFile(baseline.parts, body);
+  return saveWithProof(doc, baseline, codec).text;
 }
 
-function canonicalBody(current: PMNode[], baseline: Baseline, codec: MarkdownCodec): string {
+export interface Saved {
+  text: string;
+  /** The parse of the new body that the final proof made; pass it to openDocument as `parsed`. */
+  proof: Proof | null;
+}
+
+/** saveDocument, also returning the parse its final "re-parses equivalent" proof made. */
+export function saveWithProof(doc: PMNode, baseline: Baseline, codec: MarkdownCodec = sharedCodec()): Saved {
+  const current = contentNodes(doc);
+  const serialized = codec.serialize(current);
+  if (serialized === baseline.canonical) return { text: baseline.original, proof: null };
+  const proven = reuseBlocks(current, baseline, codec) ?? canonicalBody(current, baseline, codec);
+  if (!proven.doc) return { text: joinFile(baseline.parts, proven.body), proof: null };
+  // Equal nodes serialize to the same text, so the new baseline's canonical form is already known.
+  const canonical = sameNodes(contentNodes(proven.doc), current) ? serialized : undefined;
+  return { text: joinFile(baseline.parts, proven.body), proof: { body: proven.body, doc: proven.doc, canonical } };
+}
+
+function canonicalBody(current: PMNode[], baseline: Baseline, codec: MarkdownCodec): { body: string; doc: PMNode | null } {
   const cleaned = withNewline(serializeBlocks(current, codec), baseline.endsWithNewline);
-  if (equivalent(contentNodes(codec.parse(cleaned)), current)) return cleaned;
-  return withNewline(codec.serialize(current), baseline.endsWithNewline);
+  const parsed = codec.parse(cleaned);
+  if (equivalent(contentNodes(parsed), current)) return { body: cleaned, doc: parsed };
+  return { body: withNewline(codec.serialize(current), baseline.endsWithNewline), doc: null };
 }
 
 function withNewline(text: string, endsWithNewline: boolean): string {
@@ -334,7 +378,7 @@ function blankLineAfter(text: string): string {
   return text.replace(/\n*$/, "\n\n");
 }
 
-function reuseBlocks(current: PMNode[], baseline: Baseline, codec: MarkdownCodec): string | null {
+function reuseBlocks(current: PMNode[], baseline: Baseline, codec: MarkdownCodec): { body: string; doc: PMNode } | null {
   const { segments } = baseline;
   const original = segments.flatMap((segment, si) => segment.nodes.map((node, ni) => ({ node, si, ni })));
   const curToOrig = matchNodes(
@@ -387,7 +431,8 @@ function reuseBlocks(current: PMNode[], baseline: Baseline, codec: MarkdownCodec
     }
   });
 
-  return equivalent(contentNodes(codec.parse(out)), current) ? out : null;
+  const parsed = codec.parse(out);
+  return equivalent(contentNodes(parsed), current) ? { body: out, doc: parsed } : null;
 }
 
 /** Serialize blocks one at a time, dropping escapes the parser doesn't need. */

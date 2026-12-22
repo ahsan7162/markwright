@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "rea
 import { EditorContent, ReactNodeViewRenderer, useEditor, useEditorState } from "@tiptap/react";
 import type { Editor } from "@tiptap/core";
 import { NodeSelection } from "@tiptap/pm/state";
-import { adoptBaseline, createCodec, openDocument, saveDocument, type Baseline, type Editable, type MarkdownCodec } from "../fidelity/document";
+import { adoptBaseline, createCodec, openDocument, saveWithProof, type Baseline, type Editable, type MarkdownCodec, type Saved } from "../fidelity/document";
 import { DOCUMENT_TEMPLATES, fillTemplate } from "../templates/documents";
 import type { Writer } from "../opener/document-session";
 import { filterCatalog, markdownNodes, type CatalogItem } from "./catalog";
@@ -44,6 +44,8 @@ export function RichEditor(props: RichEditorProps) {
   const { opened } = props;
   const [frontMatter, setFrontMatter] = useState(opened.frontMatter);
   const fidelity = useRef<{ codec: MarkdownCodec; baseline: Baseline } | null>(null);
+  // The last text getText() produced, with the parse its save proof made.
+  const lastSave = useRef<Saved | null>(null);
 
   const [menu, setMenuState] = useState<Menu | null>(null);
   const menuRef = useRef<Menu | null>(null);
@@ -228,12 +230,14 @@ export function RichEditor(props: RichEditorProps) {
     props.writer.current = {
       getText: () => {
         const own = fidelity.current;
-        return own ? saveDocument(editor.state.doc, own.baseline, own.codec) : live.current.text;
+        if (!own) return live.current.text;
+        lastSave.current = saveWithProof(editor.state.doc, own.baseline, own.codec);
+        return lastSave.current.text;
       },
       applyExternal: (text) => {
         const own = fidelity.current;
         if (!own) return false;
-        const reopened = openDocument(text, own.codec);
+        const reopened = openDocument(text, own.codec, { previous: own.baseline });
         if (!reopened.ok) return false;
         const next = reopened.doc; // already parsed with this editor's codec
         const { doc } = editor.state;
@@ -255,8 +259,12 @@ export function RichEditor(props: RichEditorProps) {
       },
       saved: (text) => {
         const own = fidelity.current;
-        if (!own) return;
-        const reopened = openDocument(text, own.codec);
+        const last = lastSave.current;
+        lastSave.current = null;
+        if (!own || text === own.baseline.original) return; // unchanged bytes: same baseline
+        // Re-baseline on the written text. Only new or edited blocks are parsed and
+        // checked again; the whole-body parse is the one the save's proof just made.
+        const reopened = openDocument(text, own.codec, { previous: own.baseline, parsed: last?.text === text ? last.proof : null });
         if (reopened.ok) own.baseline = reopened.baseline;
       },
     };
