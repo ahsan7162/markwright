@@ -467,40 +467,76 @@ function removeNeedlessEscapes(markdown: string, node: PMNode, codec: MarkdownCo
   return out;
 }
 
+/** The most cells an exact longest-common-subsequence table may have (256 KB, about 255 × 255 blocks). */
+export const MAX_LCS_CELLS = 1 << 16;
+
+interface Gap {
+  oLo: number;
+  oHi: number;
+  cLo: number;
+  cHi: number;
+  byIdentity: boolean;
+}
+
 /**
  * For each current node, the index of the equal original node it continues, or -1.
- * Longest common subsequence after trimming the shared prefix and suffix, which is
- * where nearly all of a typical edit's blocks are.
+ * Matches only increase, and every match is `eq`.
+ *
+ * Trim the shared prefix and suffix, which is where nearly all of a typical edit's
+ * blocks are. A small middle gets an exact longest common subsequence. A large one
+ * (edits far apart) is split by a patience diff: blocks that occur exactly once on
+ * each side, kept in order, then each gap between them is matched the same way.
+ * Untouched blocks are usually the very same objects as before, so they pair up by
+ * identity; a structural key is the fallback. Time and memory stay near linear: no
+ * table is ever larger than MAX_LCS_CELLS.
  */
-function matchNodes(original: readonly PMNode[], current: readonly PMNode[]): number[] {
+export function matchNodes(original: readonly PMNode[], current: readonly PMNode[]): number[] {
   const result = new Array<number>(current.length).fill(-1);
-  let start = 0;
-  while (start < original.length && start < current.length && original[start]!.eq(current[start]!)) {
-    result[start] = start;
-    start += 1;
+  const work: Gap[] = [{ oLo: 0, oHi: original.length, cLo: 0, cHi: current.length, byIdentity: true }];
+  for (let gap = work.pop(); gap; gap = work.pop()) {
+    let { oLo, oHi, cLo, cHi } = gap;
+    while (oLo < oHi && cLo < cHi && original[oLo]!.eq(current[cLo]!)) result[cLo++] = oLo++;
+    while (oLo < oHi && cLo < cHi && original[oHi - 1]!.eq(current[cHi - 1]!)) result[--cHi] = --oHi;
+    if (oLo === oHi || cLo === cHi) continue;
+    if ((oHi - oLo + 1) * (cHi - cLo + 1) <= MAX_LCS_CELLS) {
+      matchExactly(original, current, { oLo, oHi, cLo, cHi, byIdentity: false }, result);
+      continue;
+    }
+    const anchors = uniquePairs(original, current, { oLo, oHi, cLo, cHi, byIdentity: gap.byIdentity });
+    if (anchors.length > 0) {
+      let o = oLo;
+      let c = cLo;
+      for (const [ao, ac] of anchors) {
+        result[ac] = ao;
+        work.push({ oLo: o, oHi: ao, cLo: c, cHi: ac, byIdentity: gap.byIdentity });
+        o = ao + 1;
+        c = ac + 1;
+      }
+      work.push({ oLo: o, oHi, cLo: c, cHi, byIdentity: gap.byIdentity });
+    } else if (gap.byIdentity) {
+      work.push({ oLo, oHi, cLo, cHi, byIdentity: false });
+    } else {
+      matchGreedily(original, current, { oLo, oHi, cLo, cHi, byIdentity: false }, result);
+    }
   }
-  let endO = original.length;
-  let endC = current.length;
-  while (endO > start && endC > start && original[endO - 1]!.eq(current[endC - 1]!)) {
-    endO -= 1;
-    endC -= 1;
-    result[endC] = endO;
-  }
-  const n = endO - start;
-  const m = endC - start;
-  if (n === 0 || m === 0) return result;
+  return result;
+}
+
+/** Exact longest common subsequence of a gap small enough for a table. */
+function matchExactly(original: readonly PMNode[], current: readonly PMNode[], gap: Gap, result: number[]): void {
+  const n = gap.oHi - gap.oLo;
+  const m = gap.cHi - gap.cLo;
   const width = m + 1;
   const table = new Uint32Array((n + 1) * width);
+  const same = (i: number, j: number) => original[gap.oLo + i]!.eq(current[gap.cLo + j]!);
   for (let i = n - 1; i >= 0; i -= 1) {
     for (let j = m - 1; j >= 0; j -= 1) {
-      table[i * width + j] = original[start + i]!.eq(current[start + j]!)
-        ? table[(i + 1) * width + j + 1]! + 1
-        : Math.max(table[(i + 1) * width + j]!, table[i * width + j + 1]!);
+      table[i * width + j] = same(i, j) ? table[(i + 1) * width + j + 1]! + 1 : Math.max(table[(i + 1) * width + j]!, table[i * width + j + 1]!);
     }
   }
   for (let i = 0, j = 0; i < n && j < m; ) {
-    if (original[start + i]!.eq(current[start + j]!)) {
-      result[start + j] = start + i;
+    if (same(i, j)) {
+      result[gap.cLo + j] = gap.oLo + i;
       i += 1;
       j += 1;
     } else if (table[(i + 1) * width + j]! >= table[i * width + j + 1]!) {
@@ -509,5 +545,87 @@ function matchNodes(original: readonly PMNode[], current: readonly PMNode[]): nu
       j += 1;
     }
   }
-  return result;
+}
+
+// Nodes never change, so a node's key never does either.
+const structureKeys = new WeakMap<PMNode, string>();
+
+function structureKey(node: PMNode): string {
+  let key = structureKeys.get(node);
+  if (key === undefined) {
+    key = JSON.stringify(node.toJSON());
+    structureKeys.set(node, key);
+  }
+  return key;
+}
+
+const keyOf = (byIdentity: boolean): ((node: PMNode) => unknown) => (byIdentity ? (node) => node : structureKey);
+
+/** Equal pairs [original, current] whose key occurs once on each side, longest run in order. */
+function uniquePairs(original: readonly PMNode[], current: readonly PMNode[], gap: Gap): Array<[number, number]> {
+  const key = keyOf(gap.byIdentity);
+  const inOriginal = new Map<unknown, number>();
+  for (let o = gap.oLo; o < gap.oHi; o += 1) {
+    const k = key(original[o]!);
+    inOriginal.set(k, inOriginal.has(k) ? -1 : o);
+  }
+  const inCurrent = new Map<unknown, number>();
+  for (let c = gap.cLo; c < gap.cHi; c += 1) {
+    const k = key(current[c]!);
+    if ((inOriginal.get(k) ?? -1) >= 0) inCurrent.set(k, inCurrent.has(k) ? -1 : c);
+  }
+  // Map order is insertion order, so these come in current order.
+  const pairs: Array<[number, number]> = [];
+  for (const [k, c] of inCurrent) {
+    const o = inOriginal.get(k)!;
+    if (c >= 0 && original[o]!.eq(current[c]!)) pairs.push([o, c]);
+  }
+  return longestIncreasing(pairs);
+}
+
+/** The longest subsequence of pairs whose original indexes increase (patience sorting). */
+function longestIncreasing(pairs: ReadonlyArray<[number, number]>): Array<[number, number]> {
+  const tails: number[] = [];
+  const previous = new Array<number>(pairs.length);
+  pairs.forEach(([o], index) => {
+    let lo = 0;
+    let hi = tails.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (pairs[tails[mid]!]![0] < o) lo = mid + 1;
+      else hi = mid;
+    }
+    previous[index] = lo > 0 ? tails[lo - 1]! : -1;
+    tails[lo] = index;
+  });
+  const out: Array<[number, number]> = [];
+  for (let index = tails.length > 0 ? tails[tails.length - 1]! : -1; index >= 0; index = previous[index]!) out.push(pairs[index]!);
+  return out.reverse();
+}
+
+/** A large gap with no unique blocks: match each current block to the next equal original one. */
+function matchGreedily(original: readonly PMNode[], current: readonly PMNode[], gap: Gap, result: number[]): void {
+  const at = new Map<string, number[]>();
+  for (let o = gap.oLo; o < gap.oHi; o += 1) {
+    const k = structureKey(original[o]!);
+    const list = at.get(k);
+    if (list) list.push(o);
+    else at.set(k, [o]);
+  }
+  const cursor = new Map<string, number>();
+  let next = gap.oLo;
+  for (let c = gap.cLo; c < gap.cHi; c += 1) {
+    const k = structureKey(current[c]!);
+    const list = at.get(k);
+    if (!list) continue;
+    let index = cursor.get(k) ?? 0;
+    while (index < list.length && list[index]! < next) index += 1;
+    cursor.set(k, index);
+    const o = list[index];
+    if (o !== undefined && original[o]!.eq(current[c]!)) {
+      result[c] = o;
+      next = o + 1;
+      cursor.set(k, index + 1);
+    }
+  }
 }
