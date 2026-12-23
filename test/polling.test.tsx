@@ -5,7 +5,7 @@ import { act, renderHook } from "@testing-library/react";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import type { PluginFileOpenerProps } from "@get-bb/plugin-sdk/app";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MAX_POLL_MS, NUDGE_MS, POLL_MS, useDocumentSession, type WatchOptions, type Writer } from "../opener/document-session";
+import { AUTOSAVE_MS, MAX_POLL_MS, NUDGE_MS, POLL_MS, useDocumentSession, type WatchOptions, type Writer } from "../opener/document-session";
 import type { ResolvedFile } from "../opener/resolve-file";
 
 const file: ResolvedFile = {
@@ -58,13 +58,26 @@ function setup(initial = "# Doc\n", watch: WatchOptions = {}, options: { realtim
     return () => listeners.delete(args.callback);
   });
   const sdk = (options.realtime === false ? { files: { read, write } } : { files: { read, write }, subscribe }) as never;
-  const writer: Writer = { getText: () => disk.content, applyExternal: vi.fn(() => true), saved: vi.fn() };
+  let text = initial;
+  const writer: Writer = {
+    getText: () => text,
+    applyExternal: vi.fn((next: string) => {
+      text = next;
+      return true;
+    }),
+    saved: vi.fn(),
+  };
   const hook = renderHook((props: WatchOptions) => useDocumentSession(sdk, file, true, props), { initialProps: watch });
   let agent = 0;
   return {
     hook,
     reads,
+    write,
     writer,
+    type: (next: string) => {
+      text = next;
+      act(() => hook.result.current.markDirty());
+    },
     listeners,
     subscribe,
     mostOpen: () => mostOpen,
@@ -252,6 +265,29 @@ describe("checking the disk for outside edits", () => {
     await elapse(2000);
     expect(s.mostOpen()).toBe(1);
     expect(s.writer.applyExternal).toHaveBeenLastCalledWith("# Doc\n\nNewer.\n");
+  });
+});
+
+describe("a check that overlaps a save", () => {
+  it("is dropped, so it can't put the old text back", async () => {
+    const s = setup();
+    await ready(s);
+    s.slowReads(2000);
+    await elapse(POLL_MS - 500);
+    s.type("# Doc\n\nMine.\n"); // autosave in 800 ms
+    await elapse(500); // the poll starts reading the old text; it ends in 2 s
+    expect(s.reads.length).toBe(1);
+    await elapse(3000); // the save writes first, then the old read lands
+    expect(s.write).toHaveBeenCalledTimes(1);
+    expect(s.writer.applyExternal).not.toHaveBeenCalled();
+    expect(s.hook.result.current.status).toBe("saved");
+
+    s.type("# Doc\n\nMine, more.\n");
+    await elapse(AUTOSAVE_MS);
+    expect(s.write).toHaveBeenCalledTimes(2);
+    expect(s.write.mock.calls[1]![0]).toMatchObject({ expectedSha256: "sha_w1", content: "# Doc\n\nMine, more.\n" });
+    expect(s.hook.result.current.conflict).toBeNull();
+    expect(s.hook.result.current.status).toBe("saved");
   });
 });
 

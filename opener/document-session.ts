@@ -113,6 +113,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
   const conflictRef = useRef<Conflict | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mountId = useRef(0);
+  const epoch = useRef(0); // bumps when a save or a choice moves `sha`; a read from before then is stale
 
   const setConflict = (next: Conflict | null) => {
     conflictRef.current = next;
@@ -159,6 +160,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
       if (saving.current) await saving.current;
       if (!file || !writer.current || (!dirty.current && !overwrite)) return;
       if (conflictRef.current && !overwrite) return; // autosave pauses until the user picks a side
+      epoch.current += 1;
       const run = (async () => {
         const startVersion = version.current;
         const text = writer.current!.getText();
@@ -236,8 +238,10 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
   // Outside edits: read the file and compare. True when the disk had moved on.
   const checkOnce = useCallback(async (): Promise<boolean> => {
     if (!file || saving.current || document.visibilityState !== "visible") return false;
+    const at = epoch.current;
     const result = await read().catch(() => null);
-    if (!result || result.sha256 === sha.current) return false;
+    // A save that ran meanwhile may have written after this read: its result says nothing new.
+    if (!result || epoch.current !== at || saving.current || result.sha256 === sha.current) return false;
     if (result.content === savedText.current) {
       sha.current = result.sha256;
       return true;
@@ -377,6 +381,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
   const takeTheirs = useCallback(() => {
     const disk = conflictRef.current;
     if (!disk || disk.diskText === null) return;
+    epoch.current += 1;
     sha.current = disk.diskSha;
     savedText.current = disk.diskText;
     dirty.current = false;
