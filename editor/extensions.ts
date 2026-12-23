@@ -5,8 +5,8 @@ import StarterKit from "@tiptap/starter-kit";
 import { Markdown } from "@tiptap/markdown";
 import { Marked, type marked } from "marked";
 import { TableKit } from "@tiptap/extension-table";
-import { TaskItem } from "@tiptap/extension-list";
 import { FixedOrderedList } from "./ordered-list";
+import { QuietTaskItem } from "./task-item";
 import { LinearTaskList } from "./task-list";
 import { LinearTable } from "./table";
 import Image from "@tiptap/extension-image";
@@ -65,7 +65,7 @@ export function createExtensions(options: ExtensionOptions = {}): AnyExtension[]
     codeBlock.configure({ defaultLanguage: null }),
     FixedOrderedList, // see ./ordered-list.ts
     LinearTaskList, // see ./task-list.ts
-    TaskItem.configure({ nested: true }),
+    QuietTaskItem.configure({ nested: true }), // see ./task-item.ts
     LinearTable.configure({ resizable: false }), // see ./table.ts; TableKit adds the rest in the same order
     TableKit.configure({ table: false }),
     image.configure({ inline: true }),
