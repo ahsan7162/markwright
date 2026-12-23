@@ -332,7 +332,7 @@ export function RichEditor(props: RichEditorProps) {
         if (!own || text === own.baseline.original) return; // unchanged bytes: same baseline
         // Re-baseline on the written text. Only new or edited blocks are parsed and
         // checked again; the whole-body parse is the one the save's proof just made.
-        const reopened = openDocument(text, own.codec, { previous: own.baseline, parsed: last?.text === text ? last.proof : null });
+        const reopened = openDocument(text, own.codec, { previous: own.baseline, parsed: last?.text === text ? last.proof : null, doc: last?.doc });
         if (reopened.ok) own.baseline = reopened.baseline;
       },
     };

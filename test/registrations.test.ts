@@ -3,7 +3,7 @@ import { marked as globalMarked } from "marked";
 import { describe, expect, it } from "vitest";
 import { createExtensions } from "../editor/extensions";
 
-// Block rules marked runs at every block: ordered list, task list and table.
+// Block rules marked runs at every block: table, and blocks kept as their source.
 type Rules = { defaults: { extensions?: { block?: unknown[] } | null } };
 const blockRules = (instance: Rules) => instance.defaults.extensions?.block?.length ?? 0;
 
@@ -19,7 +19,7 @@ describe("parser rules", () => {
       counts.push(blockRules(instance));
       editor.destroy();
     }
-    expect(counts).toEqual(Array(8).fill(1));
+    expect(counts).toEqual(Array(8).fill(2));
     expect(parsers.size).toBe(8);
     // Nothing lands on the global parser any more (it used to gain rules with every editor).
     expect(blockRules(globalMarked as unknown as Rules)).toBe(globalBefore);

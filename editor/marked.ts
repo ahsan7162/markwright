@@ -1,0 +1,89 @@
+// marked, set up for one editor.
+//
+// A reference link, `[text][ref]`, is kept as its source text, and so is each line that says
+// where one goes, `[ref]: https://…` (./nodes/raw-text.ts). marked would put the address
+// into the link and leave the line out, so a save couldn't write either back as it was.
+import { Lexer, Marked, Tokenizer, type MarkedOptions, type Token, type TokenizerThis, type Tokens } from "marked";
+import type { RawKind } from "./nodes/raw-text";
+
+/** What a parse has to know about the rest of the file, when it isn't given the whole file. */
+export interface ParseContext {
+  /** Names of references defined elsewhere, as `definitionLabel` and `referenceLabel` give them. */
+  labels?: Iterable<string>;
+}
+
+interface Scope extends ParseContext {
+  /** The first lexer of a parse is the one that reads it. Others only try something out. */
+  taken: boolean;
+}
+
+const scopes = new WeakMap<object, Scope>();
+
+/** Run `parse`, which parses once with `marked`, as if the text stood in the file `context` describes. */
+export function parseIn<T>(marked: object, context: ParseContext, parse: () => T): T {
+  scopes.set(marked, { ...context, taken: false });
+  try {
+    return parse();
+  } finally {
+    scopes.delete(marked);
+  }
+}
+
+const labelOf = (written: string) => written.replace(/\s+/g, " ").toLowerCase();
+
+/** The name a `[name]: https://…` line defines. */
+export function definitionLabel(raw: string): string | null {
+  const match = /^ {0,3}\[((?:\\[\s\S]|[^[\]\\])+)\]:/.exec(raw);
+  return match ? labelOf(match[1]!) : null;
+}
+
+const { reflink: REFERENCE, nolink: SHORT_REFERENCE } = Lexer.rules.inline.gfm;
+
+/** The name `[text][name]`, `[name][]` or `[name]` looks up. */
+export function referenceLabel(raw: string): string | null {
+  const match = REFERENCE.exec(raw) ?? SHORT_REFERENCE.exec(raw);
+  return match ? labelOf(match[2] || match[1]!) : null;
+}
+
+type RawToken = Tokens.Generic & { kind: RawKind };
+const rawToken = (type: "rawTextInline" | "rawTextBlock", kind: RawKind, raw: string): RawToken => ({ type, kind, raw, text: raw });
+
+class ReferenceTokenizer extends Tokenizer {
+  // Reads the same references as marked's own, and leaves the same ones as text.
+  override reflink(src: string, links: Record<string, unknown>) {
+    const match = this.rules.inline.reflink.exec(src) ?? this.rules.inline.nolink.exec(src);
+    if (!match) return undefined;
+    if (links[labelOf(match[2] || match[1]!)]) return rawToken("rawTextInline", "reference", match[0]) as unknown as Tokens.Link;
+    const text = match[0].charAt(0);
+    return { type: "text" as const, raw: text, text };
+  }
+}
+
+/** Reads a block that is kept as its source text. */
+function readBlock(this: TokenizerThis, src: string, tokens: Token[]): RawToken | undefined {
+  if (!/^ {0,3}\[/.test(src)) return undefined;
+  const last = tokens[tokens.length - 1]?.type;
+  if (last === "paragraph" || last === "text") return undefined; // still that paragraph
+  const definition = this.lexer.options.tokenizer?.def(src);
+  if (!definition) return undefined;
+  // The first of two with the same name counts. marked drops the second, and its text with it.
+  this.lexer.tokens.links[definition.tag] ??= { href: definition.href, title: definition.title };
+  return rawToken("rawTextBlock", "definition", definition.raw.replace(/\n+$/, "\n")); // blank lines are a token of their own
+}
+
+export function createMarked(): Marked {
+  const marked = new Marked();
+  marked.Lexer = class extends Lexer {
+    constructor(options?: MarkedOptions) {
+      // A tokenizer works for the lexer made last, so with a shared one the lexers that only
+      // try something out would take over the one that reads.
+      super({ ...(options ?? marked.defaults), tokenizer: new ReferenceTokenizer() });
+      const scope = scopes.get(marked);
+      if (!scope || scope.taken) return;
+      scope.taken = true;
+      for (const label of scope.labels ?? []) this.tokens.links[label] = { href: "", title: undefined };
+    }
+  } as typeof marked.Lexer;
+  marked.use({ extensions: [{ name: "rawTextBlock", level: "block", tokenizer: readBlock }] });
+  return marked;
+}

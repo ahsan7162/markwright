@@ -1,7 +1,7 @@
 // The one Tiptap extension list, shared by the editor and the fidelity tests so
 // both parse and serialize Markdown exactly the same way.
 import type { AnyExtension, NodeViewRenderer } from "@tiptap/core";
-import { Marked, type marked } from "marked";
+import type { marked } from "marked";
 import { TableKit } from "@tiptap/extension-table";
 import { Lists } from "./lists";
 import { LinearTable } from "./table";
@@ -9,9 +9,10 @@ import Image from "@tiptap/extension-image";
 import { Placeholder } from "@tiptap/extensions";
 import { HighlightedCodeBlock } from "./code-highlight";
 import { RawHtmlBlock, RawHtmlInline } from "./nodes/raw-html";
-import { RawTextInline } from "./nodes/raw-text";
+import { RawTextBlock, RawTextInline } from "./nodes/raw-text";
 import { Callouts } from "./callouts";
 import { SoftBreaks } from "./soft-breaks";
+import { createMarked } from "./marked";
 import { MarkwrightMarkdown } from "./markdown-manager";
 import { FixedStarterKit } from "./starter-kit";
 
@@ -70,6 +71,7 @@ export function createExtensions(options: ExtensionOptions = {}): AnyExtension[]
     image.configure({ inline: true }),
     RawHtmlBlock,
     RawHtmlInline,
+    RawTextBlock,
     RawTextInline,
     Callouts,
     SoftBreaks, // see ./soft-breaks.ts
@@ -77,6 +79,6 @@ export function createExtensions(options: ExtensionOptions = {}): AnyExtension[]
     // Each editor gets its own parser. On the shared global `marked`, every editor adds its
     // tokenizers again and destroy() never removes them, so parsing slowed down with every
     // file opened. (Tiptap types the option as the global; a Marked instance has the same API.)
-    MarkwrightMarkdown.configure({ marked: new Marked() as unknown as typeof marked, indentation: { style: "space", size: 2 }, markedOptions: { gfm: true } }),
+    MarkwrightMarkdown.configure({ marked: createMarked() as unknown as typeof marked, indentation: { style: "space", size: 2 }, markedOptions: { gfm: true } }),
   ];
 }

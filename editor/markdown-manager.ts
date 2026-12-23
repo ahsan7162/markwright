@@ -35,6 +35,9 @@ const hasMark = (node: JSONContent | undefined, mark: Mark) =>
 export const isMultilineHeading = (node: JSONContent) =>
   node.type === "heading" && Number(node.attrs?.level ?? 1) <= 2 && (node.content?.some((child) => child.type === "hardBreak" || child.text?.includes("\n")) ?? false);
 
+/** `[text][name]` or `[name]`: what stands right beside it can change what it means. */
+const isReference = (node: JSONContent) => node.type === "rawTextInline" && node.attrs?.kind === "reference";
+
 const startsLine = (nodes: JSONContent[], at: number) => at === 0 || nodes[at - 1]!.type === "hardBreak";
 
 /** What may have to change at the start of a line: spaces, and anything that could start another kind of block. */
@@ -60,11 +63,24 @@ function writableMarks(nodes: JSONContent[], at: number): Mark[] {
   return node.type === "hardBreak" ? marks.filter((mark) => hasMark(nodes[at - 1], mark) && hasMark(nodes[at + 1], mark)) : marks;
 }
 
-/** A character no text in `nodes` has, from Unicode's private-use area, nor the one before it. */
-function unusedCharacter(nodes: JSONContent[]): string {
-  let code = 0xf8ff;
-  while (nodes.some((node) => node.text?.includes(String.fromCharCode(code)) || node.text?.includes(String.fromCharCode(code - 1)))) code -= 1;
-  return String.fromCharCode(code);
+/** Characters no text in `nodes` has, from Unicode's private-use area. */
+function unusedCharacters(nodes: JSONContent[], count: number): string[] {
+  const text = nodes.map((node) => node.text ?? "").join("");
+  const unused: string[] = [];
+  for (let code = 0xf8ff; unused.length < count; code -= 1) if (!text.includes(String.fromCharCode(code))) unused.push(String.fromCharCode(code));
+  return unused;
+}
+
+/**
+ * How many spaces at the end (or start) of a link's text are part of the link:
+ * `[![badge](b.svg) ](https://a.dev)`. Bold and italic can't end with a space, so there
+ * the space goes outside.
+ */
+function linkedSpaces(nodes: JSONContent[], at: number, side: "start" | "end"): number {
+  const { text, marks } = nodes[at]!;
+  if (marks?.length !== 1 || marks[0]!.type !== "link" || !text) return 0;
+  if (hasMark(nodes[side === "end" ? at + 1 : at - 1], marks[0]!)) return 0;
+  return (side === "end" ? /[ \t]*$/ : /^[ \t]*/).exec(text)![0].length;
 }
 
 function fixManager(manager: MarkdownManager): void {
@@ -90,28 +106,36 @@ function fixManager(manager: MarkdownManager): void {
 
   // The original opens and closes marks only at text. So each marked node that isn't text
   // goes in as a stand-in text with the same marks, and its own Markdown replaces that.
+  // So does each reference, to see what comes right before and after it.
   const render = internals.renderNodesWithMarkBoundaries.bind(manager);
   internals.renderNodesWithMarkBoundaries = (nodes, parentNode, separator = "", level = 0) => {
     const hasLines = parentNode?.type === "paragraph" || (parentNode !== undefined && isMultilineHeading(parentNode));
     const needsCare = nodes.some(
       (node, at) =>
         (node.type !== "text" && node.marks?.length) ||
+        isReference(node) ||
+        linkedSpaces(nodes, at, "start") > 0 ||
+        linkedSpaces(nodes, at, "end") > 0 ||
         (hasLines && node.text !== undefined && ((startsLine(nodes, at) && AT_LINE_START.test(node.text)) || (node.text.includes("\n") && node.text.search(AFTER_NEWLINE) >= 0))),
     );
     if (!needsCare) return render(nodes, parentNode, separator, level);
 
-    const edge = unusedCharacter(nodes);
-    const lineStart = String.fromCharCode(edge.charCodeAt(0) - 1);
+    const [edge, lineStart, space, tab] = unusedCharacters(nodes, 4) as [string, string, string, string];
     const written: string[] = [];
     const standIns = nodes.flatMap((node, at): JSONContent[] => {
       if (node.type !== "text") {
         const marks = writableMarks(nodes, at);
-        if (marks.length === 0) return [{ ...node, marks: undefined }];
+        if (marks.length === 0 && !isReference(node)) return [{ ...node, marks: undefined }];
         written.push(manager.renderNodeToMarkdown(node, parentNode, at, level));
         return [{ type: "text", text: `${edge}${written.length - 1}${edge}`, marks }];
       }
-      if (!hasLines || hasMark(node, { type: "code" })) return [node];
-      const text = node.text!.replace(AFTER_NEWLINE, `\n${lineStart}`);
+      const [first, last] = [linkedSpaces(nodes, at, "start"), linkedSpaces(nodes, at, "end")];
+      const hold = (spaces: string) => spaces.replaceAll(" ", space).replaceAll("\t", tab);
+      let text = node.text!;
+      if (last > 0) text = text.slice(0, -last) + hold(text.slice(-last));
+      if (first > 0) text = hold(text.slice(0, first)) + text.slice(first);
+      if (!hasLines || hasMark(node, { type: "code" })) return [text === node.text ? node : { ...node, text }];
+      text = text.replace(AFTER_NEWLINE, `\n${lineStart}`);
       const marked = text === node.text ? node : { ...node, text };
       return startsLine(nodes, at) && AT_LINE_START.test(text) ? [{ type: "text", text: lineStart }, marked] : [marked];
     });
@@ -122,7 +146,11 @@ function fixManager(manager: MarkdownManager): void {
         .replace(new RegExp(`(\\\\*)!(?=${edge}(\\d+)${edge})`, "g"), (all, slashes: string, index: string) =>
           slashes.length % 2 === 0 && written[Number(index)]!.startsWith("[") ? `${slashes}\\!` : all,
         )
+        // `[name](…` would be a link, and `[name]:` can define one.
+        .replace(new RegExp(`${edge}(\\d+)${edge}(?=[(:])`, "g"), (all, index: string) => (written[Number(index)]!.endsWith("]") ? `${all}\\` : all))
         .replace(new RegExp(`${edge}(\\d+)${edge}`, "g"), (_, index: string) => written[Number(index)]!)
+        .replaceAll(space, " ")
+        .replaceAll(tab, "\t")
     );
   };
 }

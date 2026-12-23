@@ -11,6 +11,8 @@
 import { Editor } from "@tiptap/core";
 import { Fragment, type Node as PMNode, type Schema } from "@tiptap/pm/model";
 import { createExtensions } from "../editor/extensions";
+import { parseIn, type ParseContext } from "../editor/marked";
+import { referencesIn } from "./context";
 import { joinFile, splitFile, type FileParts } from "./text";
 import { writable } from "./writable";
 
@@ -19,7 +21,6 @@ export const MAX_RICH_BYTES = 2 * 1024 * 1024;
 export type GateReason =
   | "too-large"
   | "unparseable"
-  | "reference-links"
   | "footnotes"
   | "math"
   | "mdx"
@@ -29,7 +30,6 @@ export type GateReason =
 export const GATE_MESSAGES: Record<GateReason, string> = {
   "too-large": "this file is larger than 2 MB",
   unparseable: "the Markdown parser couldn't map this file back to its source",
-  "reference-links": "this file uses reference-style links",
   footnotes: "this file has footnotes",
   math: "this file has $$ math blocks",
   mdx: "this file contains MDX/JSX",
@@ -45,7 +45,8 @@ interface LexToken {
 export interface MarkdownCodec {
   schema: Schema;
   lex(src: string): { tokens: LexToken[]; links: Record<string, unknown> };
-  parse(markdown: string): PMNode;
+  /** `context`: what the rest of the file says, when `markdown` is only a part of it. */
+  parse(markdown: string, context?: ParseContext): PMNode;
   serialize(nodes: readonly PMNode[]): string;
 }
 
@@ -60,7 +61,7 @@ export function createCodec(editor: Editor): MarkdownCodec {
       const list = new marked.Lexer(marked.defaults).lex(src);
       return { tokens: [...list] as LexToken[], links: (list as { links?: Record<string, unknown> }).links ?? {} };
     },
-    parse: (markdown) => editor.schema.nodeFromJSON(repairJson(manager.parse(markdown), editor.schema)),
+    parse: (markdown, context = {}) => editor.schema.nodeFromJSON(repairJson(parseIn(marked, context, () => manager.parse(markdown)), editor.schema)),
     serialize: (nodes) => manager.serialize({ type: "doc", content: nodes.map((node) => protectCodeSpaces(node.toJSON())) }),
   };
 }
@@ -143,6 +144,8 @@ export interface Baseline {
   segments: Segment[];
   canonical: string;
   endsWithNewline: boolean;
+  /** The references a block of this file can use. A block with a `[` may read differently with others. */
+  labels: string;
 }
 
 export type Opened =
@@ -242,8 +245,7 @@ function utf8Length(text: string): number {
   return text.length * 3 <= MAX_RICH_BYTES ? text.length : new TextEncoder().encode(text).length;
 }
 
-function unsupportedReason(tokens: LexToken[], links: Record<string, unknown>): GateReason | null {
-  if (Object.keys(links).length > 0 || tokens.some((token) => token.type === "def")) return "reference-links";
+function unsupportedReason(tokens: LexToken[]): GateReason | null {
   const prose = withoutCodeSpans(
     tokens
       .filter((token) => token.type !== "code")
@@ -266,6 +268,8 @@ export interface OpenHints {
   previous?: Baseline;
   /** A parse of the body already made with `codec` (a save's final proof). Used only for that exact body. */
   parsed?: Proof | null;
+  /** The document this text was saved from. A reference whose definition was deleted there stays one here. */
+  doc?: PMNode;
 }
 
 export interface Proof {
@@ -275,6 +279,8 @@ export interface Proof {
   canonical?: string;
 }
 
+const labelsKey = (context: ParseContext) => [...(context.labels ?? [])].sort().join("\n");
+
 /** Whole lines of only spaces and tabs at the start of a token's source. */
 const LEADING_BLANK_LINES = /^(?:[^\S\n]*\n)+/;
 
@@ -283,11 +289,15 @@ export function openDocument(text: string, codec: MarkdownCodec = sharedCodec(),
   const parts = splitFile(text);
   const { tokens, links } = codec.lex(parts.body);
   if (tokens.map((token) => token.raw).join("") !== parts.body) return { ok: false, reason: "unparseable" };
-  const unsupported = unsupportedReason(tokens, links);
+  const unsupported = unsupportedReason(tokens);
   if (unsupported) return { ok: false, reason: unsupported };
 
+  const missing = hints.doc ? referencesIn(contentNodes(hints.doc)).missing : [];
+  const context: ParseContext = { labels: new Set([...Object.keys(links), ...missing]) };
+  const labels = labelsKey(context);
+
   const known = new Map<string, PMNode[]>();
-  for (const segment of hints.previous?.segments ?? []) known.set(segment.raw, segment.nodes);
+  for (const { raw, nodes } of hints.previous?.segments ?? []) if (hints.previous!.labels === labels || !raw.includes("[")) known.set(raw, nodes);
 
   let lead = "";
   const segments: Segment[] = [];
@@ -305,7 +315,7 @@ export function openDocument(text: string, codec: MarkdownCodec = sharedCodec(),
     const raw = token.raw.slice(gap);
     if (!raw) continue;
     const reused = known.get(raw);
-    const nodes = reused ?? contentNodes(codec.parse(raw));
+    const nodes = reused ?? contentNodes(codec.parse(raw, context));
     if (nodes.length === 0) {
       if (last) last.trail += raw;
       else lead += raw;
@@ -316,14 +326,14 @@ export function openDocument(text: string, codec: MarkdownCodec = sharedCodec(),
     }
   }
 
-  const doc = hints.parsed?.body === parts.body ? hints.parsed.doc : codec.parse(parts.body);
+  const doc = hints.parsed?.body === parts.body ? hints.parsed.doc : codec.parse(parts.body, { labels: missing });
   const docNodes = contentNodes(doc);
   if (!sameNodes(segments.flatMap((segment) => segment.nodes), docNodes)) return { ok: false, reason: "structure" };
   // Every block must survive serialize → parse, or editing it would lose content.
   // A block reused from `previous` already passed this check with the same source.
   for (const segment of segments) {
     if (proven.has(segment)) continue;
-    if (!equivalent(contentNodes(codec.parse(serializeBlocks(segment.nodes, codec))), segment.nodes)) {
+    if (!equivalent(contentNodes(codec.parse(serializeBlocks(segment.nodes, codec, context), context)), segment.nodes)) {
       return { ok: false, reason: "unstable" };
     }
   }
@@ -341,6 +351,7 @@ export function openDocument(text: string, codec: MarkdownCodec = sharedCodec(),
       segments,
       canonical: (doc === hints.parsed?.doc ? hints.parsed.canonical : undefined) ?? codec.serialize(docNodes),
       endsWithNewline: parts.body === "" || parts.body.endsWith("\n"),
+      labels,
     },
   };
 }
@@ -386,7 +397,7 @@ export function saveWithProof(doc: PMNode, baseline: Baseline, codec: MarkdownCo
     return ok ? { body, doc: parsed, same } : null;
   };
   const reused = reusedBody(current, baseline, codec);
-  const proven = prove(reused) ?? prove(withNewline(serializeBlocks(current, codec), baseline.endsWithNewline));
+  const proven = prove(reused) ?? prove(withNewline(serializeBlocks(current, codec, { labels: referencesIn(current).all }), baseline.endsWithNewline));
   // Markdown has no way to write some edits, such as "**Note:**text" with bold ending at the
   // colon. The untouched blocks still keep their bytes, so only the edited one can come back different.
   if (!proven) return { text: joinFile(baseline.parts, reused), proof: null };
@@ -417,7 +428,7 @@ export interface ProofAnswer {
 
 /** The final proof: `body` re-parses to blocks equivalent to `current`; `same` when they are equal, node for node. */
 export function proveBody(body: string, current: readonly PMNode[], codec: MarkdownCodec): { doc: PMNode; ok: boolean; same: boolean } {
-  const doc = codec.parse(body);
+  const doc = codec.parse(body, { labels: referencesIn(current).missing });
   const parsed = contentNodes(doc);
   const ok = equivalent(parsed, current);
   return { doc, ok, same: ok && sameNodes(parsed, current) };
@@ -460,6 +471,7 @@ function baselineBlocks(current: readonly PMNode[], baseline: Baseline): boolean
 /** The body that keeps every untouched block's original source; not yet proven. */
 function reusedBody(current: PMNode[], baseline: Baseline, codec: MarkdownCodec): string {
   const { segments } = baseline;
+  const context: ParseContext = { labels: referencesIn(current).all };
   const original = segments.flatMap((segment, si) => segment.nodes.map((node, ni) => ({ node, si, ni })));
   const curToOrig = matchNodes(
     original.map((entry) => entry.node),
@@ -506,7 +518,7 @@ function reusedBody(current: PMNode[], baseline: Baseline, codec: MarkdownCodec)
       const keepsOriginalNeighbour = next ? "seg" in next && next.seg === piece.seg + 1 : piece.seg === segments.length - 1;
       if (!keepsOriginalNeighbour) out = next ? blankLineAfter(out) : withNewline(out, baseline.endsWithNewline);
     } else {
-      out += serializeBlocks(piece.nodes, codec);
+      out += serializeBlocks(piece.nodes, codec, context);
       out = next ? blankLineAfter(out) : withNewline(out, baseline.endsWithNewline);
     }
   });
@@ -514,11 +526,11 @@ function reusedBody(current: PMNode[], baseline: Baseline, codec: MarkdownCodec)
 }
 
 /** Serialize blocks one at a time, dropping escapes the parser doesn't need. */
-function serializeBlocks(nodes: readonly PMNode[], codec: MarkdownCodec): string {
-  return nodes.map((node) => removeNeedlessEscapes(codec.serialize([node]).replace(/\n+$/, ""), node, codec)).join("\n\n");
+function serializeBlocks(nodes: readonly PMNode[], codec: MarkdownCodec, context: ParseContext): string {
+  return nodes.map((node) => removeNeedlessEscapes(codec.serialize([node]).replace(/\n+$/, ""), node, codec, context)).join("\n\n");
 }
 
-const ESCAPE = /\\([[\]_*~`<&]|[-+#>.)](?=[ \t\n]|$))/g;
+const ESCAPE = /\\([[\]_*~`<&(:]|[-+#>.)](?=[ \t\n]|$))/g;
 /**
  * Group tests that may fail before any group has paid for itself. Each one is a parse 0.1.0
  * didn't spend, so the parse limit is 0.1.0's plus this.
@@ -531,20 +543,21 @@ export const MAX_ESCAPE_PARSES = LINEAR_ESCAPE_TRIES + SPARE_ESCAPE_PARSES;
 /** Blocks remembered per codec, so saving the same edited block again costs no parse. */
 export const ESCAPE_CACHE_SIZE = 256;
 
-const escapeCache = new WeakMap<MarkdownCodec, Map<string, { node: PMNode; out: string }>>();
+const escapeCache = new WeakMap<MarkdownCodec, Map<string, { node: PMNode; labels: string; out: string }>>();
 
 // @tiptap/markdown escapes `[`, `]`, `_` … defensively (`> \[!NOTE\]`, `PLUGIN\_OVERVIEW`).
 // Remove an escape only when the block still parses to the same node without it.
-export function removeNeedlessEscapes(markdown: string, node: PMNode, codec: MarkdownCodec): string {
+export function removeNeedlessEscapes(markdown: string, node: PMNode, codec: MarkdownCodec, context: ParseContext = {}): string {
   if (!markdown.includes("\\")) return markdown;
   let cache = escapeCache.get(codec);
   if (!cache) escapeCache.set(codec, (cache = new Map()));
   // The same text can come from different nodes (the serializer drops some detail), so check the node too.
   const hit = cache.get(markdown);
-  if (hit && hit.node.eq(node)) return hit.out;
-  const out = dropEscapes(markdown, node, codec);
+  const labels = markdown.includes("[") ? labelsKey(context) : "";
+  if (hit && hit.labels === labels && hit.node.eq(node)) return hit.out;
+  const out = dropEscapes(markdown, node, codec, context);
   cache.delete(markdown);
-  cache.set(markdown, { node, out });
+  cache.set(markdown, { node, labels, out });
   if (cache.size > ESCAPE_CACHE_SIZE) cache.delete(cache.keys().next().value!);
   return out;
 }
@@ -564,7 +577,7 @@ export function removeNeedlessEscapes(markdown: string, node: PMNode, codec: Mar
  * order, as 0.1.0 settled: never more are left in place. Dense blocks, where most escapes
  * are needed, end up one at a time; sparse ones go in a few big groups.
  */
-function dropEscapes(markdown: string, node: PMNode, codec: MarkdownCodec): string {
+function dropEscapes(markdown: string, node: PMNode, codec: MarkdownCodec, context: ParseContext): string {
   const between: string[] = [];
   const chars: string[] = [];
   let last = 0;
@@ -609,7 +622,7 @@ function dropEscapes(markdown: string, node: PMNode, codec: MarkdownCodec): stri
       if (parses >= MAX_ESCAPE_PARSES) break;
       parses += 1;
       // With its newline: "```" on the last line is only a code fence when a line can follow it.
-      keeps = equivalent(contentNodes(codec.parse(`${text(at, to)}\n`)), [node]);
+      keeps = equivalent(contentNodes(codec.parse(`${text(at, to)}\n`, context)), [node]);
     }
     if (keeps) {
       removed.fill(true, at, to);

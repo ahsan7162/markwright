@@ -4,7 +4,11 @@ import { mergeAttributes, Node, type Attributes } from "@tiptap/core";
 
 export type RawKind =
   /** `&nbsp;`, `&mdash;`, `&#169;`: shown as the character it stands for. */
-  "entity";
+  | "entity"
+  /** `[text][name]`, `[name][]`, `[name]` or an image written so (../marked.ts reads it). */
+  | "reference"
+  /** `[name]: https://…`, the line that says where `name` goes (../marked.ts reads it). */
+  | "definition";
 
 /** A character written as `&name;` or `&#number;`. */
 const ENTITY = /^&(?:[A-Za-z][A-Za-z0-9]{1,31}|#\d{1,7}|#[xX][\dA-Fa-f]{1,6});/;
@@ -29,6 +33,24 @@ const attributes: Attributes = {
     renderHTML: (attrs) => ({ "data-bbmd-kind": attrs.kind }),
   },
 };
+
+export const RawTextBlock = Node.create({
+  name: "rawTextBlock",
+  group: "block",
+  atom: true,
+  selectable: true,
+  draggable: false,
+  addAttributes: () => attributes,
+  parseHTML: () => [{ tag: "pre[data-bbmd-raw]", priority: 60 }], // before the code block's `pre`
+  renderHTML({ node, HTMLAttributes }) {
+    const { raw, kind } = node.attrs as { raw: string; kind: RawKind };
+    return ["pre", mergeAttributes(HTMLAttributes, { class: `bbmd-raw-text bbmd-raw-${kind}`, title: "Kept as written. Edit it in the source view." }), raw];
+  },
+  renderText: ({ node }) => String(node.attrs.raw),
+  markdownTokenName: "rawTextBlock",
+  parseMarkdown: (token, helpers) => helpers.createNode("rawTextBlock", { raw: String(token.raw ?? "").replace(/\n+$/, ""), kind: token.kind }),
+  renderMarkdown: (node) => String(node.attrs?.raw ?? ""),
+});
 
 export const RawTextInline = Node.create({
   name: "rawTextInline",

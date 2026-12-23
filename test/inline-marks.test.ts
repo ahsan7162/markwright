@@ -14,6 +14,7 @@ describe("links and bold around an image or raw HTML", () => {
     ["an image and text in one link", "[![a](b.png) word](https://x.dev) status"],
     ["a linked raw HTML image", '[<img src="a.png" width=20>](https://x.dev) status'],
     ["raw HTML inside a link", "[**a** <b>x</b> c](https://x.dev) status"],
+    ["a link that ends with a space", `[![a](b.png) ](https://x.dev) status [ b ](c.md)[d](e.md) f`],
     ["inline code with an edge space in a link", "[a `b `](https://x.dev) status"],
   ])("keeps %s when its line is edited", (_, line) => {
     expect(typeAtEnd(`${line}\n\nNext.\n`, " edited")).toBe(`${line} edited\n\nNext.\n`);
