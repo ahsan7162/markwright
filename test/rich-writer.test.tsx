@@ -4,7 +4,9 @@ import { createRef, type MutableRefObject } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RichEditor } from "../editor/RichEditor";
 import * as fidelity from "../fidelity/document";
+import { setProofPortFactory } from "../fidelity/proof-client";
 import type { Writer } from "../opener/document-session";
+import { fakeWorker } from "./fake-worker";
 
 vi.mock("../fidelity/document", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../fidelity/document")>();
@@ -57,6 +59,29 @@ describe("rich editor writer", () => {
     typeInto(editor, "Last", " Again.");
     expect(writer.getText()).toBe(first.replace("Last paragraph.", "Last paragraph. Again."));
     view.unmount();
+  });
+
+  it("saves through the proof worker, re-baselines from its proof, and later saves stay minimal", async () => {
+    const worker = fakeWorker();
+    const { view, writer, editor } = await mount(TEXT);
+    expect(await writer.textForSave!()).toBe(TEXT); // unedited: the original bytes
+    expect(worker.sent.filter((m) => m.type === "prove")).toHaveLength(0);
+
+    typeInto(editor, "First", " Edited.");
+    const first = await writer.textForSave!();
+    expect(first).toBe(TEXT.replace("First paragraph.", "First paragraph. Edited."));
+    expect(worker.workerParses).toContain(first); // proven in the worker
+    expect(writer.getText()).toBe(first); // the unmount flush reuses it, no second proof
+    opens.mockClear();
+    writer.saved(first);
+    expect(opens).toHaveBeenCalledTimes(1);
+    expect(opens.mock.calls[0]![2]!.parsed?.body).toBe(first); // the worker's proof is passed on
+
+    expect(await writer.textForSave!()).toBe(first);
+    typeInto(editor, "Last", " Again.");
+    expect(await writer.textForSave!()).toBe(first.replace("Last paragraph.", "Last paragraph. Again."));
+    view.unmount();
+    setProofPortFactory(null);
   });
 
   it("saving the original bytes keeps the baseline without opening anything", async () => {

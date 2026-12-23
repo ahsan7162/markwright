@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import type { Editor } from "@tiptap/core";
+import type { Node as PMNode } from "@tiptap/pm/model";
 import { NodeSelection } from "@tiptap/pm/state";
-import { adoptBaseline, createCodec, openDocument, saveWithProof, type Baseline, type Editable, type MarkdownCodec, type Saved } from "../fidelity/document";
+import { adoptBaseline, createCodec, openDocument, saveWithProof, saveWithRemoteProof, type Baseline, type Editable, type MarkdownCodec, type Saved } from "../fidelity/document";
+import { createProver, type Prover } from "../fidelity/proof-client";
 import { DOCUMENT_TEMPLATES, fillTemplate } from "../templates/documents";
 import type { Writer } from "../opener/document-session";
 import { filterCatalog, markdownNodes, type CatalogItem } from "./catalog";
@@ -45,8 +47,10 @@ export function RichEditor(props: RichEditorProps) {
   const { opened } = props;
   const [frontMatter, setFrontMatter] = useState(opened.frontMatter);
   const fidelity = useRef<{ codec: MarkdownCodec; baseline: Baseline } | null>(null);
-  // The last text getText() produced, with the parse its save proof made.
-  const lastSave = useRef<Saved | null>(null);
+  // The last text a save produced, with the parse its proof made, and what it was made from.
+  const lastSave = useRef<(Saved & { doc: PMNode; baseline: Baseline }) | null>(null);
+  // Proves saves in a Web Worker; without one, saves prove here.
+  const prover = useRef<Prover | null>(null);
 
   const [menu, setMenuState] = useState<Menu | null>(null);
   const menuRef = useRef<Menu | null>(null);
@@ -109,6 +113,8 @@ export function RichEditor(props: RichEditorProps) {
     },
     onUpdate: ({ editor: updated, transaction }) => {
       if (!transaction.getMeta(EXTERNAL)) live.current.onDirty();
+      // The first edit starts copying the document to the proof worker, in idle time.
+      if (fidelity.current) prover.current?.warm(updated.state.doc);
       updateSlash(updated);
     },
     onSelectionUpdate: ({ editor: updated }) => updateSlash(updated),
@@ -226,15 +232,47 @@ export function RichEditor(props: RichEditorProps) {
     live.current.onOpenLink(href);
   }
 
+  useEffect(() => {
+    const own = createProver();
+    prover.current = own;
+    return () => {
+      own.close();
+      if (prover.current === own) prover.current = null;
+    };
+  }, []);
+
   // The session reads and updates the document only through this writer.
   useEffect(() => {
     if (!editor) return;
+    /** The last save, when it was made from this same document and baseline. */
+    const reuse = (doc: PMNode, baseline: Baseline) => {
+      const last = lastSave.current;
+      return last && last.doc === doc && last.baseline === baseline ? last : null;
+    };
     props.writer.current = {
       getText: () => {
         const own = fidelity.current;
         if (!own) return live.current.text;
-        lastSave.current = saveWithProof(editor.state.doc, own.baseline, own.codec);
-        return lastSave.current.text;
+        const { doc } = editor.state;
+        const { baseline } = own;
+        const last = reuse(doc, baseline) ?? { ...saveWithProof(doc, baseline, own.codec), doc, baseline };
+        lastSave.current = last;
+        return last.text;
+      },
+      // The same text, with the final proof made by the worker when there is one.
+      textForSave: async () => {
+        const own = fidelity.current;
+        if (!own) return live.current.text;
+        const { doc } = editor.state;
+        const { baseline, codec } = own;
+        const remote = prover.current;
+        let last = reuse(doc, baseline);
+        if (!last) {
+          const saved = remote ? await saveWithRemoteProof(doc, baseline, codec, (d, body) => remote.prove(d, body)) : saveWithProof(doc, baseline, codec);
+          last = { ...saved, doc, baseline };
+        }
+        lastSave.current = last;
+        return last.text;
       },
       applyExternal: (text) => {
         const own = fidelity.current;
