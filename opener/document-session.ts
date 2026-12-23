@@ -41,6 +41,8 @@ export function mayHaveWritten(event: ThreadEvent, projectId: string | null | un
 export interface Writer {
   /** The full file text the editor would save now. */
   getText(): string;
+  /** The same text, when its proof may take a while off the main thread. Saves use this when it is there. */
+  textForSave?(): Promise<string>;
   /** Show new disk text without remounting; false asks the session to remount instead. */
   applyExternal(text: string): boolean;
   /** The text just written; the editor re-baselines on it. */
@@ -161,9 +163,14 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
       if (!file || !writer.current || (!dirty.current && !overwrite)) return;
       if (conflictRef.current && !overwrite) return; // autosave pauses until the user picks a side
       epoch.current += 1;
+      const at = epoch.current;
       const run = (async () => {
         const startVersion = version.current;
-        const text = writer.current!.getText();
+        const source = writer.current!;
+        // Nothing is written until the text's proof has passed.
+        const text = source.textForSave ? await source.textForSave() : source.getText();
+        // The user chose the disk's version meanwhile: this text is no longer wanted.
+        if (epoch.current !== at) return;
         if (!overwrite && text === savedText.current) {
           dirty.current = false;
           setStatus("saved");

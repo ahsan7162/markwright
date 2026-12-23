@@ -83,6 +83,40 @@ describe("document session", () => {
     expect(s.hook.result.current.phase).toMatchObject({ kind: "ready", text: "# From agent\n" });
   });
 
+  it("writes nothing until the text's proof has passed", async () => {
+    const s = setup();
+    await ready(s);
+    let pass!: (text: string) => void;
+    s.writer.textForSave = vi.fn(() => new Promise<string>((resolve) => (pass = resolve)));
+    s.type("# Doc\n\nEdited.\n");
+    await waitFor(() => expect(s.writer.textForSave).toHaveBeenCalledTimes(1), { timeout: AUTOSAVE_MS + 1000 });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(s.write).not.toHaveBeenCalled(); // the proof is still running
+    await act(async () => pass("# Doc\n\nEdited.\n"));
+    await waitFor(() => expect(s.write).toHaveBeenCalledTimes(1));
+    expect(s.write.mock.calls[0]![0]).toMatchObject({ content: "# Doc\n\nEdited.\n", expectedSha256: "sha_1" });
+    await waitFor(() => expect(s.hook.result.current.status).toBe("saved"));
+  });
+
+  it("drops a text still being proven when the user picks the disk's version", async () => {
+    const s = setup();
+    await ready(s);
+    s.agentWrites("# From agent\n");
+    s.type("# Mine\n");
+    await waitFor(() => expect(s.hook.result.current.status).toBe("conflict"), { timeout: AUTOSAVE_MS + 1000 });
+    const writes = s.write.mock.calls.length;
+    let pass!: (text: string) => void;
+    s.writer.textForSave = vi.fn(() => new Promise<string>((resolve) => (pass = resolve)));
+    act(() => s.hook.result.current.keepMine());
+    await waitFor(() => expect(s.writer.textForSave).toHaveBeenCalledTimes(1));
+    act(() => s.hook.result.current.takeTheirs());
+    await act(async () => pass("# Mine\n"));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(s.write.mock.calls.length).toBe(writes); // "keep mine" was overruled before its text was ready
+    expect(s.hook.result.current.phase).toMatchObject({ kind: "ready", text: "# From agent\n" });
+    expect(s.hook.result.current.status).toBe("saved");
+  });
+
   it("applies an outside edit to a clean editor in place", async () => {
     const s = setup();
     await ready(s);
