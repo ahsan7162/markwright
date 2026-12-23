@@ -1,15 +1,24 @@
 // Code block node view: language picker, copy, and for ```mermaid a live diagram.
-// The diagram is drawn by bb's own chat Markdown renderer (same approach as
-// bb-plugin-openui's Diagram), so no Mermaid ships in this bundle.
-import { useEffect, useState } from "react";
-import { NodeViewContent, NodeViewWrapper, type NodeViewProps } from "@tiptap/react";
+// The block itself is plain DOM, so a file with hundreds of code blocks mounts no
+// React for them. Only a Mermaid diagram renders React: bb's own chat Markdown
+// renderer draws it (same approach as bb-plugin-openui's Diagram), so no Mermaid
+// ships in this bundle. Its portal lives in the editor's React tree, so it keeps
+// the plugin's context.
 import { Markdown } from "@get-bb/plugin-sdk/app";
+import type { Editor, NodeViewRenderer, NodeViewRendererProps } from "@tiptap/core";
+import type { Node as PMNode } from "@tiptap/pm/model";
+import type { NodeView, ViewMutationRecord } from "@tiptap/pm/view";
+import { ReactRenderer } from "@tiptap/react";
 
 export const LANGUAGES = [
   "bash", "c", "cpp", "csharp", "css", "diff", "dockerfile", "go", "html", "ini", "java", "javascript", "json",
   "kotlin", "markdown", "mermaid", "php", "python", "ruby", "rust", "shell", "sql", "swift", "text", "toml",
   "typescript", "yaml",
 ];
+
+/** How long typing in a Mermaid block waits before the diagram redraws. */
+export const PREVIEW_MS = 300;
+const COPIED_MS = 1200;
 
 /** A fence longer than any backtick run in the source keeps it one block. */
 export function mermaidFence(source: string): string {
@@ -18,58 +27,152 @@ export function mermaidFence(source: string): string {
   return `${fence}mermaid\n${source}\n${fence}`;
 }
 
-export function CodeBlockView({ node, updateAttributes, editor }: NodeViewProps) {
-  const language: string = node.attrs.language ?? "";
-  const source = node.textContent;
-  const isMermaid = language === "mermaid";
-  const [preview, setPreview] = useState(source);
-  const [editing, setEditing] = useState(source.trim() === "");
-  const [copied, setCopied] = useState(false);
-
-  useEffect(() => {
-    const timer = setTimeout(() => setPreview(source), 300);
-    return () => clearTimeout(timer);
-  }, [source]);
-
-  const options = LANGUAGES.includes(language) || language === "" ? LANGUAGES : [language, ...LANGUAGES];
-  const showSource = !isMermaid || editing || !editor.isEditable;
-
-  return (
-    <NodeViewWrapper className="bbmd-code">
-      <div className="bbmd-code-bar" contentEditable={false}>
-        <select aria-label="Code language" value={language} onChange={(event) => updateAttributes({ language: event.target.value || null })}>
-          <option value="">plain text</option>
-          {options.map((option) => (
-            <option key={option} value={option}>
-              {option}
-            </option>
-          ))}
-        </select>
-        {isMermaid ? (
-          <button type="button" onClick={() => setEditing((value) => !value)}>
-            {editing ? "Done" : "Edit diagram"}
-          </button>
-        ) : null}
-        <button
-          type="button"
-          onClick={() => {
-            void navigator.clipboard?.writeText(source).then(() => {
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1200);
-            });
-          }}
-        >
-          {copied ? "Copied" : "Copy"}
-        </button>
-      </div>
-      <pre style={showSource ? undefined : { display: "none" }}>
-        <NodeViewContent<"code"> as="code" className={language ? `language-${language}` : undefined} />
-      </pre>
-      {isMermaid && preview.trim() ? (
-        <div className="bbmd-diagram" contentEditable={false} onDoubleClick={() => setEditing(true)}>
-          <Markdown content={mermaidFence(preview.trim())} className="min-w-0 text-sm" />
-        </div>
-      ) : null}
-    </NodeViewWrapper>
-  );
+/** The one React part of a code block. */
+export function MermaidPreview(props: { source: string }) {
+  return <Markdown content={mermaidFence(props.source)} className="min-w-0 text-sm" />;
 }
+
+function element<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, text?: string): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+class CodeBlockNodeView implements NodeView {
+  readonly dom = element("div", { class: "bbmd-code" });
+  readonly contentDOM = element("code");
+  private readonly bar = element("div", { class: "bbmd-code-bar", contenteditable: "false" });
+  private readonly picker = element("select", { "aria-label": "Code language" });
+  private readonly toggle = element("button", { type: "button" });
+  private readonly copy = element("button", { type: "button" }, "Copy");
+  private readonly pre = element("pre");
+  private readonly diagramBox = element("div", { class: "bbmd-diagram", contenteditable: "false" });
+  private diagram: ReactRenderer | null = null;
+  private pickerFor: string | null = null;
+  private preview: string;
+  private editing: boolean;
+  private previewTimer: ReturnType<typeof setTimeout> | null = null;
+  private copiedTimer: ReturnType<typeof setTimeout> | null = null;
+  private destroyed = false;
+
+  constructor(
+    private node: PMNode,
+    private readonly editor: Editor,
+    private readonly getPos: () => number | undefined,
+  ) {
+    this.preview = node.textContent;
+    this.editing = node.textContent.trim() === "";
+    this.pre.append(this.contentDOM);
+    this.bar.append(this.picker, this.toggle, this.copy);
+    this.dom.append(this.bar, this.pre);
+    this.picker.addEventListener("change", () => this.setLanguage(this.picker.value || null));
+    this.toggle.addEventListener("click", () => {
+      this.editing = !this.editing;
+      this.render();
+    });
+    this.copy.addEventListener("click", () => this.copySource());
+    this.diagramBox.addEventListener("dblclick", () => {
+      this.editing = true;
+      this.render();
+    });
+    this.render();
+  }
+
+  private get language(): string {
+    return this.node.attrs.language ?? "";
+  }
+
+  private render() {
+    const language = this.language;
+    const isMermaid = language === "mermaid";
+    if (this.pickerFor !== language) {
+      this.pickerFor = language;
+      const options = LANGUAGES.includes(language) || language === "" ? LANGUAGES : [language, ...LANGUAGES];
+      this.picker.replaceChildren(element("option", { value: "" }, "plain text"), ...options.map((option) => element("option", { value: option }, option)));
+      this.picker.value = language;
+    }
+    if (language) this.contentDOM.className = `language-${language}`;
+    else this.contentDOM.removeAttribute("class");
+    this.toggle.hidden = !isMermaid;
+    this.toggle.textContent = this.editing ? "Done" : "Edit diagram";
+    // Read-only editors always show the source (see editor.css): the class only says a diagram may replace it.
+    this.dom.classList.toggle("bbmd-code-diagram", isMermaid && !this.editing);
+    const source = this.preview.trim();
+    if (isMermaid && source) {
+      if (!this.diagram) {
+        this.diagram = new ReactRenderer(MermaidPreview, { editor: this.editor, props: { source } });
+        this.diagramBox.append(this.diagram.element);
+        this.dom.append(this.diagramBox);
+      } else this.diagram.updateProps({ source });
+    } else if (this.diagram) {
+      this.diagram.destroy();
+      this.diagram = null;
+      this.diagramBox.remove();
+    }
+  }
+
+  private setLanguage(language: string | null) {
+    this.editor.commands.command(({ tr }) => {
+      const pos = this.getPos();
+      if (typeof pos !== "number") return false;
+      tr.setNodeMarkup(pos, undefined, { ...this.node.attrs, language });
+      return true;
+    });
+  }
+
+  private copySource() {
+    const source = this.node.textContent;
+    void navigator.clipboard?.writeText(source).then(() => {
+      if (this.destroyed) return;
+      this.copy.textContent = "Copied";
+      if (this.copiedTimer) clearTimeout(this.copiedTimer);
+      this.copiedTimer = setTimeout(() => {
+        this.copiedTimer = null;
+        this.copy.textContent = "Copy";
+      }, COPIED_MS);
+    });
+  }
+
+  update(node: PMNode): boolean {
+    if (node.type !== this.node.type) return false;
+    const before = this.node;
+    this.node = node;
+    if (node.textContent !== before.textContent) {
+      if (this.previewTimer) clearTimeout(this.previewTimer);
+      this.previewTimer = null;
+      if (this.language === "mermaid") {
+        this.previewTimer = setTimeout(() => {
+          this.previewTimer = null;
+          this.preview = this.node.textContent;
+          this.render();
+        }, PREVIEW_MS);
+      } else this.preview = node.textContent;
+    }
+    if (node.attrs.language !== before.attrs.language) this.render();
+    return true;
+  }
+
+  // The bar and the diagram are ours; only the code is ProseMirror's.
+  stopEvent(event: Event): boolean {
+    const target = event.target as globalThis.Node | null;
+    return !!target && (this.bar.contains(target) || this.diagramBox.contains(target));
+  }
+
+  ignoreMutation(mutation: ViewMutationRecord): boolean {
+    if (mutation.type === "selection") return false;
+    if (mutation.target === this.contentDOM && mutation.type === "attributes") return true;
+    return !this.contentDOM.contains(mutation.target);
+  }
+
+  destroy() {
+    this.destroyed = true;
+    if (this.previewTimer) clearTimeout(this.previewTimer);
+    if (this.copiedTimer) clearTimeout(this.copiedTimer);
+    this.diagram?.destroy();
+    this.diagram = null;
+  }
+}
+
+export const codeBlockView: NodeViewRenderer = ({ node, editor, getPos }: NodeViewRendererProps) =>
+  new CodeBlockNodeView(node, editor, getPos as () => number | undefined);

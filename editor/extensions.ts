@@ -24,7 +24,7 @@ export function isAllowedUri(url: string): boolean {
 
 export interface ExtensionOptions {
   placeholder?: string;
-  /** Visible editor only: React node view for code blocks (language picker, Mermaid preview). */
+  /** Visible editor only: node view for code blocks (language picker, copy, Mermaid preview). */
   codeBlockView?: NodeViewRenderer;
   /** Visible editor only: map a Markdown image src (often relative) to a URL the browser can load. */
   resolveImageSrc?: (src: string) => string;

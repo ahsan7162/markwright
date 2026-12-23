@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
-import { EditorContent, ReactNodeViewRenderer, useEditor, useEditorState } from "@tiptap/react";
+import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import type { Editor } from "@tiptap/core";
 import { NodeSelection } from "@tiptap/pm/state";
 import { adoptBaseline, createCodec, openDocument, saveWithProof, type Baseline, type Editable, type MarkdownCodec, type Saved } from "../fidelity/document";
 import { DOCUMENT_TEMPLATES, fillTemplate } from "../templates/documents";
 import type { Writer } from "../opener/document-session";
 import { filterCatalog, markdownNodes, type CatalogItem } from "./catalog";
-import { CodeBlockView } from "./CodeBlockView";
+import { codeBlockView } from "./CodeBlockView";
 import { createExtensions, isAllowedUri } from "./extensions";
 import { anchorAt, CatalogMenu, detectSlash, LinkBubble, SelectionBar, UrlPrompt, type Anchor } from "./menus";
 import { Toolbar } from "./Toolbar";
@@ -67,7 +67,7 @@ export function RichEditor(props: RichEditorProps) {
 
   // Built once per mount: the node view and image resolver never change the schema.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const extensions = useMemo(() => createExtensions({ codeBlockView: ReactNodeViewRenderer(CodeBlockView), resolveImageSrc: props.resolveImageSrc }), []);
+  const extensions = useMemo(() => createExtensions({ codeBlockView, resolveImageSrc: props.resolveImageSrc }), []);
 
   const itemsFor = (current: Menu) => filterCatalog(current.kind === "slash" ? current.query : "");
 

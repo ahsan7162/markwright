@@ -127,6 +127,9 @@
   border-radius: 6px;
   padding: 1px 6px;
 }
+/* A Mermaid diagram replaces its source until "Edit diagram"; a read-only editor always shows the source. */
+.bbmd-code.bbmd-code-diagram > pre { display: none; }
+.ProseMirror[contenteditable="false"] .bbmd-code.bbmd-code-diagram > pre { display: block; }
 .bbmd-diagram { margin-top: 0.5em; }
 .bbmd-diagram-error { font-size: 12px; color: var(--destructive, #f85149); margin-top: 0.4em; }
 
