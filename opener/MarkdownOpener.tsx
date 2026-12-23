@@ -223,6 +223,7 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
   return (
     <div
       className="flex h-full min-h-0 flex-col bg-background"
+      onPointerEnter={session.look}
       onKeyDownCapture={(event) => {
         if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
           event.preventDefault();

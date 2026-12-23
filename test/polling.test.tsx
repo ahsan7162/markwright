@@ -1,7 +1,7 @@
 // When the session reads the file to notice outside edits. 0.1.0 read it every 3 s
 // for as long as the window was visible: about 100 full reads per 5 idle minutes,
 // with the panel closed, and for files it only previewed.
-import { act, renderHook } from "@testing-library/react";
+import { act, fireEvent, renderHook, screen } from "@testing-library/react";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import type { PluginFileOpenerProps } from "@get-bb/plugin-sdk/app";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -118,22 +118,39 @@ afterEach(() => {
 });
 
 describe("checking the disk for outside edits", () => {
-  it("waits longer after each check that finds nothing, up to 30 s", async () => {
+  it("waits longer after each check that finds nothing, up to 10 s", async () => {
     const s = setup();
     await ready(s);
     const start = Date.now();
     await elapse(FIVE_MINUTES);
-    expect(gaps(s.reads, start).slice(0, 7)).toEqual([POLL_MS, 2 * POLL_MS, 4 * POLL_MS, 8 * POLL_MS, MAX_POLL_MS, MAX_POLL_MS, MAX_POLL_MS]);
-    expect(s.reads.length).toBe(12); // 0.1.0: 100
+    expect(MAX_POLL_MS).toBe(10_000); // the longest an outside edit can go unseen; it was 30 s
+    expect(gaps(s.reads, start).slice(0, 6)).toEqual([POLL_MS, 2 * POLL_MS, MAX_POLL_MS, MAX_POLL_MS, MAX_POLL_MS, MAX_POLL_MS]);
+    expect(s.reads.length).toBe(31); // 0.1.0: 100
+  });
+
+  it("never lets an outside edit go unseen for more than 10 s", async () => {
+    const s = setup();
+    await ready(s);
+    await elapse(FIVE_MINUTES);
+    for (const after of [0, 1234, 4321, 9999]) {
+      await elapse(after);
+      const content = `# Doc\n\nOutside, ${after}.\n`;
+      s.agentWrites(content);
+      const at = Date.now();
+      await elapse(10_000);
+      expect(s.writer.applyExternal).toHaveBeenLastCalledWith(content);
+      expect(s.reads.at(-1)! - at).toBeLessThanOrEqual(10_000);
+      await elapse(FIVE_MINUTES); // idle again
+    }
   });
 
   it("goes back to every 3 s once something changes", async () => {
     const s = setup();
     await ready(s);
-    await elapse(2 * 60_000); // reads at 3, 9, 21, 45, 75, 105 s; the next is at 135 s
+    await elapse(2 * 60_000); // reads at 3, 9, 19, 29 … 119 s; the next is at 129 s
     s.agentWrites("# Doc\n\nFrom an agent.\n");
     const before = s.reads.length;
-    await elapse(15_000);
+    await elapse(MAX_POLL_MS);
     expect(s.reads.length).toBe(before + 1);
     expect(s.writer.applyExternal).toHaveBeenCalledWith("# Doc\n\nFrom an agent.\n");
     const found = s.reads.at(-1)!;
@@ -199,6 +216,51 @@ describe("checking the disk for outside edits", () => {
     await ready(s);
     await elapse(POLL_MS);
     expect(s.reads.length).toBe(1);
+  });
+
+  it("checks at once when the pointer comes back onto the panel, at most once a second", async () => {
+    const s = setup();
+    await ready(s);
+    await elapse(2 * 60_000); // idle: the timer is at its longest wait
+    s.reads.length = 0;
+    s.agentWrites("# Doc\n\nEdited in another app.\n");
+    const back = Date.now();
+    await act(async () => {
+      s.hook.result.current.look();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(s.reads).toEqual([back]);
+    expect(s.writer.applyExternal).toHaveBeenCalledWith("# Doc\n\nEdited in another app.\n");
+
+    for (let index = 0; index < 10; index += 1) {
+      act(() => s.hook.result.current.look()); // the pointer going in and out
+      await elapse(50);
+    }
+    expect(s.reads).toEqual([back]);
+    await elapse(NUDGE_MS);
+    act(() => s.hook.result.current.look());
+    await elapse(0);
+    expect(s.reads.length).toBe(2);
+    expect(s.reads.at(-1)! - s.reads[0]!).toBeLessThan(POLL_MS); // before the timer's next check
+
+    s.hook.rerender({ visible: false });
+    act(() => s.hook.result.current.look());
+    await elapse(NUDGE_MS);
+    expect(s.reads.length).toBe(2); // nothing while the tab is hidden
+  });
+
+  it("checks a file rich editing refused when the pointer comes onto it", async () => {
+    const s = setup(GATED);
+    await ready(s, false);
+    await elapse(FIVE_MINUTES);
+    expect(s.reads).toEqual([]);
+    s.agentWrites("# Now plain\n");
+    await act(async () => {
+      s.hook.result.current.look();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(s.reads.length).toBe(1);
+    expect(s.hook.result.current.phase).toMatchObject({ kind: "ready", text: "# Now plain\n", gate: null });
   });
 
   it("checks right after an agent reports a file change, at most once a second", async () => {
@@ -295,7 +357,7 @@ describe("the opener's watch settings", () => {
   const source: PluginFileOpenerProps["source"] = { kind: "workspace", environmentId: "env_1", threadId: null, projectId: null };
   const Original = () => <div>BB PREVIEW</div>;
 
-  async function openWith(content: string, tabVisible: boolean) {
+  async function openWith(content: string, tabVisible: boolean, pointerComesBack = false) {
     const read = vi.fn(async () => ({ content, contentEncoding: "utf8" as const, sha256: "sha_1", sizeBytes: content.length, path: "/repo/README.md" }));
     const sdk = {
       environments: { get: async () => ({ id: "env_1", hostId: "host_1", path: "/repo" }) },
@@ -310,13 +372,24 @@ describe("the opener's watch settings", () => {
     });
     const opened = read.mock.calls.length;
     await elapse(FIVE_MINUTES);
+    if (pointerComesBack) {
+      await elapse(MAX_POLL_MS / 2); // halfway to the timer's next check
+      await act(async () => {
+        fireEvent.pointerEnter(screen.getByRole("group", { name: "View" }));
+        await vi.advanceTimersByTimeAsync(0);
+      });
+    }
     view.lifecycle.unmount();
     return read.mock.calls.length - opened;
   }
 
   it("polls only while its tab is showing, and never for bb's read-only preview", async () => {
-    expect(await openWith("# Hello\n", true)).toBe(12);
+    expect(await openWith("# Hello\n", true)).toBe(31);
     expect(await openWith("# Hello\n", false)).toBe(0);
     expect(await openWith(GATED, true)).toBe(0);
+  });
+
+  it("checks the disk when the pointer moves onto the panel", async () => {
+    expect(await openWith("# Hello\n", true, true)).toBe(31 + 1);
   });
 });

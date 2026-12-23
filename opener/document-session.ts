@@ -12,9 +12,13 @@ type ThreadEvent = Parameters<Extract<Parameters<Sdk["subscribe"]>[0], { event: 
 export const AUTOSAVE_MS = 800;
 /** The first wait between disk checks, and the wait again after anything changes. */
 export const POLL_MS = 3000;
-/** Each check that finds nothing new doubles the wait, up to this. */
-export const MAX_POLL_MS = 30_000;
-/** An agent's events come in bursts while it writes; check at most once per this. */
+/**
+ * Each check that finds nothing new doubles the wait, up to this: the longest an
+ * outside edit can go unseen while nobody touches the panel and no agent reports
+ * it. (0.1.0 read every 3 s.)
+ */
+export const MAX_POLL_MS = 10_000;
+/** An agent's events, and the pointer moving onto the panel, check at most once per this. */
 export const NUDGE_MS = 1000;
 export const MAX_WRITE_BYTES = 5 * 1024 * 1024;
 
@@ -290,12 +294,14 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
   }, [checkOnce]);
 
   // When to check: on a timer that slows down while nothing changes, on window focus,
-  // and soon after an agent's thread reports a file change. Nothing while the tab is
-  // hidden; one check when it shows again. A file rich editing refused shows bb's own
-  // preview, so it gets no timer, only the focus and agent checks.
+  // when the pointer comes back onto the panel, and soon after an agent's thread
+  // reports a file change. Nothing while the tab is hidden; one check when it shows
+  // again. A file rich editing refused shows bb's own preview, so it gets no timer,
+  // only the focus, pointer and agent checks.
   const ready = phase.kind === "ready";
   const readOnly = phase.kind === "ready" && phase.gate !== null && !editingSource;
   const missed = useRef(false); // the tab was hidden, so a change may have gone unseen
+  const onLook = useRef<(() => void) | null>(null);
   useEffect(() => {
     if (!ready) return;
     const poll = visible && !readOnly;
@@ -328,6 +334,15 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
       if (due <= 0) go();
       else nudge = setTimeout(go, due);
     };
+
+    // The user is back on the panel, maybe after editing the file somewhere else.
+    let lastLook = -Infinity;
+    const look = () => {
+      if (Date.now() - lastLook < NUDGE_MS) return;
+      lastLook = Date.now();
+      void run(true);
+    };
+    onLook.current = visible ? look : null;
 
     let unsubscribe: (() => void) | null = null;
     if (visible) {
@@ -363,6 +378,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     document.addEventListener("visibilitychange", onHide);
     return () => {
       stopped = true;
+      if (onLook.current === look) onLook.current = null;
       if (next) clearTimeout(next);
       if (nudge) clearTimeout(nudge);
       unsubscribe?.();
@@ -425,12 +441,16 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     setDraft(null);
   }, [file]);
 
+  /** Call when the pointer moves onto the panel: checks the disk now (at most once a second). */
+  const look = useCallback(() => onLook.current?.(), []);
+
   return {
     phase,
     status,
     conflict,
     draft,
     writer,
+    look,
     markDirty,
     save,
     takeTheirs,
