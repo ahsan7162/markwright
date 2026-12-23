@@ -130,9 +130,10 @@ describe("code highlighting", () => {
     let seed = 5;
     const next = (below: number) => {
       seed = (seed * 1103515245 + 12345) & 0x7fffffff;
-      return seed % below;
+      return (seed >>> 8) % below; // the low bits of this generator repeat quickly
     };
     let state = EditorState.create({ doc: documentWith(8), plugins: [codeHighlightPlugin()] });
+    const applied = new Set<number>();
     for (let round = 0; round < 150; round += 1) {
       const blocks = codeBlocks(state.doc);
       const block = blocks[next(blocks.length)];
@@ -161,8 +162,10 @@ describe("code highlighting", () => {
         const end = Math.min(tr.doc.content.size - 1, block.pos + block.node.nodeSize + 6);
         tr.setSelection(TextSelection.create(tr.doc, block.pos + 1, end)).insertText("swap");
       }
+      if (block && tr.docChanged) applied.add(kind);
       state = state.apply(tr);
       expect(shown(state)).toEqual(spans(highlightAll(state.doc)));
     }
+    expect([...applied].sort()).toEqual([0, 1, 2, 3, 4, 5, 6]);
   });
 });
