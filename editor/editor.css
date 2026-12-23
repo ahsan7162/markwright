@@ -101,6 +101,9 @@
 }
 .bbmd-raw-html-inline { color: var(--muted-foreground); border: 1px dashed var(--border); }
 
+/* Markdown kept as its source text. An entity shows as its character, `&nbsp;` as a space. */
+.bbmd-raw-entity { white-space: pre-wrap; }
+
 /* GitHub alerts: > [!NOTE] … */
 .bbmd-prose blockquote.bbmd-callout {
   color: var(--foreground);

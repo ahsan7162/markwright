@@ -2,6 +2,10 @@
 // raw HTML inside a link or bold text lost them when a file was read, so editing a line
 // with a linked badge, `[![build](b.svg)](https://ci.dev)`, saved it without its link.
 // This keeps the marks on every inline node, and writes them back.
+//
+// It also wrote every `&` and `<` of an edited block as `&amp;` and `&lt;`, and turned
+// `&nbsp;` into `&amp;nbsp;`. Entities are kept as they are now (./nodes/raw-text.ts), and
+// text gets a backslash where Markdown would take it for something else.
 import type { JSONContent, MarkdownToken } from "@tiptap/core";
 import { Markdown, type MarkdownManager } from "@tiptap/markdown";
 
@@ -9,11 +13,20 @@ type Mark = NonNullable<JSONContent["marks"]>[number];
 
 /** The manager's own methods this wraps. They are private in its types only. */
 interface ManagerInternals {
+  codeTypes: Set<string>;
+  encodeTextForMarkdown(text: string, node: JSONContent, parentNode?: JSONContent): string;
+  isEmptyOutput(markdown: string): boolean;
   applyMarkToContent(markType: string, content: JSONContent[], attrs?: Mark["attrs"]): JSONContent[];
   parseListToken(token: MarkdownToken): JSONContent | JSONContent[] | null;
   parseTokenWithHandlers(token: MarkdownToken): JSONContent | JSONContent[] | null;
   renderNodesWithMarkBoundaries(nodes: JSONContent[], parentNode?: JSONContent, separator?: string, level?: number): string;
 }
+
+/**
+ * What Markdown can read as the start of something. Escaping too much is fine: an escape
+ * that isn't needed is dropped again before saving (removeNeedlessEscapes).
+ */
+const SPECIAL = /[\\`*_[\]~]|<(?=[A-Za-z/!?])|&(?=#?[A-Za-z0-9]+;)/g;
 
 const hasMark = (node: JSONContent | undefined, mark: Mark) =>
   node?.marks?.some((other) => other.type === mark.type && JSON.stringify(other.attrs ?? null) === JSON.stringify(mark.attrs ?? null)) ?? false;
@@ -36,8 +49,16 @@ function unusedCharacter(nodes: JSONContent[]): string {
   return String.fromCharCode(code);
 }
 
-function keepMarksOnInlineNodes(manager: MarkdownManager): void {
+function fixManager(manager: MarkdownManager): void {
   const internals = manager as unknown as ManagerInternals;
+
+  internals.encodeTextForMarkdown = (text, node, parentNode) => {
+    const isCode = internals.codeTypes.has(parentNode?.type ?? "") || node.marks?.some((mark) => internals.codeTypes.has(mark.type));
+    return isCode ? text : text.replace(SPECIAL, "\\$&");
+  };
+
+  // To the original, a document that is only `&nbsp;` is empty.
+  internals.isEmptyOutput = (markdown) => markdown.trim() === "";
 
   // The original takes lists that mix checklist items and others apart by itself. ./lists.ts does.
   internals.parseListToken = (token) => internals.parseTokenWithHandlers(token);
@@ -84,7 +105,7 @@ export const MarkwrightMarkdown = Markdown.extend({
     options.contentType = contentType;
     const manager = this.editor.markdown;
     if (!manager) return;
-    keepMarksOnInlineNodes(manager);
+    fixManager(manager);
     if (contentType !== "markdown" || typeof content !== "string") return;
     const json = manager.parse(content);
     if (json.content?.length) options.content = json;

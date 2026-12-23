@@ -84,6 +84,10 @@ function protectCodeSpaces(json: Json): Json {
   return Array.isArray(json.content) ? { ...json, content: json.content.map(protectCodeSpaces) } : json;
 }
 
+// An empty paragraph inside one of these is written as `&nbsp;`, so that is one, too.
+const KEEPS_EMPTY_PARAGRAPHS = new Set(["listItem", "taskItem", "blockquote"]);
+const isEmptyMarker = (json: Json) => json.type === "paragraph" && json.content?.length === 1 && json.content[0].attrs?.raw === "&nbsp;";
+
 // `- ` or `1. ` with nothing after it parses to a listItem with no content, which
 // the schema rejects. Fill any required-but-empty content with the schema's minimum
 // (an empty paragraph), the same thing a user sees in the editor.
@@ -102,6 +106,7 @@ function repairJson(json: Json, schema: Schema): Json {
       else wrapped.push({ type: "paragraph", content: [child], bbmdWrapped: true });
     }
     children = wrapped.map(({ bbmdWrapped: _wrapped, ...rest }) => rest);
+    if (KEEPS_EMPTY_PARAGRAPHS.has(type.name)) children = children.map((child) => (isEmptyMarker(child) ? { ...child, content: [] } : child));
   }
   const repaired = { ...json, content: children };
   if (type && !type.isLeaf && (!children || children.length === 0) && !type.contentMatch.matchFragment(Fragment.empty)?.validEnd) {
@@ -518,7 +523,7 @@ function serializeBlocks(nodes: readonly PMNode[], codec: MarkdownCodec): string
   return nodes.map((node) => removeNeedlessEscapes(codec.serialize([node]).replace(/\n+$/, ""), node, codec)).join("\n\n");
 }
 
-const ESCAPE = /\\([[\]_*~`])/g;
+const ESCAPE = /\\([[\]_*~`<&])/g;
 /**
  * Group tests that may fail before any group has paid for itself. Each one is a parse 0.1.0
  * didn't spend, so the parse limit is 0.1.0's plus this.

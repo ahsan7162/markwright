@@ -9,6 +9,7 @@ import Image from "@tiptap/extension-image";
 import { Placeholder } from "@tiptap/extensions";
 import { HighlightedCodeBlock } from "./code-highlight";
 import { RawHtmlBlock, RawHtmlInline } from "./nodes/raw-html";
+import { RawTextInline } from "./nodes/raw-text";
 import { Callouts } from "./callouts";
 import { SoftBreaks } from "./soft-breaks";
 import { MarkwrightMarkdown } from "./markdown-manager";
@@ -69,6 +70,7 @@ export function createExtensions(options: ExtensionOptions = {}): AnyExtension[]
     image.configure({ inline: true }),
     RawHtmlBlock,
     RawHtmlInline,
+    RawTextInline,
     Callouts,
     SoftBreaks, // see ./soft-breaks.ts
     Placeholder.configure({ placeholder: options.placeholder ?? "Type / for blocks" }),
