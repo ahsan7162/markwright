@@ -189,4 +189,60 @@ describe("gutter in the editor", () => {
     view.unmount();
     expect(frames.size).toBe(0);
   });
+
+  it("the + stays while the pointer moves onto it, and its click opens the insert menu", () => {
+    const opened = openDocument(TEXT);
+    if (!opened.ok) throw new Error("gated");
+    const writer = createRef<Writer>() as MutableRefObject<Writer | null>;
+    const view = render(<RichEditor text={TEXT} opened={opened} writer={writer} resolveImageSrc={(src) => src} onDirty={() => {}} onOpenLink={() => {}} />);
+    const dom = view.getByLabelText("Document") as HTMLElement & { editor: Editor };
+    const container = view.container.firstElementChild as HTMLElement;
+    fakeLayout(dom.editor.view, container);
+    const surface = dom.closest(".relative.mx-auto") as HTMLElement;
+    fireEvent.mouseMove(surface, { clientY: 2 * ROW + 5 });
+    act(() => flushFrames());
+    const plus = view.getByLabelText("Insert a block below");
+    // The + is outside the surface: moving onto it leaves the surface (0.1.0 hid it here).
+    fireEvent.mouseOut(surface, { relatedTarget: plus });
+    act(() => flushFrames());
+    expect(view.getByLabelText("Insert a block below")).toBe(plus);
+    // Back onto the text keeps it too.
+    fireEvent.mouseOut(plus, { relatedTarget: dom });
+    expect(view.getByLabelText("Insert a block below")).toBe(plus);
+    fireEvent.mouseOut(surface, { relatedTarget: plus });
+    // jsdom has no scrollIntoView; the menu calls it on its selected item.
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { value: scrollIntoView, configurable: true });
+    try {
+      fireEvent.click(plus);
+      expect(view.getByRole("listbox", { name: "Insert block" })).toBeTruthy();
+    } finally {
+      delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+    }
+    view.unmount();
+  });
+
+  it("the + hides when the pointer leaves the surface or the + for somewhere else", () => {
+    const opened = openDocument(TEXT);
+    if (!opened.ok) throw new Error("gated");
+    const writer = createRef<Writer>() as MutableRefObject<Writer | null>;
+    const view = render(<RichEditor text={TEXT} opened={opened} writer={writer} resolveImageSrc={(src) => src} onDirty={() => {}} onOpenLink={() => {}} />);
+    const dom = view.getByLabelText("Document") as HTMLElement & { editor: Editor };
+    const container = view.container.firstElementChild as HTMLElement;
+    fakeLayout(dom.editor.view, container);
+    const surface = dom.closest(".relative.mx-auto") as HTMLElement;
+    const show = () => {
+      fireEvent.mouseMove(surface, { clientY: 2 * ROW + 5 });
+      act(() => flushFrames());
+      return view.getByLabelText("Insert a block below");
+    };
+    show();
+    fireEvent.mouseOut(surface, { relatedTarget: document.body });
+    expect(view.queryByLabelText("Insert a block below")).toBeNull();
+    const plus = show(); // the same block again: leaving forgot it, so it shows
+    fireEvent.mouseOut(surface, { relatedTarget: plus });
+    fireEvent.mouseOut(plus, { relatedTarget: document.body });
+    expect(view.queryByLabelText("Insert a block below")).toBeNull();
+    view.unmount();
+  });
 });

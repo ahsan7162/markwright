@@ -69,6 +69,8 @@ export function RichEditor(props: RichEditorProps) {
   const pendingImage = useRef<CatalogItem | null>(null);
   const [gutter, setGutter] = useState<GutterSpot | null>(null);
   const gutterTracker = useRef<GutterTracker | null>(null);
+  const surface = useRef<HTMLDivElement>(null);
+  const gutterButton = useRef<HTMLButtonElement>(null);
   const [unsafe, setUnsafe] = useState(false);
 
   // Built once per mount: the node view and image resolver never change the schema.
@@ -355,6 +357,14 @@ export function RichEditor(props: RichEditorProps) {
 
   if (!editor) return null;
 
+  // The "+" sits beside the text but outside the editor surface, so moving onto it
+  // leaves the surface. Hide it only when the pointer goes somewhere else.
+  const leaveGutter = (to: EventTarget | null) => {
+    if (to instanceof Node && (surface.current?.contains(to) || gutterButton.current?.contains(to))) return;
+    gutterTracker.current?.leave();
+    setGutter(null);
+  };
+
   const showSelectionBar = selection && !selection.empty && !selection.node && !selection.inCode && selection.focused && !menu && !prompt;
   const showLinkBubble = selection && selection.empty && selection.href && selection.focused && !menu && !prompt;
 
@@ -415,11 +425,9 @@ export function RichEditor(props: RichEditorProps) {
       ) : null}
 
       <div
+        ref={surface}
         className="relative mx-auto max-w-3xl px-12 pt-6"
-        onMouseLeave={() => {
-          gutterTracker.current?.leave();
-          setGutter(null);
-        }}
+        onMouseLeave={(event) => leaveGutter(event.relatedTarget)}
         onMouseMove={(event) => gutterTracker.current?.move(event.clientY)}
       >
         <EditorContent editor={editor} />
@@ -427,8 +435,10 @@ export function RichEditor(props: RichEditorProps) {
 
       {gutter && !menu && !unsafe ? (
         <button
+          ref={gutterButton}
           type="button"
           className="bbmd-gutter"
+          onMouseLeave={(event) => leaveGutter(event.relatedTarget)}
           style={{ top: gutter.top, left: gutter.left }}
           title="Insert a block below"
           aria-label="Insert a block below"
