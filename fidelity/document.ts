@@ -517,8 +517,15 @@ function serializeBlocks(nodes: readonly PMNode[], codec: MarkdownCodec): string
 }
 
 const ESCAPE = /\\([[\]_*~`])/g;
+/**
+ * Group tests that may fail before any group has paid for itself. Each one is a parse 0.1.0
+ * didn't spend, so the parse limit is 0.1.0's plus this.
+ */
+export const SPARE_ESCAPE_PARSES = 10;
+/** 0.1.0 tried all escapes at once, then one at a time, 40 at most. */
+const LINEAR_ESCAPE_TRIES = 40;
 /** The most parses one block may spend on dropping escapes; any escape not yet tried stays. */
-export const MAX_ESCAPE_PARSES = 40;
+export const MAX_ESCAPE_PARSES = LINEAR_ESCAPE_TRIES + SPARE_ESCAPE_PARSES;
 /** Blocks remembered per codec, so saving the same edited block again costs no parse. */
 export const ESCAPE_CACHE_SIZE = 256;
 
@@ -541,10 +548,19 @@ export function removeNeedlessEscapes(markdown: string, node: PMNode, codec: Mar
 }
 
 /**
- * Try removing a whole group of escapes with one parse; when the block changes, split the
- * group in half and try each half. Most escapes are needless, so a block with n escapes and
- * k needed ones costs about 2k·log2(n/k) parses instead of one per escape. When the first
- * half goes, the second is known to fail as a whole and is split without a parse.
+ * Settle the escapes left to right, a group per parse: when removing the group keeps the
+ * block, they all go; when it changes the block, try its first half. Most escapes are
+ * needless, so a block with n escapes and k needed ones costs about k·log2(n/k) parses
+ * instead of one per escape. When a first half goes, the rest of the failed group is known
+ * to fail, so it is split without a parse.
+ *
+ * A failed group settles nothing, so groups are paid from a credit: every parse that
+ * settles more than one escape adds to it, a failed group takes one away, and a group is
+ * tried only when its failure is covered. Without credit it goes one escape at a time, as
+ * 0.1.0 did. So the settled escapes never fall more than SPARE_ESCAPE_PARSES behind the
+ * parses, and within MAX_ESCAPE_PARSES at least as many escapes are settled, in the same
+ * order, as 0.1.0 settled: never more are left in place. Dense blocks, where most escapes
+ * are needed, end up one at a time; sparse ones go in a few big groups.
  */
 function dropEscapes(markdown: string, node: PMNode, codec: MarkdownCodec): string {
   const between: string[] = [];
@@ -558,7 +574,8 @@ function dropEscapes(markdown: string, node: PMNode, codec: MarkdownCodec): stri
   between.push(markdown.slice(last));
   if (chars.length === 0) return markdown;
 
-  const removed = new Array<boolean>(chars.length).fill(false);
+  const count = chars.length;
+  const removed = new Array<boolean>(count).fill(false);
   /** The block with the removed escapes, and also those in [from, to). */
   const text = (from = 0, to = 0) => {
     let out = between[0]!;
@@ -567,32 +584,48 @@ function dropEscapes(markdown: string, node: PMNode, codec: MarkdownCodec): stri
     });
     return out;
   };
-  interface Group {
-    from: number;
-    to: number;
-    /** Known to change the block, so split it without a parse. */
-    fails: boolean;
-    /** The other half of the same failed group. */
-    rest?: Group;
-  }
   let parses = 0;
-  const groups: Group[] = [{ from: 0, to: chars.length, fails: false }];
-  while (groups.length > 0) {
-    const group = groups.pop()!;
-    if (!group.fails) {
+  let credit = SPARE_ESCAPE_PARSES; // always SPARE + settled − parses
+  /** Escapes before this one are settled: removed, or kept because the block needs them. */
+  let at = 0;
+  let kept = 0;
+  /**
+   * A fresh group after a settled one: sized so that it is likely to go whole, from how many
+   * of the settled escapes were needed (ln 2 / rate). Where most are needed, that is one.
+   */
+  const fresh = () => Math.min(count, at + Math.max(1, Math.floor((0.69 * (at + 2)) / (kept + 1))));
+  /** The next group to try is [at, end). */
+  let end = count;
+  /** When greater than `at`: removing [at, failedEnd) on top of `removed` is known to change the block. */
+  let failedEnd = 0;
+  while (at < count) {
+    // A group known to fail is split for free; any other group needs credit to cover a failure.
+    const to = end - at > 1 && credit < 1 && end !== failedEnd ? at + 1 : end;
+    const known = failedEnd > at && to === failedEnd;
+    let keeps = false;
+    if (!known) {
       if (parses >= MAX_ESCAPE_PARSES) break;
       parses += 1;
-      if (equivalent(contentNodes(codec.parse(text(group.from, group.to))), [node])) {
-        removed.fill(true, group.from, group.to);
-        // Removing the rest now gives exactly the text that failed for the whole group.
-        if (group.rest) group.rest.fails = true;
-        continue;
-      }
+      keeps = equivalent(contentNodes(codec.parse(text(at, to))), [node]);
     }
-    if (group.to - group.from > 1) {
-      const middle = (group.from + group.to) >> 1;
-      const rest: Group = { from: middle, to: group.to, fails: false };
-      groups.push(rest, { from: group.from, to: middle, fails: false, rest }); // the first half first
+    if (keeps) {
+      removed.fill(true, at, to);
+      credit += to - at - 1;
+      at = to;
+      // Inside a failed group, the rest of it now gives exactly the text that failed.
+      end = failedEnd > at ? failedEnd : fresh();
+    } else if (to - at === 1) {
+      // The block needs this escape. The failed group may have needed only this one, so
+      // nothing is known about the rest.
+      if (known) credit += 1;
+      at = to;
+      kept += 1;
+      failedEnd = 0;
+      end = fresh();
+    } else {
+      if (!known) credit -= 1;
+      failedEnd = to;
+      end = at + ((to - at) >> 1);
     }
   }
   return text();

@@ -1,11 +1,12 @@
 // Dropping the escapes @tiptap/markdown adds defensively costs parses of the block.
 // 0.1.0 tried one escape per parse, up to 40, and left every later escape in place.
 // Now a group goes in one parse and only a group that changes the block is split,
-// and the answer is remembered per block.
+// and the answer is remembered per block. Groups are paid from a credit, so a dense
+// block (most escapes needed) never keeps more escapes than 0.1.0 did.
 import { Transform } from "@tiptap/pm/transform";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { describe, expect, it } from "vitest";
-import { contentNodes, ESCAPE_CACHE_SIZE, MAX_ESCAPE_PARSES, openDocument, removeNeedlessEscapes, saveWithProof, sharedCodec, type MarkdownCodec } from "../fidelity/document";
+import { contentNodes, ESCAPE_CACHE_SIZE, MAX_ESCAPE_PARSES, openDocument, removeNeedlessEscapes, saveWithProof, sharedCodec, SPARE_ESCAPE_PARSES, type MarkdownCodec } from "../fidelity/document";
 
 const shared = sharedCodec();
 
@@ -123,5 +124,67 @@ describe("saving an edited block with many escapes", () => {
     const again = counts.parse;
     expect(saveWithProof(edited, opened.baseline, codec).text).toBe(saved.text);
     expect(counts.parse - again).toBe(1); // the final proof is never skipped
+  });
+});
+
+/** 0.1.0's removeNeedlessEscapes, kept as the bar: all at once, then one at a time, 40 tries. */
+function as010(markdown: string, node: PMNode, codec: MarkdownCodec): string {
+  const ESCAPE = /\\([[\]_*~`])/g;
+  const keeps = (candidate: string) => reparsesWith(codec, candidate, node);
+  const all = markdown.replace(ESCAPE, "$1");
+  if (all !== markdown && keeps(all)) return all;
+  let out = markdown;
+  let from = 0;
+  for (let tries = 0; tries < 40; tries += 1) {
+    ESCAPE.lastIndex = from;
+    const match = ESCAPE.exec(out);
+    if (!match) break;
+    const candidate = out.slice(0, match.index) + out.slice(match.index + 1);
+    if (keeps(candidate)) {
+      out = candidate;
+      from = match.index + 1;
+    } else {
+      from = match.index + 2;
+    }
+  }
+  return out;
+}
+
+function reparsesWith(codec: MarkdownCodec, text: string, node: PMNode): boolean {
+  const nodes = contentNodes(codec.parse(text));
+  return nodes.length === 1 && nodes[0]!.eq(node);
+}
+
+describe("blocks where most escapes are needed", () => {
+  it("30 literal *pairs*: no more escapes left than 0.1.0 (the group split left 50, 0.1.0 40)", () => {
+    const { node, serialized } = block(Array.from({ length: 30 }, (_, i) => `\\*a${i}\\*`).join(" "));
+    expect(escapes(serialized)).toBe(60);
+    const old = as010(serialized, node, shared);
+    const { codec, counts } = counting();
+    const out = removeNeedlessEscapes(serialized, node, codec);
+    expect(escapes(old)).toBe(40);
+    expect(escapes(out)).toBeLessThanOrEqual(40);
+    expect(counts.parse).toBeLessThanOrEqual(MAX_ESCAPE_PARSES);
+    expect(MAX_ESCAPE_PARSES).toBe(40 + SPARE_ESCAPE_PARSES); // 0.1.0: 41
+    expect(reparsesTo(out, node)).toBe(true);
+  });
+
+  it("never leaves more escapes than 0.1.0, from sparse to dense", () => {
+    let seed = 11;
+    const random = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    const needless = ["snake_case", "[x]", "a_b_c", "word", "**bold**", "~~gone~~", "\\[!NOTE\\]"];
+    const needed = ["\\*lit\\*", "\\`tick\\`", "\\_u\\_"];
+    for (let round = 0; round < 60; round++) {
+      const length = 5 + Math.floor(random() * 100);
+      const density = random();
+      const words = Array.from({ length }, () => (random() < density ? needed : needless)[Math.floor(random() * 3)]!);
+      const { node, serialized } = block(words.join(" "));
+      const old = as010(serialized, node, shared);
+      const { codec, counts } = counting();
+      const out = removeNeedlessEscapes(serialized, node, codec);
+      expect(reparsesTo(out, node), words.join(" ")).toBe(true);
+      expect(escapes(out), words.join(" ")).toBeLessThanOrEqual(escapes(old));
+      expect(counts.parse).toBeLessThanOrEqual(MAX_ESCAPE_PARSES);
+    }
   });
 });
