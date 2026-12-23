@@ -3,9 +3,7 @@
 import type { AnyExtension, NodeViewRenderer } from "@tiptap/core";
 import { Marked, type marked } from "marked";
 import { TableKit } from "@tiptap/extension-table";
-import { FixedOrderedList } from "./ordered-list";
-import { QuietTaskItem } from "./task-item";
-import { LinearTaskList } from "./task-list";
+import { Lists } from "./lists";
 import { LinearTable } from "./table";
 import Image from "@tiptap/extension-image";
 import { Placeholder } from "@tiptap/extensions";
@@ -58,14 +56,14 @@ export function createExtensions(options: ExtensionOptions = {}): AnyExtension[]
       codeBlock: false, // replaced by HighlightedCodeBlock (./code-highlight.ts)
       underline: false, // Markdown has no underline syntax
       trailingNode: false, // an extra empty paragraph would change the saved file
-      orderedList: false, // replaced by FixedOrderedList
+      bulletList: false, // these three replaced by Lists
+      orderedList: false,
+      listItem: false,
       // Tiptap's default scheme allowlist (blocks javascript:, keeps tel:, ftp: …) decides which hrefs render live.
       link: { openOnClick: false, autolink: true, linkOnPaste: true },
     }),
     codeBlock.configure({ defaultLanguage: null }),
-    FixedOrderedList, // see ./ordered-list.ts
-    LinearTaskList, // see ./task-list.ts
-    QuietTaskItem.configure({ nested: true }), // see ./task-item.ts
+    ...Lists, // see ./lists.ts
     LinearTable.configure({ resizable: false }), // see ./table.ts; TableKit adds the rest in the same order
     TableKit.configure({ table: false }),
     image.configure({ inline: true }),

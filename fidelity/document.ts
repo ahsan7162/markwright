@@ -183,6 +183,8 @@ const isPlainText = (json: Json | undefined) => json?.type === "text" && !json.m
 
 function normalizedJson(json: Json): Json {
   const copy = { ...json };
+  // Blank lines between the items of a list only set their spacing, and a list of one item can't have any.
+  if (typeof copy.attrs?.loose === "boolean") copy.attrs = { ...copy.attrs, loose: false };
   if (typeof copy.text === "string" && isPlainText(copy)) copy.text = copy.text.replace(/[ \t]+\n/g, "\n").replace(/\n[ \t]+/g, "\n");
   if (Array.isArray(copy.content)) {
     let content: Json[] = copy.content.map(normalizedJson);

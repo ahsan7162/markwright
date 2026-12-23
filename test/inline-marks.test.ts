@@ -1,4 +1,6 @@
+import { Editor } from "@tiptap/core";
 import { describe, expect, it } from "vitest";
+import { createExtensions } from "../editor/extensions";
 import { after, codec, edit, openText, typeAtEnd } from "./edit";
 
 const badge = "[![build](b.svg)](https://ci.dev)";
@@ -23,6 +25,12 @@ describe("links and bold around an image or raw HTML", () => {
     const text = "[<img src=x.png>](https://x.dev)\n";
     const { doc } = openText(text);
     expect(doc.firstChild!.firstChild!.marks.map((mark) => mark.attrs.href)).toEqual(["https://x.dev"]);
+  });
+
+  it("reads an editor's first content the same way", () => {
+    const editor = new Editor({ element: null, extensions: createExtensions(), content: `${badge}\n`, contentType: "markdown" });
+    expect(editor.getMarkdown()).toBe(badge);
+    editor.destroy();
   });
 
   it("writes bold put over text and an image", () => {

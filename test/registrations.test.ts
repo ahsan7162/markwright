@@ -19,10 +19,9 @@ describe("parser rules", () => {
       counts.push(blockRules(instance));
       editor.destroy();
     }
-    expect(counts[0]).toBe(3);
-    expect(counts).toEqual(Array(8).fill(3));
+    expect(counts).toEqual(Array(8).fill(1));
     expect(parsers.size).toBe(8);
-    // Nothing lands on the global parser any more (it used to gain 3 rules per editor).
+    // Nothing lands on the global parser any more (it used to gain rules with every editor).
     expect(blockRules(globalMarked as unknown as Rules)).toBe(globalBefore);
   });
 

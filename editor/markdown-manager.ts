@@ -2,7 +2,7 @@
 // raw HTML inside a link or bold text lost them when a file was read, so editing a line
 // with a linked badge, `[![build](b.svg)](https://ci.dev)`, saved it without its link.
 // This keeps the marks on every inline node, and writes them back.
-import type { JSONContent } from "@tiptap/core";
+import type { JSONContent, MarkdownToken } from "@tiptap/core";
 import { Markdown, type MarkdownManager } from "@tiptap/markdown";
 
 type Mark = NonNullable<JSONContent["marks"]>[number];
@@ -10,6 +10,8 @@ type Mark = NonNullable<JSONContent["marks"]>[number];
 /** The manager's own methods this wraps. They are private in its types only. */
 interface ManagerInternals {
   applyMarkToContent(markType: string, content: JSONContent[], attrs?: Mark["attrs"]): JSONContent[];
+  parseListToken(token: MarkdownToken): JSONContent | JSONContent[] | null;
+  parseTokenWithHandlers(token: MarkdownToken): JSONContent | JSONContent[] | null;
   renderNodesWithMarkBoundaries(nodes: JSONContent[], parentNode?: JSONContent, separator?: string, level?: number): string;
 }
 
@@ -36,6 +38,9 @@ function unusedCharacter(nodes: JSONContent[]): string {
 
 function keepMarksOnInlineNodes(manager: MarkdownManager): void {
   const internals = manager as unknown as ManagerInternals;
+
+  // The original takes lists that mix checklist items and others apart by itself. ./lists.ts does.
+  internals.parseListToken = (token) => internals.parseTokenWithHandlers(token);
 
   internals.applyMarkToContent = (type, content, attrs) =>
     content.map((node) =>
@@ -71,7 +76,17 @@ function keepMarksOnInlineNodes(manager: MarkdownManager): void {
 
 export const MarkwrightMarkdown = Markdown.extend({
   onBeforeCreate(event) {
+    const { options } = this.editor;
+    const { content, contentType } = options;
+    // The original also reads the editor's first content, which has to wait for the changes above.
+    options.contentType = undefined;
     this.parent?.(event);
-    if (this.editor.markdown) keepMarksOnInlineNodes(this.editor.markdown);
+    options.contentType = contentType;
+    const manager = this.editor.markdown;
+    if (!manager) return;
+    keepMarksOnInlineNodes(manager);
+    if (contentType !== "markdown" || typeof content !== "string") return;
+    const json = manager.parse(content);
+    if (json.content?.length) options.content = json;
   },
 });

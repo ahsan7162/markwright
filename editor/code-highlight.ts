@@ -252,8 +252,12 @@ export function codeHighlightPlugin(name = "codeBlock"): Plugin<CodeHighlightSta
   });
 }
 
-/** Tiptap's code block (same schema, Markdown and keys) with the highlighting above. */
+/** Tiptap's code block (same schema and keys) with the highlighting above. */
 export const HighlightedCodeBlock = CodeBlock.extend({
+  // The original drops a block whose ``` is indented by a space or more: it didn't show in
+  // the editor, and was gone from the file once the list around it was edited.
+  parseMarkdown: (token, helpers) =>
+    helpers.createNode("codeBlock", { language: token.lang || null }, token.text ? [helpers.createTextNode(token.text)] : []),
   addProseMirrorPlugins() {
     // Tiptap copies this method into every `.extend()` of this node, where `parent` is this
     // same method: drop the inherited copy, or the editor would highlight everything twice.

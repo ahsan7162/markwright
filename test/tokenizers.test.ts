@@ -1,13 +1,11 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { Editor, type AnyExtension } from "@tiptap/core";
-import { TaskList } from "@tiptap/extension-list";
 import { Table } from "@tiptap/extension-table";
 import { Markdown } from "@tiptap/markdown";
 import { Marked, type marked as globalMarked } from "marked";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createExtensions } from "../editor/extensions";
 import { leadingLines, tableStart } from "../editor/table";
-import { startsWithTaskItem } from "../editor/task-list";
 
 const dir = `${process.cwd()}/test/corpus/`;
 const corpus = readdirSync(dir).filter((name) => name.endsWith(".md")).map((name) => readFileSync(dir + name, "utf8"));
@@ -21,8 +19,8 @@ function lexerFor(extensions: AnyExtension[]) {
 }
 
 const linear = () => lexerFor(createExtensions());
-// Tiptap's own task list and table tokenizers, in the same place in the list.
-const upstream = () => lexerFor(createExtensions().map((ext) => (ext.name === "taskList" ? TaskList : ext.name === "table" ? Table.configure({ resizable: false }) : ext)));
+// Tiptap's own table tokenizer, in the same place in the list.
+const upstream = () => lexerFor(createExtensions().map((ext) => (ext.name === "table" ? Table.configure({ resizable: false }) : ext)));
 
 const tasks = (n: number, gap = "") => Array.from({ length: n }, (_, i) => `- [${i % 2 ? "x" : " "}] task ${i}${gap}`).join("\n");
 const EDGE_CASES = [
@@ -54,20 +52,15 @@ afterEach(() => {
   editors = [];
 });
 
-describe("linear task-list and table tokenizers", () => {
-  it("produce exactly the tokens Tiptap's tokenizers produce", () => {
+describe("linear table tokenizer", () => {
+  it("produce exactly the tokens Tiptap's tokenizer produces", () => {
     const a = linear();
     const b = upstream();
     editors.push(a.editor, b.editor);
     for (const src of [...EDGE_CASES, ...corpus]) expect(a.lex(src), src.slice(0, 80)).toBe(b.lex(src));
   });
 
-  it("decide like the originals on their own", () => {
-    expect(startsWithTaskItem("- [ ] x")).toBe(true);
-    expect(startsWithTaskItem("\n \n\t\n* [x] y\n")).toBe(true);
-    expect(startsWithTaskItem("Para\n- [ ] x")).toBe(false);
-    expect(startsWithTaskItem("\n\n")).toBe(false);
-    expect(startsWithTaskItem("")).toBe(false);
+  it("decides like the original on its own", () => {
     for (const src of ["a|b\n-|-\n", "a|b", "a\n-|-", "a|b\n---", "|a|\n|:-:|\nrest\nmore", "a|b\n-|-"]) {
       const lines = src.split("\n");
       const expected = lines.length < 2 || !/^[ \t|:]*-[ \t|:-]*$/.test(lines[1]!) || !lines[1]!.includes("|") ? -1 : lines[0]!.includes("|") ? 0 : -1;
