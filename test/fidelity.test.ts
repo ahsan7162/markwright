@@ -148,6 +148,39 @@ describe("constructs", () => {
     expect(out).toBe(read("synth-html.md").replace("# Project", "# Renamed project"));
   });
 
+  it.each([
+    ["a task list", "- [ ] a task\n- [x] done"],
+    ["a task list with a blank line inside", "- [ ] a task\n\n- [x] done"],
+    ["a bullet list", "- a point\n- another"],
+    ["a code block", "```ts\nconst a = 1;\n```"],
+    ["a quote", "> quoted"],
+  ])("adds no blank lines when the paragraph above %s is edited", (_, block) => {
+    const text = `# Title\n\nFirst paragraph.\n\n${block}\n\nLast paragraph.\n`;
+    const opened = openDocument(text);
+    if (!opened.ok) throw new Error(opened.reason);
+    const doc = codec.parse(opened.body);
+    expect(saveDocument(doc, opened.baseline)).toBe(text);
+    const list = children(doc);
+    const index = list.findIndex((child) => child.textContent === "First paragraph.");
+    list[index] = list[index]!.type.create(null, codec.schema.text("First paragraph. edited"));
+    expect(saveDocument(withChildren(doc, list), opened.baseline)).toBe(text.replace("First paragraph.", "First paragraph. edited"));
+  });
+
+  it("keeps one blank line around a task list when the list itself is edited", () => {
+    const text = "Intro\n\n- [ ] a task\n\nEnd\n";
+    const opened = openDocument(text);
+    if (!opened.ok) throw new Error(opened.reason);
+    const doc = codec.parse(opened.body);
+    const list = children(doc);
+    const index = list.findIndex((child) => child.type.name === "taskList");
+    const item = list[index]!.firstChild!;
+    const paragraph = item.firstChild!;
+    list[index] = list[index]!.type.create(null, [
+      item.type.create(item.attrs, [paragraph.type.create(null, codec.schema.text("a task edited"))]),
+    ]);
+    expect(saveDocument(withChildren(doc, list), opened.baseline)).toBe(text.replace("a task", "a task edited"));
+  });
+
   it("drops empty paragraphs instead of writing &nbsp;", () => {
     const { doc, baseline } = open("synth-styles.md");
     const out = saveDocument(withChildren(doc, [...children(doc), codec.schema.nodes.paragraph!.create(), codec.schema.nodes.paragraph!.create(null, codec.schema.text("end"))]), baseline);

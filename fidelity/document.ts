@@ -266,6 +266,9 @@ export interface Proof {
   canonical?: string;
 }
 
+/** Whole lines of only spaces and tabs at the start of a token's source. */
+const LEADING_BLANK_LINES = /^(?:[^\S\n]*\n)+/;
+
 export function openDocument(text: string, codec: MarkdownCodec = sharedCodec(), hints: OpenHints = {}): Opened {
   if (utf8Length(text) > MAX_RICH_BYTES) return { ok: false, reason: "too-large" };
   const parts = splitFile(text);
@@ -281,14 +284,24 @@ export function openDocument(text: string, codec: MarkdownCodec = sharedCodec(),
   const segments: Segment[] = [];
   const proven = new Set<Segment>();
   for (const token of tokens) {
-    const reused = token.type === "space" ? undefined : known.get(token.raw);
-    const nodes = token.type === "space" ? [] : (reused ?? contentNodes(codec.parse(token.raw)));
+    // Some tokenizers (the task list's) take the blank lines before their block. They
+    // belong to the gap before it: a block's source starts with the block, so an edited
+    // neighbour's blank line is never added to one the block brings along.
+    const gap = token.type === "space" ? token.raw.length : (LEADING_BLANK_LINES.exec(token.raw)?.[0].length ?? 0);
     const last = segments[segments.length - 1];
+    if (gap > 0) {
+      if (last) last.trail += token.raw.slice(0, gap);
+      else lead += token.raw.slice(0, gap);
+    }
+    const raw = token.raw.slice(gap);
+    if (!raw) continue;
+    const reused = known.get(raw);
+    const nodes = reused ?? contentNodes(codec.parse(raw));
     if (nodes.length === 0) {
-      if (last) last.trail += token.raw;
-      else lead += token.raw;
+      if (last) last.trail += raw;
+      else lead += raw;
     } else {
-      const segment = { raw: token.raw, trail: "", nodes };
+      const segment = { raw, trail: "", nodes };
       segments.push(segment);
       if (reused) proven.add(segment);
     }
