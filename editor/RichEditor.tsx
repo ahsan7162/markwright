@@ -11,6 +11,7 @@ import { filterCatalog, markdownNodes, type CatalogItem } from "./catalog";
 import { codeBlockView } from "./CodeBlockView";
 import { createExtensions, isAllowedUri } from "./extensions";
 import { GutterTracker, type GutterSpot } from "./gutter";
+import { hideEditable } from "./hide-editable";
 import { anchorAt, CatalogMenu, detectSlash, LinkBubble, SelectionBar, UrlPrompt, type Anchor } from "./menus";
 import { Toolbar } from "./Toolbar";
 
@@ -312,6 +313,9 @@ export function RichEditor(props: RichEditorProps) {
     };
     // The writer stays registered after unmount so a closing tab can still flush its text.
   }, [editor, props.writer]);
+
+  // With the caret in the document, React would walk all of it before every update on the page.
+  useEffect(() => (editor ? hideEditable(editor.view.dom) : undefined), [editor]);
 
   // Links open with ⌘/Ctrl-click; show the pointer only while the key is down.
   useEffect(() => {
