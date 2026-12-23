@@ -1,7 +1,8 @@
 import type { Node as PMNode } from "@tiptap/pm/model";
-import type { Transform } from "@tiptap/pm/transform";
+import { Transform } from "@tiptap/pm/transform";
 import { describe, expect, it } from "vitest";
-import { codec, edit, endOf, openText, typeAfter, typeAtEnd } from "./edit";
+import { saveDocument } from "../fidelity/document";
+import { after, codec, edit, endOf, openText, typeAfter, typeAtEnd } from "./edit";
 
 const { schema } = codec;
 const br = () => schema.nodes.hardBreak!.create();
@@ -95,5 +96,15 @@ describe("text that looks like another block", () => {
     const saved = typeAfter(text, "e", "!");
     expect(openText(saved).doc.firstChild!.childCount).toBe(2);
     expect(saved).toContain("\\- c");
+  });
+});
+
+describe("an edit Markdown can't write", () => {
+  it("leaves every other block as it was", () => {
+    // "**Note:**text" isn't bold in Markdown: the closing ** has to follow a letter or be followed by a space.
+    const text = "* a\n\n__b__\n\n**Note:**\n\n1) c\n";
+    const opened = openText(text);
+    const saved = saveDocument(new Transform(opened.doc).insert(after(opened.doc, "Note:"), schema.text("text")).doc, opened.baseline, codec);
+    expect(saved).toBe("* a\n\n__b__\n\n**Note:**text\n\n1) c\n");
   });
 });

@@ -4,7 +4,8 @@
 //   2. otherwise           → keep the original source of every untouched top-level
 //                            block, serialize only new or edited blocks, and accept
 //                            the result only if it re-parses to the same document;
-//   3. if that proof fails → write the canonical serialization.
+//   3. if that proof fails → write the canonical serialization, if that one re-parses;
+//   4. if none does        → write 2 anyway: every untouched block keeps its bytes.
 // Files whose constructs the editor can't round-trip are refused ("gated") and
 // shown read-only by the caller.
 import { Editor } from "@tiptap/core";
@@ -380,18 +381,17 @@ export function saveWithProof(doc: PMNode, baseline: Baseline, codec: MarkdownCo
   const current = contentNodes(doc);
   const serialized = codec.serialize(current);
   if (serialized === baseline.canonical) return { text: baseline.original, proof: null };
-  const proven = reuseBlocks(current, baseline, codec) ?? canonicalBody(current, baseline, codec);
-  if (!proven.doc) return { text: joinFile(baseline.parts, proven.body), proof: null };
+  const prove = (body: string) => {
+    const { doc: parsed, ok, same } = proveBody(body, current, codec);
+    return ok ? { body, doc: parsed, same } : null;
+  };
+  const reused = reusedBody(current, baseline, codec);
+  const proven = prove(reused) ?? prove(withNewline(serializeBlocks(current, codec), baseline.endsWithNewline));
+  // Markdown has no way to write some edits, such as "**Note:**text" with bold ending at the
+  // colon. The untouched blocks still keep their bytes, so only the edited one can come back different.
+  if (!proven) return { text: joinFile(baseline.parts, reused), proof: null };
   // Equal nodes serialize to the same text, so the new baseline's canonical form is already known.
-  const canonical = sameNodes(contentNodes(proven.doc), current) ? serialized : undefined;
-  return { text: joinFile(baseline.parts, proven.body), proof: { body: proven.body, doc: proven.doc, canonical } };
-}
-
-function canonicalBody(current: PMNode[], baseline: Baseline, codec: MarkdownCodec): { body: string; doc: PMNode | null } {
-  const cleaned = withNewline(serializeBlocks(current, codec), baseline.endsWithNewline);
-  const parsed = codec.parse(cleaned);
-  if (equivalent(contentNodes(parsed), current)) return { body: cleaned, doc: parsed };
-  return { body: withNewline(codec.serialize(current), baseline.endsWithNewline), doc: null };
+  return { text: joinFile(baseline.parts, proven.body), proof: { body: proven.body, doc: proven.doc, canonical: proven.same ? serialized : undefined } };
 }
 
 function withNewline(text: string, endsWithNewline: boolean): string {
@@ -455,12 +455,6 @@ function baselineBlocks(current: readonly PMNode[], baseline: Baseline): boolean
     for (const node of segment.nodes) if (current[i++] !== node) return false;
   }
   return i === current.length;
-}
-
-function reuseBlocks(current: PMNode[], baseline: Baseline, codec: MarkdownCodec): { body: string; doc: PMNode } | null {
-  const out = reusedBody(current, baseline, codec);
-  const proof = proveBody(out, current, codec);
-  return proof.ok ? { body: out, doc: proof.doc } : null;
 }
 
 /** The body that keeps every untouched block's original source; not yet proven. */
