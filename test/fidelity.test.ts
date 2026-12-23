@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { Fragment, type Node as PMNode } from "@tiptap/pm/model";
 import { describe, expect, it } from "vitest";
-import { contentNodes, openDocument, saveDocument, sharedCodec, type Baseline } from "../fidelity/document";
+import { contentNodes, MAX_RICH_BYTES, openDocument, saveDocument, sharedCodec, type Baseline } from "../fidelity/document";
 import { splitFile } from "../fidelity/text";
 
 const dir = `${process.cwd()}/test/corpus/`;
@@ -54,7 +54,7 @@ describe("eligibility gate", () => {
   it("names why a file is gated", () => {
     expect(openDocument(read("gated-footnote.md"))).toEqual({ ok: false, reason: "footnotes" });
     expect(openDocument(read("gated-reflinks.md"))).toEqual({ ok: false, reason: "reference-links" });
-    expect(openDocument("x".repeat(700 * 1024))).toEqual({ ok: false, reason: "too-large" });
+    expect(openDocument("x".repeat(2 * 1024 * 1024 + 1))).toEqual({ ok: false, reason: "too-large" });
     expect(openDocument("Intro\n\n$$\nx^2\n$$\n")).toEqual({ ok: false, reason: "math" });
     expect(openDocument("import X from 'y'\n\n<X />\n")).toEqual({ ok: false, reason: "mdx" });
   });
@@ -103,6 +103,21 @@ describe.each(eligible)("%s", (name) => {
     expect(saveDocument(edited, baseline)).not.toBe(read(name));
     expect(saveDocument(withChildren(edited, children(edited).slice(1)), baseline)).toBe(read(name));
   });
+});
+
+describe("a file near the size limit", () => {
+  it("opens, saves unedited byte-for-byte, and an edit changes only its block", () => {
+    const section = "## Step\n\nUpdate the *session* handler so `retry` backs off.\n\n- [ ] One\n- [x] Two\n\n| A | B |\n| - | - |\n| 1 | 2 |\n\n```ts\nconst a  = 1;\n```\n\n";
+    const half = section.repeat(Math.floor(MAX_RICH_BYTES / 2 / section.length) - 1);
+    const text = `${half}The one to edit.\n\n${half}End.\n`;
+    const opened = openDocument(text);
+    if (!opened.ok) throw new Error(opened.reason);
+    expect(saveDocument(opened.doc, opened.baseline, codec)).toBe(text);
+    const list = children(opened.doc);
+    const at = list.findIndex((node) => node.textContent === "The one to edit.");
+    list[at] = codec.schema.nodes.paragraph!.create(null, codec.schema.text("Edited."));
+    expect(saveDocument(withChildren(opened.doc, list), opened.baseline, codec) === text.replace("The one to edit.", "Edited.")).toBe(true);
+  }, 30_000);
 });
 
 describe("constructs", () => {

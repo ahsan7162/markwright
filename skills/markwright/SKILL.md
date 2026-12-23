@@ -37,7 +37,7 @@ edit the source):
   links `[text](url)` instead.
 - `$$ … $$` math blocks.
 - MDX/JSX (`import`/`export` lines, `<Component />`).
-- Files larger than 600 KB.
+- Files larger than 2 MB.
 
 Prefer the editable forms when you create or restructure a document the user will edit.
 

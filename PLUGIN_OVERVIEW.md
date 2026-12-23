@@ -14,7 +14,7 @@
 
 ## What opens read-only
 
-A file the editor can't save back exactly opens in bb's normal preview, with the reason and an **Edit source** button: footnotes, reference-style links, `$$` math, MDX, and files over 600 KB. Raw HTML is fine. It shows as source and is never executed.
+A file the editor can't save back exactly opens in bb's normal preview, with the reason and an **Edit source** button: footnotes, reference-style links, `$$` math, MDX, and files over 2 MB. Raw HTML is fine. It shows as source and is never executed.
 
 ## Requirements
 

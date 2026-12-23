@@ -68,7 +68,7 @@ normal preview with a one-line reason and an **Edit source** button:
 - reference-style links
 - `$$` math
 - MDX/JSX
-- files over 600 KB
+- files over 2 MB
 - the rare block the serializer can't write back exactly (the editor refuses rather than
   changing it)
 

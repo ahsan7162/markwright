@@ -12,7 +12,7 @@ import { Fragment, type Node as PMNode, type Schema } from "@tiptap/pm/model";
 import { createExtensions } from "../editor/extensions";
 import { joinFile, splitFile, type FileParts } from "./text";
 
-export const MAX_RICH_BYTES = 600 * 1024;
+export const MAX_RICH_BYTES = 2 * 1024 * 1024;
 
 export type GateReason =
   | "too-large"
@@ -25,7 +25,7 @@ export type GateReason =
   | "unstable";
 
 export const GATE_MESSAGES: Record<GateReason, string> = {
-  "too-large": "this file is larger than 600 KB",
+  "too-large": "this file is larger than 2 MB",
   unparseable: "the Markdown parser couldn't map this file back to its source",
   "reference-links": "this file uses reference-style links",
   footnotes: "this file has footnotes",
