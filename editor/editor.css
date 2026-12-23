@@ -81,6 +81,16 @@
   height: 0;
 }
 
+/* A long document: the browser skips layout and paint for blocks away from the screen.
+   Until a block has been on screen, its height is this estimate (the usual height of its kind),
+   so the scroll bar is about right; after that it is the real height. The clip margin keeps
+   what sticks out of a block (list numbers, outlines) visible. */
+.bbmd-long > :not(hr) { content-visibility: auto; contain-intrinsic-size: auto 80px; overflow-clip-margin: 2em; }
+.bbmd-long > :is(h1, h2, h3, h4, h5, h6) { contain-intrinsic-size: auto 1.3em; }
+.bbmd-long > :is(ul, ol) { contain-intrinsic-size: auto 200px; }
+.bbmd-long > ul[data-type="taskList"], .bbmd-long > .tableWrapper { contain-intrinsic-size: auto 300px; }
+.bbmd-long > .bbmd-code { contain-intrinsic-size: auto 140px; }
+
 /* Raw HTML: shown as its source, never executed. */
 .bbmd-raw-html {
   font-size: 12px !important;

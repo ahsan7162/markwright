@@ -13,10 +13,13 @@ import { codeBlockView } from "./CodeBlockView";
 import { createExtensions, isAllowedUri } from "./extensions";
 import { GutterTracker, type GutterSpot } from "./gutter";
 import { hideEditable } from "./hide-editable";
+import { CaretHold } from "./hold-caret";
 import { anchorAt, CatalogMenu, detectSlash, LinkBubble, SelectionBar, UrlPrompt, type Anchor } from "./menus";
 import { Toolbar } from "./Toolbar";
 
 const EXTERNAL = "bbmdExternal";
+/** From this many blocks, the browser lays out only the ones near the screen (see editor.css). */
+const LONG_BLOCKS = 1500;
 const URL_HELP = "Use an http(s) or mailto link, a #heading anchor, or a relative path.";
 
 type Menu =
@@ -88,10 +91,16 @@ export function RichEditor(props: RichEditorProps) {
   const content = useMemo(() => opened.doc.toJSON(), [opened]);
   const latest = useRef({ handleKeys, openHref, setMenu });
   latest.current = { handleKeys, openHref, setMenu };
+  const long = opened.doc.childCount >= LONG_BLOCKS;
+  const caretHold = useRef<CaretHold | null>(null);
   const editorProps = useMemo<EditorProps>(
     () => ({
-      attributes: { class: "bbmd-prose", spellcheck: "true", "aria-label": "Document", role: "textbox", "aria-multiline": "true" },
+      attributes: { class: long ? "bbmd-prose bbmd-long" : "bbmd-prose", spellcheck: "true", "aria-label": "Document", role: "textbox", "aria-multiline": "true" },
       handleKeyDown: (_view, event) => latest.current.handleKeys(event),
+      handleScrollToSelection: (view) => {
+        if (long) (caretHold.current ??= new CaretHold()).start(view);
+        return false; // ProseMirror still does the scrolling
+      },
       handleDOMEvents: {
         mousedown: () => {
           if (menuRef.current?.kind === "insert") latest.current.setMenu(null);
@@ -106,7 +115,7 @@ export function RichEditor(props: RichEditorProps) {
         return true;
       },
     }),
-    [],
+    [long],
   );
 
   const editor = useEditor({
@@ -328,6 +337,8 @@ export function RichEditor(props: RichEditorProps) {
 
   // With the caret in the document, React would walk all of it before every update on the page.
   useEffect(() => (editor ? hideEditable(editor.view.dom) : undefined), [editor]);
+
+  useEffect(() => () => caretHold.current?.stop(), []);
 
   // Links open with ⌘/Ctrl-click; show the pointer only while the key is down.
   useEffect(() => {
