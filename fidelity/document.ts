@@ -441,30 +441,85 @@ function serializeBlocks(nodes: readonly PMNode[], codec: MarkdownCodec): string
 }
 
 const ESCAPE = /\\([[\]_*~`])/g;
-const MAX_ESCAPE_TRIES = 40;
+/** The most parses one block may spend on dropping escapes; any escape not yet tried stays. */
+export const MAX_ESCAPE_PARSES = 40;
+/** Blocks remembered per codec, so saving the same edited block again costs no parse. */
+export const ESCAPE_CACHE_SIZE = 256;
+
+const escapeCache = new WeakMap<MarkdownCodec, Map<string, { node: PMNode; out: string }>>();
 
 // @tiptap/markdown escapes `[`, `]`, `_` … defensively (`> \[!NOTE\]`, `PLUGIN\_OVERVIEW`).
 // Remove an escape only when the block still parses to the same node without it.
-function removeNeedlessEscapes(markdown: string, node: PMNode, codec: MarkdownCodec): string {
+export function removeNeedlessEscapes(markdown: string, node: PMNode, codec: MarkdownCodec): string {
   if (!markdown.includes("\\")) return markdown;
-  const keeps = (candidate: string) => equivalent(contentNodes(codec.parse(candidate)), [node]);
-  const all = markdown.replace(ESCAPE, "$1");
-  if (all !== markdown && keeps(all)) return all;
-  let out = markdown;
-  let from = 0;
-  for (let tries = 0; tries < MAX_ESCAPE_TRIES; tries += 1) {
-    ESCAPE.lastIndex = from;
-    const match = ESCAPE.exec(out);
-    if (!match) break;
-    const candidate = out.slice(0, match.index) + out.slice(match.index + 1);
-    if (keeps(candidate)) {
-      out = candidate;
-      from = match.index + 1;
-    } else {
-      from = match.index + 2;
+  let cache = escapeCache.get(codec);
+  if (!cache) escapeCache.set(codec, (cache = new Map()));
+  // The same text can come from different nodes (the serializer drops some detail), so check the node too.
+  const hit = cache.get(markdown);
+  if (hit && hit.node.eq(node)) return hit.out;
+  const out = dropEscapes(markdown, node, codec);
+  cache.delete(markdown);
+  cache.set(markdown, { node, out });
+  if (cache.size > ESCAPE_CACHE_SIZE) cache.delete(cache.keys().next().value!);
+  return out;
+}
+
+/**
+ * Try removing a whole group of escapes with one parse; when the block changes, split the
+ * group in half and try each half. Most escapes are needless, so a block with n escapes and
+ * k needed ones costs about 2k·log2(n/k) parses instead of one per escape. When the first
+ * half goes, the second is known to fail as a whole and is split without a parse.
+ */
+function dropEscapes(markdown: string, node: PMNode, codec: MarkdownCodec): string {
+  const between: string[] = [];
+  const chars: string[] = [];
+  let last = 0;
+  for (const match of markdown.matchAll(ESCAPE)) {
+    between.push(markdown.slice(last, match.index));
+    chars.push(match[1]!);
+    last = match.index + match[0].length;
+  }
+  between.push(markdown.slice(last));
+  if (chars.length === 0) return markdown;
+
+  const removed = new Array<boolean>(chars.length).fill(false);
+  /** The block with the removed escapes, and also those in [from, to). */
+  const text = (from = 0, to = 0) => {
+    let out = between[0]!;
+    chars.forEach((char, i) => {
+      out += (removed[i] || (i >= from && i < to) ? "" : "\\") + char + between[i + 1]!;
+    });
+    return out;
+  };
+  interface Group {
+    from: number;
+    to: number;
+    /** Known to change the block, so split it without a parse. */
+    fails: boolean;
+    /** The other half of the same failed group. */
+    rest?: Group;
+  }
+  let parses = 0;
+  const groups: Group[] = [{ from: 0, to: chars.length, fails: false }];
+  while (groups.length > 0) {
+    const group = groups.pop()!;
+    if (!group.fails) {
+      if (parses >= MAX_ESCAPE_PARSES) break;
+      parses += 1;
+      if (equivalent(contentNodes(codec.parse(text(group.from, group.to))), [node])) {
+        removed.fill(true, group.from, group.to);
+        // Removing the rest now gives exactly the text that failed for the whole group.
+        if (group.rest) group.rest.fails = true;
+        continue;
+      }
+    }
+    if (group.to - group.from > 1) {
+      const middle = (group.from + group.to) >> 1;
+      const rest: Group = { from: middle, to: group.to, fails: false };
+      groups.push(rest, { from: group.from, to: middle, fails: false, rest }); // the first half first
     }
   }
-  return out;
+  return text();
 }
 
 /** The most cells an exact longest-common-subsequence table may have (256 KB, about 255 × 255 blocks). */
