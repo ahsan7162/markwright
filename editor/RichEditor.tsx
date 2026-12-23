@@ -8,6 +8,7 @@ import type { Writer } from "../opener/document-session";
 import { filterCatalog, markdownNodes, type CatalogItem } from "./catalog";
 import { codeBlockView } from "./CodeBlockView";
 import { createExtensions, isAllowedUri } from "./extensions";
+import { GutterTracker, type GutterSpot } from "./gutter";
 import { anchorAt, CatalogMenu, detectSlash, LinkBubble, SelectionBar, UrlPrompt, type Anchor } from "./menus";
 import { Toolbar } from "./Toolbar";
 
@@ -62,7 +63,8 @@ export function RichEditor(props: RichEditorProps) {
   const dismissedAt = useRef<number | null>(null);
   const [prompt, setPrompt] = useState<Prompt | null>(null);
   const pendingImage = useRef<CatalogItem | null>(null);
-  const [gutter, setGutter] = useState<{ top: number; left: number; after: number } | null>(null);
+  const [gutter, setGutter] = useState<GutterSpot | null>(null);
+  const gutterTracker = useRef<GutterTracker | null>(null);
   const [unsafe, setUnsafe] = useState(false);
 
   // Built once per mount: the node view and image resolver never change the schema.
@@ -283,6 +285,19 @@ export function RichEditor(props: RichEditorProps) {
     };
   }, [editor]);
 
+  // The "+" gutter: one lookup per frame at most, none while the pointer stays in the same block.
+  useEffect(() => {
+    if (!editor) return;
+    const tracker = new GutterTracker(editor, () => container.current, (next) =>
+      setGutter((current) => (current && current.top === next.top && current.after === next.after && current.left === next.left ? current : next)),
+    );
+    gutterTracker.current = tracker;
+    return () => {
+      tracker.dispose();
+      if (gutterTracker.current === tracker) gutterTracker.current = null;
+    };
+  }, [editor]);
+
   const selection = useEditorState({
     editor,
     selector: ({ editor: e }) => {
@@ -363,22 +378,11 @@ export function RichEditor(props: RichEditorProps) {
 
       <div
         className="relative mx-auto max-w-3xl px-12 pt-6"
-        onMouseLeave={() => setGutter(null)}
-        onMouseMove={(event) => {
-          const box = container.current?.getBoundingClientRect();
-          const dom = editor.view.dom.getBoundingClientRect();
-          const hit = editor.view.posAtCoords({ left: dom.left + 4, top: event.clientY });
-          if (!box || !hit) return;
-          const $pos = editor.state.doc.resolve(hit.pos);
-          if ($pos.depth < 1) return;
-          const start = $pos.before(1);
-          const node = editor.state.doc.nodeAt(start);
-          const element = editor.view.nodeDOM(start);
-          if (!node || !(element instanceof HTMLElement)) return;
-          const rect = element.getBoundingClientRect();
-          const next = { top: rect.top - box.top, left: dom.left - box.left - 32, after: start + node.nodeSize };
-          setGutter((current) => (current && current.top === next.top && current.after === next.after && current.left === next.left ? current : next));
+        onMouseLeave={() => {
+          gutterTracker.current?.leave();
+          setGutter(null);
         }}
+        onMouseMove={(event) => gutterTracker.current?.move(event.clientY)}
       >
         <EditorContent editor={editor} />
       </div>
