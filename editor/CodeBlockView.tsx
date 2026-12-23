@@ -50,6 +50,8 @@ class CodeBlockNodeView implements NodeView {
   private readonly diagramBox = element("div", { class: "bbmd-diagram", contenteditable: "false" });
   private diagram: ReactRenderer | null = null;
   private pickerFor: string | null = null;
+  /** The picker holds just the current language until someone uses it. */
+  private listed = false;
   private preview: string;
   private editing: boolean;
   private previewTimer: ReturnType<typeof setTimeout> | null = null;
@@ -67,6 +69,8 @@ class CodeBlockNodeView implements NodeView {
     this.bar.append(this.picker, this.toggle, this.copy);
     this.dom.append(this.bar, this.pre);
     this.picker.addEventListener("change", () => this.setLanguage(this.picker.value || null));
+    // Fill the list before the browser opens it: pointerdown and mousedown come first.
+    for (const type of ["pointerdown", "mousedown", "focus"]) this.picker.addEventListener(type, () => this.listLanguages());
     this.toggle.addEventListener("click", () => {
       this.editing = !this.editing;
       this.render();
@@ -86,12 +90,7 @@ class CodeBlockNodeView implements NodeView {
   private render() {
     const language = this.language;
     const isMermaid = language === "mermaid";
-    if (this.pickerFor !== language) {
-      this.pickerFor = language;
-      const options = LANGUAGES.includes(language) || language === "" ? LANGUAGES : [language, ...LANGUAGES];
-      this.picker.replaceChildren(element("option", { value: "" }, "plain text"), ...options.map((option) => element("option", { value: option }, option)));
-      this.picker.value = language;
-    }
+    if (this.pickerFor !== language) this.fillPicker(language);
     if (language) this.contentDOM.className = `language-${language}`;
     else this.contentDOM.removeAttribute("class");
     this.toggle.hidden = !isMermaid;
@@ -110,6 +109,23 @@ class CodeBlockNodeView implements NodeView {
       this.diagram = null;
       this.diagramBox.remove();
     }
+  }
+
+  // A long file has hundreds of code blocks. With 29 options each they were a third of
+  // the page's elements. In bb, adding or removing any element anywhere restyles the
+  // page, and that takes longer the more elements there are.
+  private fillPicker(language: string) {
+    this.pickerFor = language;
+    const listed = LANGUAGES.includes(language) || language === "" ? LANGUAGES : [language, ...LANGUAGES];
+    const options = this.listed ? ["", ...listed] : [language];
+    this.picker.replaceChildren(...options.map((option) => element("option", { value: option }, option || "plain text")));
+    this.picker.value = language;
+  }
+
+  private listLanguages() {
+    if (this.listed) return;
+    this.listed = true;
+    this.fillPicker(this.language);
   }
 
   private setLanguage(language: string | null) {

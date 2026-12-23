@@ -85,9 +85,33 @@ describe("code block view", () => {
     expect(blocks()[0]!.querySelector(".hljs-comment")?.textContent).toBe("// more");
   });
 
+  it("builds a picker's language list only when it is used", async () => {
+    const { blocks, writer } = await mount();
+    const options = () => blocks().reduce((count, block) => count + block.querySelectorAll("option").length, 0);
+    // One option per block: its own language. 0.1.0 built 29 in each, 1247 here.
+    expect(options()).toBe(CODE_BLOCKS + 3);
+    expect(blocks().map((block) => [picker(block).value, picker(block).options.length])).toEqual([
+      ...Array.from({ length: CODE_BLOCKS }, () => ["ts", 1]),
+      ["mermaid", 1],
+      ["mermaid", 1],
+      ["", 1],
+    ]);
+    expect(picker(blocks()[CODE_BLOCKS + 2]!).options[0]!.textContent).toBe("plain text");
+
+    for (const [index, event] of [[0, fireEvent.pointerDown], [1, fireEvent.mouseDown], [2, fireEvent.focus]] as const) {
+      event(picker(blocks()[index]!));
+      expect(picker(blocks()[index]!).options.length).toBe(LANGUAGES.length + 2); // plain text, ts, the list
+      expect(picker(blocks()[index]!).value).toBe("ts");
+    }
+    fireEvent.pointerDown(picker(blocks()[0]!)); // again: built once
+    expect(options()).toBe(CODE_BLOCKS + 3 + 3 * (LANGUAGES.length + 1));
+    expect(writer.getText()).toBe(TEXT);
+  });
+
   it("lists the languages, keeps an unlisted one, and changes only that fence", async () => {
     const { blocks, writer } = await mount();
     const select = picker(blocks()[3]!);
+    fireEvent.pointerDown(select);
     const options = Array.from(select.options, (option) => [option.value, option.textContent]);
     expect(options[0]).toEqual(["", "plain text"]);
     expect(options.slice(1).map(([value]) => value)).toEqual(["ts", ...LANGUAGES]);
@@ -177,6 +201,7 @@ describe("code block view", () => {
     const { view, blocks } = await mount("```ts\ngraph LR\n  X --> Y\n```\n");
     expect(view.container.querySelectorAll(".react-renderer").length).toBe(0);
     // Tiptap hands portals to React on a microtask.
+    fireEvent.pointerDown(picker(blocks()[0]!));
     await act(async () => {
       fireEvent.change(picker(blocks()[0]!), { target: { value: "mermaid" } });
     });
