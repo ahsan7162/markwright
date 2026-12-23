@@ -14,6 +14,7 @@ import { Placeholder } from "@tiptap/extensions";
 import { HighlightedCodeBlock } from "./code-highlight";
 import { RawHtmlBlock, RawHtmlInline } from "./nodes/raw-html";
 import { Callouts } from "./callouts";
+import { SoftBreaks } from "./soft-breaks";
 
 /** http(s), mailto, in-page anchors and relative paths; never javascript:, data:, etc. */
 export function isAllowedUri(url: string): boolean {
@@ -71,6 +72,7 @@ export function createExtensions(options: ExtensionOptions = {}): AnyExtension[]
     RawHtmlBlock,
     RawHtmlInline,
     Callouts,
+    SoftBreaks, // see ./soft-breaks.ts
     Placeholder.configure({ placeholder: options.placeholder ?? "Type / for blocks" }),
     // Each editor gets its own parser. On the shared global `marked`, every editor adds its
     // tokenizers again and destroy() never removes them, so parsing slowed down with every

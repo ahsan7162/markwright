@@ -52,3 +52,51 @@ describe("links", () => {
     expect(out.endsWith("Second paragraph.\n")).toBe(true);
   });
 });
+
+describe("soft line breaks", () => {
+  /** Type into the page the way a browser does: change the DOM text, then let ProseMirror read it back. */
+  function typeInto(e: Editor, after: string, typed: string) {
+    document.body.append(e.view.dom.parentElement!);
+    const walker = document.createTreeWalker(e.view.dom, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = node as Text;
+      if (!text.data.includes(after)) continue;
+      text.data = text.data.replace(after, after + typed);
+      (e.view as unknown as { domObserver: { flush(): void } }).domObserver.flush();
+      return;
+    }
+    throw new Error(`no text node holds ${after}`);
+  }
+
+  const types = (e: Editor) => {
+    const names: string[] = [];
+    e.state.doc.descendants((node) => {
+      names.push(node.type.name);
+    });
+    return names;
+  };
+
+  it("typing in a paragraph keeps its soft line break (0.1.0 saved a hard break)", () => {
+    const text = "# Title\n\nOne line\nsecond line.\n";
+    const { editor: e, codec, opened } = mount(text);
+    typeInto(e, "second line", " typed");
+    expect(types(e)).not.toContain("hardBreak");
+    expect(saveDocument(e.state.doc, opened.baseline, codec)).toBe("# Title\n\nOne line\nsecond line typed.\n");
+  });
+
+  it("typing in a callout keeps the line break after its marker", () => {
+    const text = "> [!NOTE]\n> Callouts are here.\n\nEnd.\n";
+    const { editor: e, codec, opened } = mount(text);
+    typeInto(e, "Callouts are here", " now");
+    expect(types(e)).not.toContain("hardBreak");
+    expect(saveDocument(e.state.doc, opened.baseline, codec)).toBe("> [!NOTE]\n> Callouts are here now.\n\nEnd.\n");
+  });
+
+  it("a real hard break stays a hard break when its paragraph is typed in", () => {
+    const text = "One line  \nsecond line\nthird line.\n";
+    const { editor: e, codec, opened } = mount(text);
+    typeInto(e, "third line", " typed");
+    expect(types(e).filter((name) => name === "hardBreak")).toHaveLength(1);
+    expect(saveDocument(e.state.doc, opened.baseline, codec)).toBe("One line  \nsecond line\nthird line typed.\n");
+  });
+});
