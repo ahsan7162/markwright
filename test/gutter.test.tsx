@@ -163,6 +163,9 @@ describe("gutter tracker", () => {
 });
 
 describe("gutter in the editor", () => {
+  // A hidden + is still in the page (removing it restyles a long page); only a shown one counts.
+  const visiblePlus = (view: ReturnType<typeof render>) => view.queryByRole("button", { name: "Insert a block below" });
+  const plusButton = (view: ReturnType<typeof render>) => view.getByRole("button", { name: "Insert a block below" });
   it("one lookup for a burst of mouse moves, and the + lands beside the block", async () => {
     const opened = openDocument(TEXT);
     if (!opened.ok) throw new Error("gated");
@@ -176,7 +179,7 @@ describe("gutter in the editor", () => {
     expect(posAtCoords).not.toHaveBeenCalled();
     act(() => flushFrames());
     expect(posAtCoords).toHaveBeenCalledTimes(1);
-    const plus = view.getByLabelText("Insert a block below");
+    const plus = plusButton(view);
     expect(plus.style.top).toBe(`${2 * ROW}px`);
     for (let index = 0; index < 40; index++) fireEvent.mouseMove(surface, { clientY: 2 * ROW + (index % ROW) });
     act(() => flushFrames());
@@ -184,7 +187,7 @@ describe("gutter in the editor", () => {
     fireEvent.mouseMove(surface, { clientY: 4 * ROW + 3 });
     fireEvent.mouseLeave(surface);
     act(() => flushFrames());
-    expect(view.queryByLabelText("Insert a block below")).toBeNull();
+    expect(visiblePlus(view)).toBeNull();
     expect(posAtCoords).toHaveBeenCalledTimes(1);
     view.unmount();
     expect(frames.size).toBe(0);
@@ -201,14 +204,14 @@ describe("gutter in the editor", () => {
     const surface = dom.closest(".relative.mx-auto") as HTMLElement;
     fireEvent.mouseMove(surface, { clientY: 2 * ROW + 5 });
     act(() => flushFrames());
-    const plus = view.getByLabelText("Insert a block below");
+    const plus = plusButton(view);
     // The + is outside the surface: moving onto it leaves the surface (0.1.0 hid it here).
     fireEvent.mouseOut(surface, { relatedTarget: plus });
     act(() => flushFrames());
-    expect(view.getByLabelText("Insert a block below")).toBe(plus);
+    expect(plusButton(view)).toBe(plus);
     // Back onto the text keeps it too.
     fireEvent.mouseOut(plus, { relatedTarget: dom });
-    expect(view.getByLabelText("Insert a block below")).toBe(plus);
+    expect(plusButton(view)).toBe(plus);
     fireEvent.mouseOut(surface, { relatedTarget: plus });
     // jsdom has no scrollIntoView; the menu calls it on its selected item.
     const scrollIntoView = vi.fn();
@@ -216,6 +219,8 @@ describe("gutter in the editor", () => {
     try {
       fireEvent.click(plus);
       expect(view.getByRole("listbox", { name: "Insert block" })).toBeTruthy();
+      expect(visiblePlus(view)).toBeNull(); // the menu covers it
+      expect(plus.isConnected).toBe(true);
     } finally {
       delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
     }
@@ -234,15 +239,17 @@ describe("gutter in the editor", () => {
     const show = () => {
       fireEvent.mouseMove(surface, { clientY: 2 * ROW + 5 });
       act(() => flushFrames());
-      return view.getByLabelText("Insert a block below");
+      return plusButton(view);
     };
-    show();
+    const first = show();
     fireEvent.mouseOut(surface, { relatedTarget: document.body });
-    expect(view.queryByLabelText("Insert a block below")).toBeNull();
+    expect(visiblePlus(view)).toBeNull();
+    expect(first.isConnected && first.hidden).toBe(true); // hidden, not removed
     const plus = show(); // the same block again: leaving forgot it, so it shows
+    expect(plus).toBe(first);
     fireEvent.mouseOut(surface, { relatedTarget: plus });
     fireEvent.mouseOut(plus, { relatedTarget: document.body });
-    expect(view.queryByLabelText("Insert a block below")).toBeNull();
+    expect(visiblePlus(view)).toBeNull();
     view.unmount();
   });
 });

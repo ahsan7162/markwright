@@ -433,24 +433,25 @@ export function RichEditor(props: RichEditorProps) {
         <EditorContent editor={editor} />
       </div>
 
-      {gutter && !menu && !unsafe ? (
-        <button
-          ref={gutterButton}
-          type="button"
-          className="bbmd-gutter"
-          onMouseLeave={(event) => leaveGutter(event.relatedTarget)}
-          style={{ top: gutter.top, left: gutter.left }}
-          title="Insert a block below"
-          aria-label="Insert a block below"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => {
-            setMenuIndex(0);
-            setMenu({ kind: "insert", at: gutter.after, anchor: { x: gutter.left + 28, y: gutter.top + 28 } });
-          }}
-        >
-          +
-        </button>
-      ) : null}
+      {/* Hidden, not removed, when the pointer leaves: on a long page, every element added or removed makes bb restyle the whole page. */}
+      <button
+        ref={gutterButton}
+        type="button"
+        className="bbmd-gutter"
+        hidden={!gutter || !!menu || unsafe}
+        onMouseLeave={(event) => leaveGutter(event.relatedTarget)}
+        style={gutter ? { top: gutter.top, left: gutter.left } : undefined}
+        title="Insert a block below"
+        aria-label="Insert a block below"
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => {
+          if (!gutter) return;
+          setMenuIndex(0);
+          setMenu({ kind: "insert", at: gutter.after, anchor: { x: gutter.left + 28, y: gutter.top + 28 } });
+        }}
+      >
+        +
+      </button>
 
       {menu ? <CatalogMenu anchor={menu.anchor} items={itemsFor(menu)} index={menuIndex} query={menu.kind === "slash" ? menu.query : ""} onHover={setMenuIndex} onChoose={choose} /> : null}
 

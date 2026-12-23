@@ -1,6 +1,9 @@
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
+import { act, waitFor } from "@testing-library/react";
+import type { Editor } from "@tiptap/core";
 import { describe, expect, it, vi } from "vitest";
 import type { PluginFileOpenerProps } from "@get-bb/plugin-sdk/app";
+import { AUTOSAVE_MS } from "../opener/document-session";
 
 const source: PluginFileOpenerProps["source"] = { kind: "workspace", environmentId: "env_1", threadId: null, projectId: null };
 const Original = () => <div>BB PREVIEW</div>;
@@ -43,6 +46,34 @@ describe("file opener", () => {
     expect(view.getByText("Saved")).toBeTruthy();
     await new Promise((resolve) => setTimeout(resolve, 1000));
     expect(write).not.toHaveBeenCalled();
+    view.lifecycle.unmount();
+  });
+
+  it("shows Save while there are unsaved changes without adding or removing anything in the header", async () => {
+    const { sdk, write } = fakes("# Hello\n\nSome text.\n");
+    const view = renderSlot(await opener(), { path: "README.md", source, Original, experimental_lineRange: null }, { sdk: sdk as never });
+    await view.findByText("Hello");
+    const header = view.getByRole("group", { name: "View" }).parentElement!;
+    const save = header.querySelector<HTMLButtonElement>('button[title="Save (⌘S)"]')!;
+    expect(save.hidden).toBe(true);
+    expect(view.queryByRole("button", { name: "Save" })).toBeNull();
+    // On a long page, each element added or removed anywhere makes bb restyle the whole page.
+    const changes = new MutationObserver(() => {});
+    changes.observe(header, { childList: true, subtree: true });
+
+    const dom = view.getByLabelText("Document") as HTMLElement & { editor: Editor };
+    act(() => {
+      dom.editor.view.dispatch(dom.editor.state.tr.insertText(" More.", dom.editor.state.doc.content.size - 1));
+    });
+    expect(await view.findByText("Unsaved")).toBeTruthy();
+    expect(view.getByRole("button", { name: "Save" })).toBe(save);
+    await waitFor(() => expect(write).toHaveBeenCalledTimes(1), { timeout: AUTOSAVE_MS + 2000 });
+    await waitFor(() => expect(view.getByText("Saved")).toBeTruthy());
+    expect(write).toHaveBeenCalledWith(expect.objectContaining({ content: "# Hello\n\nSome text. More.\n" }));
+    expect(view.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(save.isConnected && save.hidden).toBe(true);
+    expect(changes.takeRecords().filter((record) => record.type === "childList")).toEqual([]); // 0.1.0: 2 per save
+    changes.disconnect();
     view.lifecycle.unmount();
   });
 

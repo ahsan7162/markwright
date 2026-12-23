@@ -239,11 +239,10 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
         >
           {gated && mode === "rich" ? "Read-only preview" : STATUS_TEXT[status]}
         </span>
-        {status === "unsaved" || status === "failed" ? (
-          <button type="button" className={action} onClick={saveNow} title="Save (⌘S)">
-            Save
-          </button>
-        ) : null}
+        {/* Hidden, not removed, while saved: on a long page, every element added or removed makes bb restyle the whole page. */}
+        <button type="button" className={action} onClick={saveNow} title="Save (⌘S)" hidden={status !== "unsaved" && status !== "failed"}>
+          Save
+        </button>
         <div role="group" aria-label="View" className="flex overflow-hidden rounded border border-border text-xs">
           <button type="button" aria-pressed={mode === "rich"} onClick={() => (mode === "source" ? toRich() : undefined)} className="px-2 py-0.5 aria-pressed:bg-state-active">
             Rich
