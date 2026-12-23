@@ -20,6 +20,20 @@ function mount(text: string, options: Parameters<typeof createExtensions>[0] = {
   return { editor, codec, opened };
 }
 
+/** Type into the page the way a browser does: change the DOM text, then let ProseMirror read it back. */
+function typeInto(e: Editor, after: string, typed: string) {
+  document.body.append(e.view.dom.parentElement!);
+  const walker = document.createTreeWalker(e.view.dom, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = node as Text;
+    if (!text.data.includes(after)) continue;
+    text.data = text.data.replace(after, after + typed);
+    (e.view as unknown as { domObserver: { flush(): void } }).domObserver.flush();
+    return;
+  }
+  throw new Error(`no text node holds ${after}`);
+}
+
 describe("images", () => {
   it("copy/paste keeps the path written in the file, not the display URL", () => {
     const { editor: e } = mount("![Diagram](docs/canvas.png)\n", { resolveImageSrc: (src) => `http://127.0.0.1/preview/abc/${src}` });
@@ -53,21 +67,26 @@ describe("links", () => {
   });
 });
 
-describe("soft line breaks", () => {
-  /** Type into the page the way a browser does: change the DOM text, then let ProseMirror read it back. */
-  function typeInto(e: Editor, after: string, typed: string) {
-    document.body.append(e.view.dom.parentElement!);
-    const walker = document.createTreeWalker(e.view.dom, NodeFilter.SHOW_TEXT);
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      const text = node as Text;
-      if (!text.data.includes(after)) continue;
-      text.data = text.data.replace(after, after + typed);
-      (e.view as unknown as { domObserver: { flush(): void } }).domObserver.flush();
-      return;
-    }
-    throw new Error(`no text node holds ${after}`);
-  }
+describe("inline code inside a link or bold text", () => {
+  it.each([
+    ["a link", "See [`fs.read`](https://x.dev) for more.\n"],
+    ["bold", "See **`fs.read`** for more.\n"],
+    ["italics and a link", "See *[`fs.read`](https://x.dev) now* for more.\n"],
+    ["a linked badge", "See [![a](b.png)](https://x.dev) for more.\n"],
+  ])("typing in its line keeps %s", (_, text) => {
+    const { editor: e, codec, opened } = mount(text);
+    typeInto(e, "for more", " typed");
+    expect(saveDocument(e.state.doc, opened.baseline, codec)).toBe(text.replace("for more", "for more typed"));
+  });
 
+  it("typing in the code itself keeps its link", () => {
+    const { editor: e, codec, opened } = mount("See [`fs.read`](https://x.dev) for more.\n");
+    typeInto(e, "fs.read", "File");
+    expect(saveDocument(e.state.doc, opened.baseline, codec)).toBe("See [`fs.readFile`](https://x.dev) for more.\n");
+  });
+});
+
+describe("soft line breaks", () => {
   const types = (e: Editor) => {
     const names: string[] = [];
     e.state.doc.descendants((node) => {

@@ -1,8 +1,6 @@
 // The one Tiptap extension list, shared by the editor and the fidelity tests so
 // both parse and serialize Markdown exactly the same way.
 import type { AnyExtension, NodeViewRenderer } from "@tiptap/core";
-import StarterKit from "@tiptap/starter-kit";
-import { Markdown } from "@tiptap/markdown";
 import { Marked, type marked } from "marked";
 import { TableKit } from "@tiptap/extension-table";
 import { FixedOrderedList } from "./ordered-list";
@@ -15,6 +13,8 @@ import { HighlightedCodeBlock } from "./code-highlight";
 import { RawHtmlBlock, RawHtmlInline } from "./nodes/raw-html";
 import { Callouts } from "./callouts";
 import { SoftBreaks } from "./soft-breaks";
+import { MarkwrightMarkdown } from "./markdown-manager";
+import { FixedStarterKit } from "./starter-kit";
 
 /** http(s), mailto, in-page anchors and relative paths; never javascript:, data:, etc. */
 export function isAllowedUri(url: string): boolean {
@@ -54,7 +54,7 @@ export function createExtensions(options: ExtensionOptions = {}): AnyExtension[]
     },
   });
   return [
-    StarterKit.configure({
+    FixedStarterKit.configure({
       codeBlock: false, // replaced by HighlightedCodeBlock (./code-highlight.ts)
       underline: false, // Markdown has no underline syntax
       trailingNode: false, // an extra empty paragraph would change the saved file
@@ -77,6 +77,6 @@ export function createExtensions(options: ExtensionOptions = {}): AnyExtension[]
     // Each editor gets its own parser. On the shared global `marked`, every editor adds its
     // tokenizers again and destroy() never removes them, so parsing slowed down with every
     // file opened. (Tiptap types the option as the global; a Marked instance has the same API.)
-    Markdown.configure({ marked: new Marked() as unknown as typeof marked, indentation: { style: "space", size: 2 }, markedOptions: { gfm: true } }),
+    MarkwrightMarkdown.configure({ marked: new Marked() as unknown as typeof marked, indentation: { style: "space", size: 2 }, markedOptions: { gfm: true } }),
   ];
 }
