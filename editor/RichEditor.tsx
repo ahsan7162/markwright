@@ -18,8 +18,12 @@ import { anchorAt, CatalogMenu, detectSlash, LinkBubble, SelectionBar, UrlPrompt
 import { Toolbar } from "./Toolbar";
 
 const EXTERNAL = "bbmdExternal";
-/** From this many blocks, the browser lays out only the ones near the screen (see editor.css). */
-const LONG_BLOCKS = 1500;
+/**
+ * From this many blocks, the browser lays out only the ones near the screen (see editor.css).
+ * Styles from bb and its plugins can make it restyle every block when anything is added to the page, a chat
+ * message too: about 80 ms per 1,000 blocks when they are all laid out.
+ */
+const LONG_BLOCKS = 500;
 const URL_HELP = "Use an http(s) or mailto link, a #heading anchor, or a relative path.";
 
 type Menu =

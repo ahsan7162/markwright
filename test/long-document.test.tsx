@@ -22,9 +22,9 @@ describe("the long document class", () => {
   };
 
   it("is only on long documents", () => {
-    expect(open(20).contains("bbmd-long")).toBe(false);
+    expect(open(499).contains("bbmd-long")).toBe(false);
     cleanup();
-    expect(open(1500).contains("bbmd-long")).toBe(true);
+    expect(open(500).contains("bbmd-long")).toBe(true);
   });
 });
 
