@@ -4,41 +4,99 @@
 // cursor is in one, so each keystroke in a code block cost one highlight per code block.
 // This plugin keeps the decorations it has and highlights only the code blocks a change
 // touched. The colours are the same: the same lowlight classes on the same ranges.
+//
+// Grammars load on first use: each is its own chunk (`bb plugin build` puts dynamic imports
+// in dist/chunks/), so a file without code blocks loads none. A block shows plain until its
+// grammar arrives; then every editor that was waiting colours its blocks.
 import CodeBlock from "@tiptap/extension-code-block";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-import { createLowlight } from "lowlight";
-import bash from "highlight.js/lib/languages/bash";
-import c from "highlight.js/lib/languages/c";
-import cpp from "highlight.js/lib/languages/cpp";
-import csharp from "highlight.js/lib/languages/csharp";
-import css from "highlight.js/lib/languages/css";
-import diff from "highlight.js/lib/languages/diff";
-import dockerfile from "highlight.js/lib/languages/dockerfile";
-import go from "highlight.js/lib/languages/go";
-import ini from "highlight.js/lib/languages/ini";
-import java from "highlight.js/lib/languages/java";
-import javascript from "highlight.js/lib/languages/javascript";
-import json from "highlight.js/lib/languages/json";
-import kotlin from "highlight.js/lib/languages/kotlin";
-import markdown from "highlight.js/lib/languages/markdown";
-import php from "highlight.js/lib/languages/php";
-import python from "highlight.js/lib/languages/python";
-import ruby from "highlight.js/lib/languages/ruby";
-import rust from "highlight.js/lib/languages/rust";
-import shell from "highlight.js/lib/languages/shell";
-import sql from "highlight.js/lib/languages/sql";
-import swift from "highlight.js/lib/languages/swift";
-import typescript from "highlight.js/lib/languages/typescript";
-import xml from "highlight.js/lib/languages/xml";
-import yaml from "highlight.js/lib/languages/yaml";
+import { createLowlight, type LanguageFn } from "lowlight";
 
-export const lowlight = createLowlight({
-  bash, c, cpp, csharp, css, diff, dockerfile, go, ini, java, javascript, json, kotlin,
-  markdown, php, python, ruby, rust, shell, sql, swift, typescript, xml, yaml,
-});
-lowlight.registerAlias({ bash: ["sh", "zsh"], javascript: ["js", "jsx"], typescript: ["ts", "tsx"], xml: ["html"], yaml: ["yml"], ini: ["toml"] });
+interface Grammar {
+  load: () => Promise<{ default: LanguageFn }>;
+  aliases: readonly string[];
+}
+
+/**
+ * The grammars, with every name a code fence may use for each: the grammar's own aliases
+ * (a test checks them against highlight.js) and Markwright's extra ones (sh, zsh, toml…).
+ */
+export const GRAMMARS: Readonly<Record<string, Grammar>> = {
+  bash: { load: () => import("highlight.js/lib/languages/bash"), aliases: ["sh", "zsh"] },
+  c: { load: () => import("highlight.js/lib/languages/c"), aliases: ["h"] },
+  cpp: { load: () => import("highlight.js/lib/languages/cpp"), aliases: ["cc", "c++", "h++", "hpp", "hh", "hxx", "cxx"] },
+  csharp: { load: () => import("highlight.js/lib/languages/csharp"), aliases: ["cs", "c#"] },
+  css: { load: () => import("highlight.js/lib/languages/css"), aliases: [] },
+  diff: { load: () => import("highlight.js/lib/languages/diff"), aliases: ["patch"] },
+  dockerfile: { load: () => import("highlight.js/lib/languages/dockerfile"), aliases: ["docker"] },
+  go: { load: () => import("highlight.js/lib/languages/go"), aliases: ["golang"] },
+  ini: { load: () => import("highlight.js/lib/languages/ini"), aliases: ["toml"] },
+  java: { load: () => import("highlight.js/lib/languages/java"), aliases: ["jsp"] },
+  javascript: { load: () => import("highlight.js/lib/languages/javascript"), aliases: ["js", "jsx", "mjs", "cjs"] },
+  json: { load: () => import("highlight.js/lib/languages/json"), aliases: ["jsonc", "json5"] },
+  kotlin: { load: () => import("highlight.js/lib/languages/kotlin"), aliases: ["kt", "kts", "ktm", "ktx"] },
+  markdown: { load: () => import("highlight.js/lib/languages/markdown"), aliases: ["md", "mkdown", "mkd"] },
+  php: { load: () => import("highlight.js/lib/languages/php"), aliases: [] },
+  python: { load: () => import("highlight.js/lib/languages/python"), aliases: ["py", "gyp", "ipython"] },
+  ruby: { load: () => import("highlight.js/lib/languages/ruby"), aliases: ["rb", "gemspec", "podspec", "thor", "irb"] },
+  rust: { load: () => import("highlight.js/lib/languages/rust"), aliases: ["rs"] },
+  shell: { load: () => import("highlight.js/lib/languages/shell"), aliases: ["console", "shellsession"] },
+  sql: { load: () => import("highlight.js/lib/languages/sql"), aliases: [] },
+  swift: { load: () => import("highlight.js/lib/languages/swift"), aliases: [] },
+  typescript: { load: () => import("highlight.js/lib/languages/typescript"), aliases: ["ts", "tsx", "mts", "cts"] },
+  xml: { load: () => import("highlight.js/lib/languages/xml"), aliases: ["html", "xhtml", "rss", "atom", "xjb", "xsd", "xsl", "plist", "wsf", "svg"] },
+  yaml: { load: () => import("highlight.js/lib/languages/yaml"), aliases: ["yml"] },
+};
+
+const grammarOf = new Map<string, string>();
+for (const [name, { aliases }] of Object.entries(GRAMMARS)) {
+  grammarOf.set(name, name);
+  for (const alias of aliases) grammarOf.set(alias, name);
+}
+
+export const lowlight = createLowlight();
+
+const loads = new Map<string, Promise<void>>();
+const failed = new Set<string>();
+let inFlight = 0;
+const whenIdle = new Set<() => void>();
+
+function load(name: string): Promise<void> {
+  let promise = loads.get(name);
+  if (!promise) {
+    inFlight += 1;
+    promise = GRAMMARS[name]!.load()
+      .then((module) => {
+        lowlight.register(name, module.default);
+        lowlight.registerAlias(name, [...GRAMMARS[name]!.aliases]);
+      })
+      .catch((error: unknown) => {
+        // Its blocks stay plain text; nothing else depends on the colours.
+        failed.add(name);
+        console.warn(`Markwright could not load the ${name} code grammar`, error);
+      })
+      .finally(() => {
+        inFlight -= 1;
+        if (inFlight === 0) for (const listener of whenIdle) listener();
+      });
+    loads.set(name, promise);
+  }
+  return promise;
+}
+
+const settled = (name: string) => lowlight.registered(name) || failed.has(name);
+
+/** Load every grammar: guessing an unlabelled block's language tries them all. */
+export function loadAllGrammars(): Promise<void> {
+  return Promise.all(Object.keys(GRAMMARS).map(load)).then(() => undefined);
+}
+
+/** Resolves once every grammar asked for so far has loaded (or failed to). */
+export function grammarsSettled(): Promise<void> {
+  return Promise.all(loads.values()).then(() => undefined);
+}
 
 interface Hast {
   value?: string;
@@ -46,11 +104,29 @@ interface Hast {
   properties?: { className?: string[] };
 }
 
-/** The decorations for the code block `node` at `pos`: a known language, or a guess. */
-export function highlightBlock(node: PMNode, pos: number): Decoration[] {
+/**
+ * The decorations for the code block `node` at `pos`: its language's colours, or a guess
+ * when it has none. Null while a grammar it needs is loading (asking for it is a side effect).
+ */
+export function highlightBlock(node: PMNode, pos: number): Decoration[] | null {
   const code = node.textContent;
   const language = (node.attrs.language as string | null) || null;
-  const tree = language && lowlight.registered(language) ? lowlight.highlight(language, code) : lowlight.highlightAuto(code);
+  let tree;
+  if (language && lowlight.registered(language)) {
+    tree = lowlight.highlight(language, code);
+  } else {
+    const name = language ? grammarOf.get(language.toLowerCase()) : undefined;
+    if (name && !settled(name)) {
+      void load(name);
+      return null;
+    }
+    if (name) return []; // its grammar failed to load
+    if (!Object.keys(GRAMMARS).every(settled)) {
+      void loadAllGrammars();
+      return null;
+    }
+    tree = lowlight.highlightAuto(code);
+  }
   const decorations: Decoration[] = [];
   let from = pos + 1;
   const walk = (nodes: readonly Hast[], classes: readonly string[]) => {
@@ -69,14 +145,28 @@ export function highlightBlock(node: PMNode, pos: number): Decoration[] {
   return decorations;
 }
 
-/** Every code block's decorations, for a whole document. */
-export function highlightAll(doc: PMNode, name = "codeBlock"): Decoration[] {
-  const decorations: Decoration[] = [];
+interface Highlighted {
+  decorations: Decoration[];
+  /** Some block is waiting for a grammar. */
+  waiting: boolean;
+}
+
+function highlightDoc(doc: PMNode, name: string): Highlighted {
+  const result: Highlighted = { decorations: [], waiting: false };
   doc.descendants((node, pos) => {
-    if (node.type.name === name) for (const decoration of highlightBlock(node, pos)) decorations.push(decoration);
+    if (node.type.name === name) {
+      const decorations = highlightBlock(node, pos);
+      if (decorations) for (const decoration of decorations) result.decorations.push(decoration);
+      else result.waiting = true;
+    }
     return !node.isTextblock;
   });
-  return decorations;
+  return result;
+}
+
+/** Every code block's decorations, for a whole document (blocks whose grammar is ready). */
+export function highlightAll(doc: PMNode, name = "codeBlock"): Decoration[] {
+  return highlightDoc(doc, name).decorations;
 }
 
 /** The code blocks (position → node, in the new document) that a transaction changed or added. */
@@ -102,29 +192,62 @@ export function changedCodeBlocks(tr: Transaction, name = "codeBlock"): Map<numb
   return blocks;
 }
 
-export const codeHighlightKey = new PluginKey<DecorationSet>("bbmdCodeHighlight");
+export interface CodeHighlightState {
+  decorations: DecorationSet;
+  /** Some block is shown plain until its grammar loads. */
+  waiting: boolean;
+}
 
-export function codeHighlightPlugin(name = "codeBlock"): Plugin<DecorationSet> {
-  return new Plugin<DecorationSet>({
+export const codeHighlightKey = new PluginKey<CodeHighlightState>("bbmdCodeHighlight");
+const GRAMMARS_LOADED = "grammars-loaded";
+
+function wholeDoc(doc: PMNode, name: string): CodeHighlightState {
+  const { decorations, waiting } = highlightDoc(doc, name);
+  return { decorations: DecorationSet.create(doc, decorations), waiting };
+}
+
+export function codeHighlightPlugin(name = "codeBlock"): Plugin<CodeHighlightState> {
+  return new Plugin<CodeHighlightState>({
     key: codeHighlightKey,
     state: {
-      init: (_, { doc }) => DecorationSet.create(doc, highlightAll(doc, name)),
-      apply(tr, decorations) {
-        if (!tr.docChanged) return decorations;
-        const mapped = decorations.map(tr.mapping, tr.doc);
+      init: (_, { doc }) => wholeDoc(doc, name),
+      apply(tr, value) {
+        if (tr.getMeta(codeHighlightKey) === GRAMMARS_LOADED) return wholeDoc(tr.doc, name);
+        if (!tr.docChanged) return value;
+        const mapped = value.decorations.map(tr.mapping, tr.doc);
         const changed = changedCodeBlocks(tr, name);
-        if (changed.size === 0) return mapped;
+        if (changed.size === 0) return { decorations: mapped, waiting: value.waiting };
         const stale: Decoration[] = [];
         const fresh: Decoration[] = [];
+        let waiting = value.waiting;
         for (const [pos, node] of changed) {
           for (const decoration of mapped.find(pos + 1, pos + node.nodeSize - 1)) stale.push(decoration);
-          for (const decoration of highlightBlock(node, pos)) fresh.push(decoration);
+          const decorations = highlightBlock(node, pos);
+          if (decorations) for (const decoration of decorations) fresh.push(decoration);
+          else waiting = true;
         }
-        return mapped.remove(stale).add(tr.doc, fresh);
+        return { decorations: mapped.remove(stale).add(tr.doc, fresh), waiting };
       },
     },
+    view(view) {
+      // When the grammars in flight have arrived, colour the blocks that waited for them.
+      const refresh = () => {
+        if (inFlight === 0 && codeHighlightKey.getState(view.state)?.waiting) {
+          view.dispatch(view.state.tr.setMeta(codeHighlightKey, GRAMMARS_LOADED).setMeta("addToHistory", false));
+        }
+      };
+      whenIdle.add(refresh);
+      // They may have arrived before this view existed: an editor's state can predate its view.
+      const timer = setTimeout(refresh, 0);
+      return {
+        destroy() {
+          whenIdle.delete(refresh);
+          clearTimeout(timer);
+        },
+      };
+    },
     props: {
-      decorations: (state) => codeHighlightKey.getState(state),
+      decorations: (state) => codeHighlightKey.getState(state)?.decorations,
     },
   });
 }

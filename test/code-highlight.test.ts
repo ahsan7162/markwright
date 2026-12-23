@@ -2,8 +2,8 @@ import { Editor, type NodeViewRenderer } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { EditorState, TextSelection, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { codeHighlightKey, codeHighlightPlugin, highlightAll, lowlight } from "../editor/code-highlight";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { codeHighlightKey, codeHighlightPlugin, highlightAll, loadAllGrammars, lowlight } from "../editor/code-highlight";
 import { createExtensions } from "../editor/extensions";
 import { sharedCodec } from "../fidelity/document";
 
@@ -41,7 +41,7 @@ const spans = (decorations: readonly Decoration[]): Span[] =>
   decorations
     .map((d) => [d.from, d.to, String((d as unknown as { type: { attrs: { class: string } } }).type.attrs.class)] as Span)
     .sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2].localeCompare(b[2]));
-const shown = (state: EditorState) => spans(codeHighlightKey.getState(state)!.find());
+const shown = (state: EditorState) => spans(codeHighlightKey.getState(state)!.decorations.find());
 
 /** What Tiptap 3.34.0's lowlight plugin computed for a whole document (its getDecorations). */
 function tiptapLowlight(doc: PMNode): Span[] {
@@ -71,6 +71,11 @@ function countHighlights() {
   const auto = vi.spyOn(lowlight, "highlightAuto");
   return () => highlight.mock.calls.length + auto.mock.calls.length;
 }
+
+// Grammars load on first use (test/code-grammars.test.ts); these tests compare colours.
+beforeAll(async () => {
+  await loadAllGrammars();
+});
 
 afterEach(() => {
   vi.restoreAllMocks();
