@@ -112,9 +112,12 @@ function repairJson(json: Json, schema: Schema): Json {
 }
 
 let shared: MarkdownCodec | null = null;
-/** A headless editor's codec, built once. Parsing never touches a visible editor. */
+/**
+ * A headless editor's codec, built once. Parsing never touches a visible editor.
+ * Its own content is JSON, not "": an HTML string needs a DOMParser, which a Web Worker lacks.
+ */
 export function sharedCodec(): MarkdownCodec {
-  shared ??= createCodec(new Editor({ element: null, extensions: createExtensions() }));
+  shared ??= createCodec(new Editor({ element: null, extensions: createExtensions(), content: { type: "doc", content: [{ type: "paragraph" }] } }));
   return shared;
 }
 
@@ -378,7 +381,69 @@ function blankLineAfter(text: string): string {
   return text.replace(/\n*$/, "\n\n");
 }
 
+/**
+ * Asks for the final proof somewhere else (a Web Worker). It answers for the blocks of
+ * `doc`: whether `body` re-parses to equivalent blocks (`ok`), to equal ones (`same`),
+ * and the canonical serialization of those blocks. Null: no answer; prove here instead.
+ */
+export type RemoteProof = (doc: PMNode, body: string) => Promise<ProofAnswer | null>;
+
+export interface ProofAnswer {
+  ok: boolean;
+  same: boolean;
+  serialized: string;
+}
+
+/** The final proof: `body` re-parses to blocks equivalent to `current`; `same` when they are equal, node for node. */
+export function proveBody(body: string, current: readonly PMNode[], codec: MarkdownCodec): { doc: PMNode; ok: boolean; same: boolean } {
+  const doc = codec.parse(body);
+  const parsed = contentNodes(doc);
+  const ok = equivalent(parsed, current);
+  return { doc, ok, same: ok && sameNodes(parsed, current) };
+}
+
+/**
+ * saveWithProof, with the whole-document work (serializing every block, re-parsing the
+ * new body, comparing) done by `remote`, off the main thread. Only edited blocks are
+ * serialized here. The result is the one saveWithProof gives: the same checks in the
+ * same order, made by the same code. Whenever the remote proof fails or gives no
+ * answer, saveWithProof runs here, so no text is returned before a proof has passed.
+ */
+export async function saveWithRemoteProof(doc: PMNode, baseline: Baseline, codec: MarkdownCodec, remote: RemoteProof): Promise<Saved> {
+  const current = contentNodes(doc);
+  // The baseline's own blocks, untouched: they serialize to its canonical form, so this is
+  // the "unchanged" case of saveWithProof, found without serializing anything.
+  if (baselineBlocks(current, baseline)) return { text: baseline.original, proof: null };
+  const body = reusedBody(current, baseline, codec);
+  const answer = await remote(doc, body).catch(() => null);
+  if (!answer) return saveWithProof(doc, baseline, codec);
+  if (answer.serialized === baseline.canonical) return { text: baseline.original, proof: null };
+  // Not proven: the fallbacks (and their own proofs) run here, exactly as in saveWithProof.
+  if (!answer.ok) return saveWithProof(doc, baseline, codec);
+  const text = joinFile(baseline.parts, body);
+  // The proof's parse is equal to `current`, so `current` stands in for it when re-baselining.
+  // An equivalent but unequal parse isn't here; re-baselining then parses the body itself.
+  if (!answer.same) return { text, proof: null };
+  return { text, proof: { body, doc: doc.type.create(doc.attrs, current), canonical: answer.serialized } };
+}
+
+/** `current` is the very same nodes, in order, that the baseline's segments hold. */
+function baselineBlocks(current: readonly PMNode[], baseline: Baseline): boolean {
+  let i = 0;
+  for (const segment of baseline.segments) {
+    for (const node of segment.nodes) if (current[i++] !== node) return false;
+  }
+  return i === current.length;
+}
+
 function reuseBlocks(current: PMNode[], baseline: Baseline, codec: MarkdownCodec): { body: string; doc: PMNode } | null {
+  const out = reusedBody(current, baseline, codec);
+  const proof = proveBody(out, current, codec);
+  return proof.ok ? { body: out, doc: proof.doc } : null;
+}
+
+/** The body that keeps every untouched block's original source; not yet proven. */
+function reusedBody(current: PMNode[], baseline: Baseline, codec: MarkdownCodec): string {
   const { segments } = baseline;
   const original = segments.flatMap((segment, si) => segment.nodes.map((node, ni) => ({ node, si, ni })));
   const curToOrig = matchNodes(
@@ -430,9 +495,7 @@ function reuseBlocks(current: PMNode[], baseline: Baseline, codec: MarkdownCodec
       out = next ? blankLineAfter(out) : withNewline(out, baseline.endsWithNewline);
     }
   });
-
-  const parsed = codec.parse(out);
-  return equivalent(contentNodes(parsed), current) ? { body: out, doc: parsed } : null;
+  return out;
 }
 
 /** Serialize blocks one at a time, dropping escapes the parser doesn't need. */
