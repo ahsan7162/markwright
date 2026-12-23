@@ -1,0 +1,79 @@
+// Line breaks the editor can hold but Markdown can't, changed to ones it can. Shift+Enter
+// at the end of a paragraph, twice in a row, or in a table cell has no Markdown form of its
+// own: the save then failed its read-back check, and the whole file was rewritten.
+import { Fragment, type Node as PMNode } from "@tiptap/pm/model";
+
+const isBreak = (node: PMNode | undefined) => node?.type.name === "hardBreak";
+const isPlain = (node: PMNode | undefined) => node?.isText === true && !node.marks.some((mark) => mark.type.name === "code");
+const isBlank = (node: PMNode | undefined) => isPlain(node) && /^[ \t]*$/.test(node!.text!);
+
+/** A level 1 or 2 heading can hold several lines: the ones above a row of `===` or `---`. */
+export const MAX_MULTILINE_HEADING = 2;
+
+/** Text without the spaces a line break beside it swallows. Null when nothing is left. */
+function trimmed(node: PMNode, afterBreak: boolean, beforeBreak: boolean): PMNode | null {
+  if (!isPlain(node)) return node;
+  const text = node.text!.replace(afterBreak ? /^[ \t]+/ : "", "").replace(beforeBreak ? /[ \t]+$/ : "", "");
+  return text === node.text ? node : text ? node.type.schema.text(text, node.marks) : null;
+}
+
+/** The inline content of a text block. `oneLine`: a line break has to be written as `<br>`. */
+function writableInline(nodes: readonly PMNode[], oneLine: boolean): PMNode[] {
+  let end = nodes.length;
+  // A line break with nothing after it isn't shown, and Markdown can't write it.
+  while (end > 0 && (isBreak(nodes[end - 1]) || isBlank(nodes[end - 1]))) end -= 1;
+  if (!nodes.slice(end).some(isBreak)) end = nodes.length;
+
+  const out: PMNode[] = [];
+  for (let i = 0; i < end; i += 1) {
+    const node = nodes[i]!;
+    if (!isBreak(node)) {
+      let kept = trimmed(node, isBreak(nodes[i - 1]), isBreak(nodes[i + 1]) && i + 1 < end);
+      if (kept && oneLine && isPlain(kept) && kept.text!.includes("\n")) kept = node.type.schema.text(kept.text!.replace(/[ \t]*\n[ \t]*/g, " "), kept.marks);
+      if (kept) out.push(kept);
+      continue;
+    }
+    // Bold and the like go on over a line break only when they do on both sides.
+    const marks = node.marks.filter((mark) => mark.isInSet(nodes[i - 1]?.marks ?? []) && mark.isInSet(nodes[i + 1]?.marks ?? []));
+    if (oneLine) out.push(node.type.schema.nodes.rawHtmlInline!.create({ raw: "<br>" }, null, marks));
+    else {
+      // Two spaces work only after some text. A `\` also works on a line of its own.
+      const backslash = node.attrs.backslash === true || out.length === 0 || isBreak(out[out.length - 1]);
+      out.push(node.type.create({ ...node.attrs, backslash }, null, marks));
+    }
+  }
+  return out;
+}
+
+const childrenOf = (node: PMNode) => Array.from({ length: node.childCount }, (_, i) => node.child(i));
+
+function convert(node: PMNode): PMNode {
+  if (node.isLeaf || node.type.spec.code) return node;
+  const children = childrenOf(node);
+  let next: PMNode[];
+  if (node.inlineContent) {
+    const oneLine = node.type.name === "heading" && node.attrs.level > MAX_MULTILINE_HEADING;
+    if (!children.some((child) => isBreak(child) || (oneLine && child.text?.includes("\n")))) return node;
+    next = writableInline(children, oneLine);
+  } else if (/^table(?:Cell|Header)$/.test(node.type.name)) {
+    // Markdown keeps a cell on one line, so its paragraphs become one, too.
+    const lines = children.every((child) => child.type.name === "paragraph") ? children.map(childrenOf) : null;
+    if (!lines || (lines.length === 1 && !lines[0]!.some((child) => isBreak(child) || child.text?.includes("\n")))) return node;
+    const lineBreak = node.type.schema.nodes.hardBreak!.create();
+    next = [children[0]!.copy(Fragment.from(writableInline(lines.flatMap((line, i) => (i > 0 ? [lineBreak, ...line] : line)), true)))];
+  } else {
+    next = children.map(writable);
+  }
+  const content = Fragment.from(next);
+  return content.eq(node.content) ? node : node.copy(content);
+}
+
+// Nodes never change, so what they become never does either.
+const known = new WeakMap<PMNode, PMNode>();
+
+/** The same node when Markdown can write all its line breaks. */
+export function writable(node: PMNode): PMNode {
+  let result = known.get(node);
+  if (!result) known.set(node, (result = convert(node)));
+  return result;
+}

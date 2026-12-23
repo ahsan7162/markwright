@@ -11,6 +11,7 @@ import { Editor } from "@tiptap/core";
 import { Fragment, type Node as PMNode, type Schema } from "@tiptap/pm/model";
 import { createExtensions } from "../editor/extensions";
 import { joinFile, splitFile, type FileParts } from "./text";
+import { writable } from "./writable";
 
 export const MAX_RICH_BYTES = 2 * 1024 * 1024;
 
@@ -171,7 +172,7 @@ function isContent(node: PMNode): boolean {
 export function contentNodes(doc: PMNode): PMNode[] {
   const nodes: PMNode[] = [];
   doc.forEach((node) => {
-    if (isContent(node)) nodes.push(node);
+    if (isContent(node)) nodes.push(writable(node));
   });
   return nodes;
 }
@@ -523,7 +524,7 @@ function serializeBlocks(nodes: readonly PMNode[], codec: MarkdownCodec): string
   return nodes.map((node) => removeNeedlessEscapes(codec.serialize([node]).replace(/\n+$/, ""), node, codec)).join("\n\n");
 }
 
-const ESCAPE = /\\([[\]_*~`<&])/g;
+const ESCAPE = /\\([[\]_*~`<&]|[-+#>.)](?=[ \t\n]|$))/g;
 /**
  * Group tests that may fail before any group has paid for itself. Each one is a parse 0.1.0
  * didn't spend, so the parse limit is 0.1.0's plus this.
@@ -613,7 +614,8 @@ function dropEscapes(markdown: string, node: PMNode, codec: MarkdownCodec): stri
     if (!known) {
       if (parses >= MAX_ESCAPE_PARSES) break;
       parses += 1;
-      keeps = equivalent(contentNodes(codec.parse(text(at, to))), [node]);
+      // With its newline: "```" on the last line is only a code fence when a line can follow it.
+      keeps = equivalent(contentNodes(codec.parse(`${text(at, to)}\n`)), [node]);
     }
     if (keeps) {
       removed.fill(true, at, to);

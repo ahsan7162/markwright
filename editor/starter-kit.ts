@@ -1,6 +1,7 @@
 // Tiptap's StarterKit, with the parts that lost Markdown content fixed.
-import type { AnyExtension, MarkConfig, MarkdownToken, Node, NodeConfig } from "@tiptap/core";
+import type { AnyExtension, JSONContent, MarkConfig, MarkdownToken, Node, NodeConfig } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
+import { isMultilineHeading } from "./markdown-manager";
 
 const fixes: Record<string, Partial<NodeConfig> | Partial<MarkConfig>> = {
   paragraph: {
@@ -10,6 +11,27 @@ const fixes: Record<string, Partial<NodeConfig> | Partial<MarkConfig>> = {
       const tokens = token.tokens ?? [];
       if (tokens.length === 1 && tokens[0]!.type === "image") return helpers.createNode("paragraph", undefined, helpers.parseInline(tokens));
       return this.parent!(token, helpers);
+    },
+  } satisfies Partial<NodeConfig>,
+  hardBreak: {
+    // Written the way it was read: as a `\\` at the end of the line, or as two spaces.
+    addAttributes: () => ({
+      backslash: {
+        default: false,
+        parseHTML: (element: HTMLElement) => element.hasAttribute("data-bbmd-backslash"),
+        renderHTML: (attrs: Record<string, unknown>) => (attrs.backslash ? { "data-bbmd-backslash": "" } : {}),
+      },
+    }),
+    parseMarkdown: (token: MarkdownToken) => ({ type: "hardBreak", attrs: { backslash: token.raw?.startsWith("\\") ?? false } }),
+    renderMarkdown: (node: JSONContent) => (node.attrs?.backslash ? "\\\n" : "  \n"),
+  } satisfies Partial<NodeConfig>,
+  heading: {
+    renderMarkdown(node, helpers) {
+      const text = helpers.renderChildren(node.content ?? []);
+      const level = Number(node.attrs?.level ?? 1);
+      if (isMultilineHeading(node)) return `${text}\n${level === 1 ? "===" : "---"}`;
+      // `# C #` is the heading "C": Markdown takes closing #s away.
+      return `${"#".repeat(level)} ${text.replace(/(^|[ \t])(#+[ \t]*)$/, "$1\\$2")}`.trimEnd();
     },
   } satisfies Partial<NodeConfig>,
   code: {
