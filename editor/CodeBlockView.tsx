@@ -116,9 +116,16 @@ class CodeBlockNodeView implements NodeView {
   // page, and that takes longer the more elements there are.
   private fillPicker(language: string) {
     this.pickerFor = language;
-    const listed = LANGUAGES.includes(language) || language === "" ? LANGUAGES : [language, ...LANGUAGES];
-    const options = this.listed ? ["", ...listed] : [language];
-    this.picker.replaceChildren(...options.map((option) => element("option", { value: option }, option || "plain text")));
+    const have = Array.from(this.picker.options, (option) => option.value);
+    // Keep the options whenever the language is among them. Replacing them under a
+    // picker that is in use made the browser pick "plain text" when choosing with
+    // the arrow keys (0.1.0 did this too).
+    const keep = this.listed ? have.length > 1 && have.includes(language) : have.length === 1 && have[0] === language;
+    if (!keep) {
+      const listed = LANGUAGES.includes(language) || language === "" ? LANGUAGES : [language, ...LANGUAGES];
+      const options = this.listed ? ["", ...listed] : [language];
+      this.picker.replaceChildren(...options.map((option) => element("option", { value: option }, option || "plain text")));
+    }
     this.picker.value = language;
   }
 

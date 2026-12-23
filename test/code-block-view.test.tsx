@@ -117,18 +117,43 @@ describe("code block view", () => {
     expect(options.slice(1).map(([value]) => value)).toEqual(["ts", ...LANGUAGES]);
     expect(select.value).toBe("ts");
 
+    const listed = Array.from(select.options);
     act(() => {
       fireEvent.change(select, { target: { value: "python" } });
     });
     expect(writer.getText()).toBe(TEXT.replace("```ts\nconst value3 ", "```python\nconst value3 "));
-    expect(picker(blocks()[3]!).value).toBe("python");
-    expect(picker(blocks()[3]!).options[1]!.value).toBe(LANGUAGES[0]); // python is listed: no extra entry
+    expect(picker(blocks()[3]!)).toBe(select);
+    expect(select.value).toBe("python");
+    // The same options, not rebuilt: rebuilding them under the arrow keys made the browser pick "plain text".
+    expect(Array.from(select.options)).toEqual(listed);
     expect(blocks()[3]!.querySelector("pre > code")!.className).toBe("language-python");
 
     act(() => {
       fireEvent.change(picker(blocks()[3]!), { target: { value: "" } });
     });
     expect(writer.getText()).toBe(TEXT.replace("```ts\nconst value3 ", "```\nconst value3 "));
+    expect(Array.from(select.options)).toEqual(listed);
+  });
+
+  it("adds a language that arrives from elsewhere, such as undo, to an open list", async () => {
+    const { blocks, editor } = await mount();
+    const select = picker(blocks()[3]!);
+    fireEvent.pointerDown(select);
+    act(() => {
+      fireEvent.change(select, { target: { value: "python" } });
+    });
+    act(() => {
+      editor.commands.command(({ tr }) => {
+        editor.state.doc.descendants((node, pos) => {
+          if (node.type.name === "codeBlock" && node.textContent.startsWith("const value3 ")) tr.setNodeMarkup(pos, undefined, { ...node.attrs, language: "zig" });
+        });
+        return true;
+      });
+    });
+    expect(select.value).toBe("zig");
+    expect(Array.from(select.options, (option) => option.value).slice(0, 3)).toEqual(["", "zig", LANGUAGES[0]]);
+    // A block whose list was never opened holds just its language.
+    expect(Array.from(picker(blocks()[4]!).options, (option) => option.value)).toEqual(["ts"]);
   });
 
   it("copies the block's code and says so for a moment", async () => {
