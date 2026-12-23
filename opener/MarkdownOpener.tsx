@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObjec
 import {
   experimental_Diff as Diff,
   experimental_FileLink as FileLink,
+  experimental_useTabVisible,
   useBbNavigate,
   useSdk,
   type PluginFileOpenerProps,
@@ -95,6 +96,15 @@ function Banner(props: { tone: "warning" | "info" | "error"; children: React.Rea
 
 const action = "rounded border border-border px-2 py-0.5 text-xs hover:bg-state-hover";
 
+/** Whether this panel tab is showing. Hosts without the hook count as always showing. */
+function useTabVisible(): boolean {
+  try {
+    return experimental_useTabVisible();
+  } catch {
+    return true;
+  }
+}
+
 export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps) {
   const sdk = useSdk();
   const navigate = useBbNavigate();
@@ -134,7 +144,8 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
     };
   }, [sdk, file]);
 
-  const session = useDocumentSession(sdk, file, true);
+  const visible = useTabVisible();
+  const session = useDocumentSession(sdk, file, true, { visible, editingSource: mode === "source", projectId: source.projectId });
   const { phase, status, conflict, draft } = session;
 
   const previewRef = useRef(previewBase);

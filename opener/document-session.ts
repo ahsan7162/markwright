@@ -7,10 +7,36 @@ import { openDocument, type GateReason, type Opened } from "../fidelity/document
 import type { ResolvedFile } from "./resolve-file";
 
 type Sdk = ReturnType<typeof useSdk>;
+type ThreadEvent = Parameters<Extract<Parameters<Sdk["subscribe"]>[0], { event: "thread:changed" }>["callback"]>[0];
 
 export const AUTOSAVE_MS = 800;
+/** The first wait between disk checks, and the wait again after anything changes. */
 export const POLL_MS = 3000;
+/** Each check that finds nothing new doubles the wait, up to this. */
+export const MAX_POLL_MS = 30_000;
+/** An agent's events come in bursts while it writes; check at most once per this. */
+export const NUDGE_MS = 1000;
 export const MAX_WRITE_BYTES = 5 * 1024 * 1024;
+
+export interface WatchOptions {
+  /** The panel tab is showing. While it isn't, nothing is read; it checks once when it shows again. */
+  visible?: boolean;
+  /** The source view is open, so even a file rich editing refused is being edited. */
+  editingSource?: boolean;
+  /** The file's project, to ignore agents working elsewhere. */
+  projectId?: string | null;
+}
+
+// Thread events after which a file on disk may differ.
+const WRITE_EVENTS = new Set(["item/fileChange/outputDelta", "turn/diff/updated", "item/completed", "turn/completed"]);
+
+/** Whether a thread event may mean an agent changed a file. Event types bb doesn't list say no. */
+export function mayHaveWritten(event: ThreadEvent, projectId: string | null | undefined): boolean {
+  const project = event.metadata?.projectId;
+  if (projectId && project && project !== projectId) return false;
+  if (event.changes.includes("storage-changed")) return true;
+  return event.metadata?.eventTypes?.some((type) => WRITE_EVENTS.has(type)) ?? false;
+}
 
 export interface Writer {
   /** The full file text the editor would save now. */
@@ -71,7 +97,8 @@ function clearDraft(file: ResolvedFile) {
   }
 }
 
-export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave: boolean) {
+export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave: boolean, watch: WatchOptions = {}) {
+  const { visible = true, editingSource = false, projectId = null } = watch;
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const [status, setStatus] = useState<SaveStatus>("saved");
   const [conflict, setConflictState] = useState<Conflict | null>(null);
@@ -206,29 +233,114 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     schedule();
   }, [schedule]);
 
-  // Outside edits: re-read on focus and every few seconds while visible.
-  const check = useCallback(async () => {
-    if (!file || saving.current || document.visibilityState !== "visible") return;
+  // Outside edits: read the file and compare. True when the disk had moved on.
+  const checkOnce = useCallback(async (): Promise<boolean> => {
+    if (!file || saving.current || document.visibilityState !== "visible") return false;
     const result = await read().catch(() => null);
-    if (!result || result.sha256 === sha.current) return;
+    if (!result || result.sha256 === sha.current) return false;
     if (result.content === savedText.current) {
       sha.current = result.sha256;
-      return;
+      return true;
     }
     if (dirty.current) {
       setConflict({ diskText: result.content, diskSha: result.sha256, mine: writer.current?.getText() ?? "" });
       setStatus("conflict");
-      return;
+      return true;
     }
     sha.current = result.sha256;
     savedText.current = result.content;
     if (!writer.current?.applyExternal(result.content)) mount(result.content);
+    return true;
   }, [file, read, mount]);
 
+  // One check at a time, so a slow read can never land after a newer one.
+  // A request during a check runs once more when it ends.
+  const checking = useRef<Promise<boolean> | null>(null);
+  const recheck = useRef(false);
+  const check = useCallback((): Promise<boolean> => {
+    if (checking.current) {
+      recheck.current = true;
+      return checking.current;
+    }
+    const run = (async () => {
+      let changed = false;
+      try {
+        do {
+          recheck.current = false;
+          if (await checkOnce()) changed = true;
+        } while (recheck.current);
+      } finally {
+        checking.current = null;
+      }
+      return changed;
+    })();
+    checking.current = run;
+    return run;
+  }, [checkOnce]);
+
+  // When to check: on a timer that slows down while nothing changes, on window focus,
+  // and soon after an agent's thread reports a file change. Nothing while the tab is
+  // hidden; one check when it shows again. A file rich editing refused shows bb's own
+  // preview, so it gets no timer, only the focus and agent checks.
+  const ready = phase.kind === "ready";
+  const readOnly = phase.kind === "ready" && phase.gate !== null && !editingSource;
+  const missed = useRef(false); // the tab was hidden, so a change may have gone unseen
   useEffect(() => {
-    if (phase.kind !== "ready") return;
-    const interval = setInterval(() => void check(), POLL_MS);
-    const onFocus = () => void check();
+    if (!ready) return;
+    const poll = visible && !readOnly;
+    let stopped = false;
+    let wait = POLL_MS;
+    let next: ReturnType<typeof setTimeout> | null = null;
+    let nudge: ReturnType<typeof setTimeout> | null = null;
+    let lastNudge = -Infinity;
+    let ticket = 0;
+
+    // `fresh`: something suggests activity, so go back to the short wait.
+    const run = async (fresh: boolean) => {
+      const mine = ++ticket;
+      if (next) clearTimeout(next);
+      next = null;
+      const changed = await check();
+      if (stopped || mine !== ticket) return;
+      wait = changed || fresh ? POLL_MS : Math.min(wait * 2, MAX_POLL_MS);
+      if (poll) next = setTimeout(() => void run(false), wait);
+    };
+
+    const onAgentEvent = (event: ThreadEvent) => {
+      if (nudge || !mayHaveWritten(event, projectId)) return;
+      const due = lastNudge + NUDGE_MS - Date.now();
+      const go = () => {
+        nudge = null;
+        lastNudge = Date.now();
+        void run(true);
+      };
+      if (due <= 0) go();
+      else nudge = setTimeout(go, due);
+    };
+
+    let unsubscribe: (() => void) | null = null;
+    if (visible) {
+      if (missed.current) {
+        missed.current = false;
+        void run(true);
+      } else if (poll) {
+        next = setTimeout(() => void run(false), wait);
+      }
+      // Older hosts have no realtime events; the timer still catches every change.
+      if (typeof sdk.subscribe === "function") {
+        try {
+          unsubscribe = sdk.subscribe({ event: "thread:changed", callback: onAgentEvent });
+        } catch {
+          unsubscribe = null;
+        }
+      }
+    } else {
+      missed.current = true;
+    }
+
+    const onFocus = () => {
+      if (visible) void run(true);
+    };
     const onHide = () => {
       if (document.visibilityState === "hidden" && dirty.current) void save();
     };
@@ -239,12 +351,15 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     window.addEventListener("blur", onBlur);
     document.addEventListener("visibilitychange", onHide);
     return () => {
-      clearInterval(interval);
+      stopped = true;
+      if (next) clearTimeout(next);
+      if (nudge) clearTimeout(nudge);
+      unsubscribe?.();
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("blur", onBlur);
       document.removeEventListener("visibilitychange", onHide);
     };
-  }, [phase.kind, check, save]);
+  }, [ready, readOnly, visible, projectId, sdk, check, save]);
 
   // Unmount: flush what's pending, and keep a draft in case the write fails.
   useEffect(
