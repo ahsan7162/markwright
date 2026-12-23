@@ -3,6 +3,7 @@ import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import type { Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { NodeSelection } from "@tiptap/pm/state";
+import type { EditorProps } from "@tiptap/pm/view";
 import { adoptBaseline, createCodec, openDocument, saveWithProof, saveWithRemoteProof, type Baseline, type Editable, type MarkdownCodec, type Saved } from "../fidelity/document";
 import { createProver, type Prover } from "../fidelity/proof-client";
 import { DOCUMENT_TEMPLATES, fillTemplate } from "../templates/documents";
@@ -80,18 +81,20 @@ export function RichEditor(props: RichEditorProps) {
 
   const itemsFor = (current: Menu) => filterCatalog(current.kind === "slash" ? current.query : "");
 
-  const editor = useEditor({
-    extensions,
-    // Load the exact document the fidelity layer parsed, not a second parse by Tiptap.
-    content: opened.doc.toJSON(),
-    immediatelyRender: true,
-    shouldRerenderOnTransaction: false,
-    editorProps: {
+  // The same two objects on every render. When either changes, Tiptap gives the editor its
+  // options again, which goes over the whole document. The handlers reach the latest render
+  // through `latest`.
+  // Load the exact document the fidelity layer parsed, not a second parse by Tiptap.
+  const content = useMemo(() => opened.doc.toJSON(), [opened]);
+  const latest = useRef({ handleKeys, openHref, setMenu });
+  latest.current = { handleKeys, openHref, setMenu };
+  const editorProps = useMemo<EditorProps>(
+    () => ({
       attributes: { class: "bbmd-prose", spellcheck: "true", "aria-label": "Document", role: "textbox", "aria-multiline": "true" },
-      handleKeyDown: (_view, event) => handleKeys(event),
+      handleKeyDown: (_view, event) => latest.current.handleKeys(event),
       handleDOMEvents: {
         mousedown: () => {
-          if (menuRef.current?.kind === "insert") setMenu(null);
+          if (menuRef.current?.kind === "insert") latest.current.setMenu(null);
           return false;
         },
       },
@@ -99,10 +102,19 @@ export function RichEditor(props: RichEditorProps) {
         if (!(event.metaKey || event.ctrlKey)) return false;
         const link = view.state.doc.resolve(pos).marks().find((mark) => mark.type.name === "link");
         if (!link) return false;
-        openHref(String(link.attrs.href ?? ""));
+        latest.current.openHref(String(link.attrs.href ?? ""));
         return true;
       },
-    },
+    }),
+    [],
+  );
+
+  const editor = useEditor({
+    extensions,
+    content,
+    immediatelyRender: true,
+    shouldRerenderOnTransaction: false,
+    editorProps,
     onCreate: ({ editor: created }) => {
       const codec = createCodec(created);
       // Safety net: never save from an editor whose document differs from what was parsed,
@@ -347,12 +359,14 @@ export function RichEditor(props: RichEditorProps) {
     selector: ({ editor: e }) => {
       if (!e) return null;
       const s = e.state.selection;
+      const href = e.isActive("link") ? String(e.getAttributes("link").href ?? "") : null;
       return {
         empty: s.empty,
-        from: s.from,
+        // Only the selection bar and the link bubble sit at it; plain typing must not re-render for it.
+        from: s.empty && href === null ? null : s.from,
         node: s instanceof NodeSelection,
         inCode: e.isActive("codeBlock"),
-        href: e.isActive("link") ? String(e.getAttributes("link").href ?? "") : null,
+        href,
         focused: e.isFocused,
         isEmpty: e.isEmpty,
       };
@@ -460,12 +474,12 @@ export function RichEditor(props: RichEditorProps) {
       {menu ? <CatalogMenu anchor={menu.anchor} items={itemsFor(menu)} index={menuIndex} query={menu.kind === "slash" ? menu.query : ""} onHover={setMenuIndex} onChoose={choose} /> : null}
 
       {showSelectionBar ? (() => {
-        const anchor = anchorAt(editor, selection.from, container.current, false);
+        const anchor = anchorAt(editor, selection.from!, container.current, false);
         return anchor ? <SelectionBar anchor={anchor} editor={editor} onLink={() => openPrompt("link", String(editor.getAttributes("link").href ?? ""))} /> : null;
       })() : null}
 
       {showLinkBubble ? (() => {
-        const anchor = anchorAt(editor, selection.from, container.current);
+        const anchor = anchorAt(editor, selection.from!, container.current);
         return anchor ? (
           <LinkBubble
             anchor={anchor}
