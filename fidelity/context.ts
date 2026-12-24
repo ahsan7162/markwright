@@ -1,7 +1,7 @@
 // What one block needs to know about the rest of its file. `[text][docs]` is a link only
 // when some line says `[docs]: https://…`. A block parsed by itself has to be told.
 import type { Node as PMNode } from "@tiptap/pm/model";
-import { definitionLabel, referenceLabel } from "../editor/marked";
+import { definitionLabel, referenceLabel, type ParseContext } from "../editor/marked";
 
 interface Names {
   defined: string[];
@@ -31,20 +31,21 @@ function namesIn(block: PMNode): Names {
   return names;
 }
 
-export interface References {
-  /** Every name the blocks define or use. */
-  all: ReadonlySet<string>;
-  /**
-   * Names used but not defined: the user deleted the definition. Those references stay as
-   * they are, in the editor (an undo brings the link back) and in the file.
-   */
-  missing: ReadonlySet<string>;
-}
-
-export function referencesIn(blocks: readonly PMNode[]): References {
+/**
+ * For a file with exactly these blocks: what to tell a parse of the whole file (`file`),
+ * and of a part of it (`part`).
+ *
+ * Even the whole file doesn't say that the user deleted a definition. The references to it
+ * stay as they are, in the editor (an undo brings the link back) and in the file.
+ */
+export function contextOf(blocks: readonly PMNode[]): { file: ParseContext; part: ParseContext } {
   const defined = new Set<string>();
   const missing = new Set<string>();
-  for (const block of blocks) for (const name of namesIn(block).defined) defined.add(name);
+  const sources = new Set<string>();
+  for (const block of blocks) {
+    for (const name of namesIn(block).defined) defined.add(name);
+    if (block.attrs.kind === "source") sources.add(block.attrs.raw);
+  }
   for (const block of blocks) for (const name of namesIn(block).used) if (!defined.has(name)) missing.add(name);
-  return { all: new Set([...defined, ...missing]), missing };
+  return { file: { labels: missing, sources }, part: { labels: [...defined, ...missing], sources } };
 }

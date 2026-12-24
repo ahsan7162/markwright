@@ -54,6 +54,7 @@ describe("pieces kept as written", () => {
     const text = [
       "Press <kbd>K</kbd>, see [the docs][docs] &amp; **[docs]**.",
       '<p align="center">\n  <b>x</b>\n</p>',
+      '_pronounced "**scr**een **c**o**py**"_',
       "[docs]: https://a.dev\n  'Title'",
     ].join("\n\n");
     const { editor: e, codec, opened } = mount(`${text}\n`);

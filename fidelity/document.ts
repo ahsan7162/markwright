@@ -6,13 +6,13 @@
 //                            the result only if it re-parses to the same document;
 //   3. if that proof fails → write the canonical serialization, if that one re-parses;
 //   4. if none does        → write 2 anyway: every untouched block keeps its bytes.
-// Files whose constructs the editor can't round-trip are refused ("gated") and
-// shown read-only by the caller.
+// A block the editor can't write back as it was is kept as its source text: shown, not
+// editable. Files it can't open even so are refused ("gated") and shown read-only by the caller.
 import { Editor } from "@tiptap/core";
 import { Fragment, type Node as PMNode, type Schema } from "@tiptap/pm/model";
 import { createExtensions } from "../editor/extensions";
-import { parseIn, type ParseContext } from "../editor/marked";
-import { referencesIn } from "./context";
+import { blockSource, LEADING_BLANK_LINES, parseIn, type ParseContext } from "../editor/marked";
+import { contextOf } from "./context";
 import { joinFile, splitFile, type FileParts } from "./text";
 import { writable } from "./writable";
 
@@ -24,8 +24,7 @@ export type GateReason =
   | "footnotes"
   | "math"
   | "mdx"
-  | "structure"
-  | "unstable";
+  | "structure";
 
 export const GATE_MESSAGES: Record<GateReason, string> = {
   "too-large": "this file is larger than 2 MB",
@@ -34,7 +33,6 @@ export const GATE_MESSAGES: Record<GateReason, string> = {
   math: "this file has $$ math blocks",
   mdx: "this file contains MDX/JSX",
   structure: "the editor couldn't map every block back to the source",
-  unstable: "a block in this file can't be saved back without changing it",
 };
 
 interface LexToken {
@@ -279,10 +277,23 @@ export interface Proof {
   canonical?: string;
 }
 
-const labelsKey = (context: ParseContext) => [...(context.labels ?? [])].sort().join("\n");
+/** Each one costs a parse of the whole file, and none of the 226 sample files has any. */
+const MAX_MISPLACED_BLOCKS = 5;
 
-/** Whole lines of only spaces and tabs at the start of a token's source. */
-const LEADING_BLANK_LINES = /^(?:[^\S\n]*\n)+/;
+const sourceNode = (raw: string, codec: MarkdownCodec) => codec.schema.nodes.rawTextBlock!.create({ raw, kind: "source" });
+const isSource = (nodes: readonly PMNode[]) => nodes[0]?.attrs.kind === "source";
+
+/** The first segment that isn't in `nodes` as it is by itself; null when there is only something else at the end. */
+function firstDifference(segments: readonly Segment[], nodes: readonly PMNode[]): Segment | "none" | null {
+  let at = 0;
+  for (const segment of segments) {
+    if (!sameNodes(segment.nodes, nodes.slice(at, at + segment.nodes.length))) return segment;
+    at += segment.nodes.length;
+  }
+  return at === nodes.length ? "none" : null;
+}
+
+const labelsKey = (context: ParseContext) => [...(context.labels ?? [])].sort().join("\n");
 
 export function openDocument(text: string, codec: MarkdownCodec = sharedCodec(), hints: OpenHints = {}): Opened {
   if (utf8Length(text) > MAX_RICH_BYTES) return { ok: false, reason: "too-large" };
@@ -292,8 +303,9 @@ export function openDocument(text: string, codec: MarkdownCodec = sharedCodec(),
   const unsupported = unsupportedReason(tokens);
   if (unsupported) return { ok: false, reason: unsupported };
 
-  const missing = hints.doc ? referencesIn(contentNodes(hints.doc)).missing : [];
-  const context: ParseContext = { labels: new Set([...Object.keys(links), ...missing]) };
+  const missing = hints.doc ? contextOf(contentNodes(hints.doc)).file.labels! : [];
+  const sources = new Set<string>();
+  const context: ParseContext = { labels: new Set([...Object.keys(links), ...missing]), sources };
   const labels = labelsKey(context);
 
   const known = new Map<string, PMNode[]>();
@@ -301,7 +313,6 @@ export function openDocument(text: string, codec: MarkdownCodec = sharedCodec(),
 
   let lead = "";
   const segments: Segment[] = [];
-  const proven = new Set<Segment>();
   for (const token of tokens) {
     // Some tokenizers (the task list's) take the blank lines before their block. They
     // belong to the gap before it: a block's source starts with the block, so an edited
@@ -314,28 +325,37 @@ export function openDocument(text: string, codec: MarkdownCodec = sharedCodec(),
     }
     const raw = token.raw.slice(gap);
     if (!raw) continue;
-    const reused = known.get(raw);
-    const nodes = reused ?? contentNodes(codec.parse(raw, context));
+    // A block reused from `previous` passed the check below with the same source, or is kept as its source.
+    let nodes = known.get(raw);
+    if (!nodes) {
+      nodes = contentNodes(codec.parse(raw, context));
+      // Every block must survive serialize → parse, or editing it would lose content. One
+      // that doesn't is kept as its source text: shown, not editable, and saved as it is.
+      if (nodes.length > 0 && !equivalent(contentNodes(codec.parse(serializeBlocks(nodes, codec, context), context)), nodes)) {
+        nodes = [sourceNode(blockSource(raw), codec)];
+      }
+    }
     if (nodes.length === 0) {
       if (last) last.trail += raw;
       else lead += raw;
     } else {
-      const segment = { raw, trail: "", nodes };
-      segments.push(segment);
-      if (reused) proven.add(segment);
+      if (isSource(nodes)) sources.add(blockSource(raw));
+      segments.push({ raw, trail: "", nodes });
     }
   }
 
-  const doc = hints.parsed?.body === parts.body ? hints.parsed.doc : codec.parse(parts.body, { labels: missing });
-  const docNodes = contentNodes(doc);
-  if (!sameNodes(segments.flatMap((segment) => segment.nodes), docNodes)) return { ok: false, reason: "structure" };
-  // Every block must survive serialize → parse, or editing it would lose content.
-  // A block reused from `previous` already passed this check with the same source.
-  for (const segment of segments) {
-    if (proven.has(segment)) continue;
-    if (!equivalent(contentNodes(codec.parse(serializeBlocks(segment.nodes, codec, context), context)), segment.nodes)) {
-      return { ok: false, reason: "unstable" };
-    }
+  let doc = hints.parsed?.body === parts.body ? hints.parsed.doc : codec.parse(parts.body, { labels: missing, sources });
+  let docNodes = contentNodes(doc);
+  // A block can read differently by itself than in the file. It's kept as its source, too.
+  for (let tries = 0; ; tries += 1) {
+    const at = firstDifference(segments, docNodes);
+    if (at === "none") break;
+    if (at === null || isSource(at.nodes) || tries === MAX_MISPLACED_BLOCKS) return { ok: false, reason: "structure" };
+    const source = blockSource(at.raw);
+    sources.add(source);
+    for (const segment of segments) if (blockSource(segment.raw) === source) segment.nodes = [sourceNode(source, codec)];
+    doc = codec.parse(parts.body, { labels: missing, sources });
+    docNodes = contentNodes(doc);
   }
 
   const { body: _body, ...rest } = parts;
@@ -397,7 +417,7 @@ export function saveWithProof(doc: PMNode, baseline: Baseline, codec: MarkdownCo
     return ok ? { body, doc: parsed, same } : null;
   };
   const reused = reusedBody(current, baseline, codec);
-  const proven = prove(reused) ?? prove(withNewline(serializeBlocks(current, codec, { labels: referencesIn(current).all }), baseline.endsWithNewline));
+  const proven = prove(reused) ?? prove(withNewline(serializeBlocks(current, codec, contextOf(current).part), baseline.endsWithNewline));
   // Markdown has no way to write some edits, such as "**Note:**text" with bold ending at the
   // colon. The untouched blocks still keep their bytes, so only the edited one can come back different.
   if (!proven) return { text: joinFile(baseline.parts, reused), proof: null };
@@ -428,7 +448,7 @@ export interface ProofAnswer {
 
 /** The final proof: `body` re-parses to blocks equivalent to `current`; `same` when they are equal, node for node. */
 export function proveBody(body: string, current: readonly PMNode[], codec: MarkdownCodec): { doc: PMNode; ok: boolean; same: boolean } {
-  const doc = codec.parse(body, { labels: referencesIn(current).missing });
+  const doc = codec.parse(body, contextOf(current).file);
   const parsed = contentNodes(doc);
   const ok = equivalent(parsed, current);
   return { doc, ok, same: ok && sameNodes(parsed, current) };
@@ -471,7 +491,7 @@ function baselineBlocks(current: readonly PMNode[], baseline: Baseline): boolean
 /** The body that keeps every untouched block's original source; not yet proven. */
 function reusedBody(current: PMNode[], baseline: Baseline, codec: MarkdownCodec): string {
   const { segments } = baseline;
-  const context: ParseContext = { labels: referencesIn(current).all };
+  const context = contextOf(current).part;
   const original = segments.flatMap((segment, si) => segment.nodes.map((node, ni) => ({ node, si, ni })));
   const curToOrig = matchNodes(
     original.map((entry) => entry.node),

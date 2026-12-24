@@ -8,7 +8,9 @@ export type RawKind =
   /** `[text][name]`, `[name][]`, `[name]` or an image written so (../marked.ts reads it). */
   | "reference"
   /** `[name]: https://…`, the line that says where `name` goes (../marked.ts reads it). */
-  | "definition";
+  | "definition"
+  /** Any other block that the editor would change by writing it back (fidelity/document.ts finds them). */
+  | "source";
 
 /** A character written as `&name;` or `&#number;`. */
 const ENTITY = /^&(?:[A-Za-z][A-Za-z0-9]{1,31}|#\d{1,7}|#[xX][\dA-Fa-f]{1,6});/;
@@ -48,7 +50,8 @@ export const RawTextBlock = Node.create({
   },
   renderText: ({ node }) => String(node.attrs.raw),
   markdownTokenName: "rawTextBlock",
-  parseMarkdown: (token, helpers) => helpers.createNode("rawTextBlock", { raw: String(token.raw ?? "").replace(/\n+$/, ""), kind: token.kind }),
+  // `text` and not `raw`: Tiptap cuts lines that look empty from the end of that.
+  parseMarkdown: (token, helpers) => helpers.createNode("rawTextBlock", { raw: String(token.text ?? "").replace(/\n+$/, ""), kind: token.kind }),
   renderMarkdown: (node) => String(node.attrs?.raw ?? ""),
 });
 

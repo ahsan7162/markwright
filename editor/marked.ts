@@ -10,6 +10,8 @@ import type { RawKind } from "./nodes/raw-text";
 export interface ParseContext {
   /** Names of references defined elsewhere, as `definitionLabel` and `referenceLabel` give them. */
   labels?: Iterable<string>;
+  /** Top-level blocks to keep as their source text (`blockSource`), because the editor can't write them back. */
+  sources?: ReadonlySet<string>;
 }
 
 interface Scope extends ParseContext {
@@ -69,6 +71,12 @@ class MarkwrightTokenizer extends Tokenizer {
   }
 }
 
+/** Whole lines of only spaces and tabs at the start of a token's source. */
+export const LEADING_BLANK_LINES = /^(?:[ \t]*\n)+/;
+
+/** A block's own source: a token's, without the blank lines before and after it. */
+export const blockSource = (raw: string) => raw.replace(LEADING_BLANK_LINES, "").replace(/\n+$/, "");
+
 /** Reads a block that is kept as its source text. */
 function readBlock(this: TokenizerThis, src: string, tokens: Token[]): RawToken | undefined {
   if (!/^ {0,3}\[/.test(src)) return undefined;
@@ -84,6 +92,8 @@ function readBlock(this: TokenizerThis, src: string, tokens: Token[]): RawToken 
 export function createMarked(): Marked {
   const marked = new Marked();
   marked.Lexer = class extends Lexer {
+    private readonly sources?: ReadonlySet<string>;
+
     constructor(options?: MarkedOptions) {
       // A tokenizer works for the lexer made last, so with a shared one the lexers that only
       // try something out would take over the one that reads.
@@ -92,6 +102,17 @@ export function createMarked(): Marked {
       if (!scope || scope.taken) return;
       scope.taken = true;
       for (const label of scope.labels ?? []) this.tokens.links[label] = { href: "", title: undefined };
+      if (scope.sources?.size) this.sources = scope.sources;
+    }
+
+    override lex(src: string) {
+      const tokens = super.lex(src);
+      if (this.sources) {
+        tokens.forEach((token, i) => {
+          if (this.sources!.has(blockSource(token.raw))) tokens[i] = rawToken("rawTextBlock", "source", token.raw.replace(LEADING_BLANK_LINES, ""));
+        });
+      }
+      return tokens;
     }
   } as typeof marked.Lexer;
   marked.use({ extensions: [{ name: "rawTextBlock", level: "block", tokenizer: readBlock }] });
