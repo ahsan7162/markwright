@@ -1,15 +1,16 @@
 // @tiptap/extension-table's tokenizer `start` is asked at every paragraph where a
 // table could begin, and splits the whole rest of the file into lines to read the
 // first two. Its tokenizer also splits the whole rest of the file to cut a table's
-// raw text. Both make parsing grow with the square of the file size. This reads
-// only the lines it needs and returns exactly what the original returns.
+// raw text. Both make parsing grow with the square of the file size. marked ends a
+// paragraph at a table without being told, so `start` isn't needed at all. It also saw a
+// table where marked saw none (a header with fewer cells than the line below it), and the
+// text there came out one character at a time. The tokenizer here reads only the lines it
+// needs and returns exactly what the original returns.
 //
 // Its writer squeezed two spaces in a cell into one, and started a table with an empty
 // line, which cut a table inside a list item off from it. The one here does neither.
 import { Table } from "@tiptap/extension-table";
 import type { JSONContent, MarkdownRendererHelpers, MarkdownTokenizer } from "@tiptap/core";
-
-const SEPARATOR = /^[ \t|:]*-[ \t|:-]*$/;
 
 /** The first `count` lines of `src` joined back, like `src.split("\n").slice(0, count).join("\n")`. */
 export function leadingLines(src: string, count: number): string {
@@ -20,16 +21,6 @@ export function leadingLines(src: string, count: number): string {
     if (at < 0) return src;
   }
   return src.slice(0, at);
-}
-
-/** The original `start`: 0 when the first two lines are a table header and separator, else -1. */
-export function tableStart(src: string): number {
-  const firstEnd = src.indexOf("\n");
-  if (firstEnd < 0) return -1;
-  const secondEnd = src.indexOf("\n", firstEnd + 1);
-  const sep = src.slice(firstEnd + 1, secondEnd < 0 ? undefined : secondEnd);
-  if (!SEPARATOR.test(sep) || !sep.includes("|")) return -1;
-  return src.slice(0, firstEnd).includes("|") ? 0 : -1;
 }
 
 /** A cell has to stay on one line, so a line break in it is written as `<br>`. */
@@ -69,7 +60,7 @@ export const LinearTable = Table.extend({
   renderMarkdown: writeTable,
   markdownTokenizer: {
     ...original,
-    start: tableStart,
+    start: () => -1,
     tokenize(src, tokens, helper) {
       // The original reads only up to the first blank line (its "candidate"), except to
       // cut `raw` from the whole source. Give it just the candidate, then cut `raw` from

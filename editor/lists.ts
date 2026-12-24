@@ -93,7 +93,8 @@ function writeItem(node: JSONContent, prefix: string, width: number, h: Markdown
     if (index > at) out += isEmptyParagraph(blocks[index - 1]) && index === 1 && blocks[index]!.type !== "paragraph" ? "\n" : gap(blocks[index - 1]!, blocks[index]!, loose);
     out += index > at ? indented(`\n${write(index)}`, by).slice(1) : indented(write(index), by);
   }
-  return out;
+  // marked reads `- ` with a space and nothing else as text, unless it's below another item.
+  return ctx.index === 0 && out === prefix && width === prefix.length ? out.trimEnd() : out;
 }
 
 const listAttribute = (name: string, fallback: unknown): Attribute => ({

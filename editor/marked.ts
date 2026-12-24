@@ -48,7 +48,17 @@ export function referenceLabel(raw: string): string | null {
 type RawToken = Tokens.Generic & { kind: RawKind };
 const rawToken = (type: "rawTextInline" | "rawTextBlock", kind: RawKind, raw: string): RawToken => ({ type, kind, raw, text: raw });
 
-class ReferenceTokenizer extends Tokenizer {
+/** The lines of a quote that start with a `>` themselves. */
+const QUOTED_LINES = /^(?: {0,3}>[^\n]*(?:\n|$))+/;
+
+class MarkwrightTokenizer extends Tokenizer {
+  // After a list in a quote, marked also takes a line below it that isn't part of either,
+  // such as `<br>` or `1.`, and then its source isn't the file's any more.
+  override blockquote(src: string) {
+    const token = super.blockquote(src);
+    return !token || src.startsWith(token.raw) ? token : super.blockquote(QUOTED_LINES.exec(src)![0]);
+  }
+
   // Reads the same references as marked's own, and leaves the same ones as text.
   override reflink(src: string, links: Record<string, unknown>) {
     const match = this.rules.inline.reflink.exec(src) ?? this.rules.inline.nolink.exec(src);
@@ -77,7 +87,7 @@ export function createMarked(): Marked {
     constructor(options?: MarkedOptions) {
       // A tokenizer works for the lexer made last, so with a shared one the lexers that only
       // try something out would take over the one that reads.
-      super({ ...(options ?? marked.defaults), tokenizer: new ReferenceTokenizer() });
+      super({ ...(options ?? marked.defaults), tokenizer: new MarkwrightTokenizer() });
       const scope = scopes.get(marked);
       if (!scope || scope.taken) return;
       scope.taken = true;

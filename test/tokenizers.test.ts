@@ -5,7 +5,7 @@ import { Markdown } from "@tiptap/markdown";
 import { Marked, type marked as globalMarked } from "marked";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createExtensions } from "../editor/extensions";
-import { leadingLines, tableStart } from "../editor/table";
+import { leadingLines } from "../editor/table";
 
 const dir = `${process.cwd()}/test/corpus/`;
 const corpus = readdirSync(dir).filter((name) => name.endsWith(".md")).map((name) => readFileSync(dir + name, "utf8"));
@@ -60,13 +60,15 @@ describe("linear table tokenizer", () => {
     for (const src of [...EDGE_CASES, ...corpus]) expect(a.lex(src), src.slice(0, 80)).toBe(b.lex(src));
   });
 
-  it("decides like the original on its own", () => {
-    for (const src of ["a|b\n-|-\n", "a|b", "a\n-|-", "a|b\n---", "|a|\n|:-:|\nrest\nmore", "a|b\n-|-"]) {
-      const lines = src.split("\n");
-      const expected = lines.length < 2 || !/^[ \t|:]*-[ \t|:-]*$/.test(lines[1]!) || !lines[1]!.includes("|") ? -1 : lines[0]!.includes("|") ? 0 : -1;
-      expect(tableStart(src), src).toBe(expected);
-    }
+  it("takes the first lines of a text like split does", () => {
     for (const count of [0, 1, 2, 5]) expect(leadingLines("a\nb\n\nc", count)).toBe("a\nb\n\nc".split("\n").slice(0, count).join("\n"));
+  });
+
+  it("leaves a table whose header has too few cells as text", () => {
+    const { editor, lex } = linear();
+    editors.push(editor);
+    const tokens = (src: string) => JSON.parse(lex(src)).map(({ type, raw }: { type: string; raw: string }) => [type, raw]);
+    expect(tokens("| a |\n| - | - |\n| 1 | 2 |\n")).toEqual([["paragraph", "| a |\n| - | - |\n| 1 | 2 |\n"]]);
   });
 
   it("split a file into lines a linear number of times, not once per block", () => {

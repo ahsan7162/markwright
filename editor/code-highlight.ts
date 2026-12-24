@@ -258,6 +258,13 @@ export const HighlightedCodeBlock = CodeBlock.extend({
   // the editor, and was gone from the file once the list around it was edited.
   parseMarkdown: (token, helpers) =>
     helpers.createNode("codeBlock", { language: token.lang || null }, token.text ? [helpers.createTextNode(token.text)] : []),
+  // The original always writes ```. A block that shows Markdown with a ``` line of its own ended there.
+  renderMarkdown: (node) => {
+    const text = (node.content ?? []).map((child) => child.text ?? "").join("");
+    const longest = Math.max(2, ...Array.from(text.matchAll(/^ {0,3}(`{3,})/gm), (match) => match[1]!.length));
+    const fence = "`".repeat(longest + 1);
+    return `${fence}${node.attrs?.language ?? ""}\n${text}\n${fence}`;
+  },
   addProseMirrorPlugins() {
     // Tiptap copies this method into every `.extend()` of this node, where `parent` is this
     // same method: drop the inherited copy, or the editor would highlight everything twice.
