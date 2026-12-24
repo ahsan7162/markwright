@@ -34,9 +34,15 @@ const hasMark = (node: JSONContent | undefined, mark: Mark) =>
 
 const hasMarkOfType = (node: JSONContent, type: string) => node.marks?.some((mark) => mark.type === type) ?? false;
 
-/** A heading whose lines are written above a row of `===` or `---`; after `#` there's room for one line only. */
-export const isMultilineHeading = (node: JSONContent) =>
-  node.type === "heading" && Number(node.attrs?.level ?? 1) <= 2 && (node.content?.some((child) => child.type === "hardBreak" || child.text?.includes("\n")) ?? false);
+/**
+ * A heading written above a row of `===` or `---`: one that was before, and one with several
+ * lines, as there's room for only one after `#`.
+ */
+export const isUnderlined = (node: JSONContent) =>
+  node.type === "heading" &&
+  Number(node.attrs?.level ?? 1) <= 2 &&
+  ((/^[-=]/.test(node.attrs?.written ?? "") && (node.content?.some((child) => child.type !== "text" || child.text?.trim()) ?? false)) ||
+    (node.content?.some((child) => child.type === "hardBreak" || child.text?.includes("\n")) ?? false));
 
 /** `[text][name]` or `[name]`: what stands right beside it can change what it means. */
 const isReference = (node: JSONContent) => node.type === "rawTextInline" && node.attrs?.kind === "reference";
@@ -132,7 +138,8 @@ function fixManager(manager: MarkdownManager): void {
     content.map((node) =>
       node.content
         ? { ...node, content: internals.applyMarkToContent(type, node.content, attrs) }
-        : { ...node, marks: [...(node.marks ?? []), attrs ? { type, attrs } : { type }] },
+        : // Bold in bold is one bold, written as the outer one is.
+          { ...node, marks: [...(node.marks ?? []).filter((mark) => mark.type !== type), attrs ? { type, attrs } : { type }] },
     );
 
   // The original opens and closes marks only at text. So each marked node that isn't text
@@ -140,7 +147,7 @@ function fixManager(manager: MarkdownManager): void {
   // So does each reference, to see what comes right before and after it.
   const render = internals.renderNodesWithMarkBoundaries.bind(manager);
   internals.renderNodesWithMarkBoundaries = (nodes, parentNode, separator = "", level = 0) => {
-    const hasLines = parentNode?.type === "paragraph" || (parentNode !== undefined && isMultilineHeading(parentNode));
+    const hasLines = parentNode?.type === "paragraph" || (parentNode !== undefined && isUnderlined(parentNode));
     const needsCare = nodes.some(
       (node, at) =>
         (node.type !== "text" && node.marks?.length) ||

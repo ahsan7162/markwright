@@ -60,7 +60,9 @@ export function mayContinue(before: Block, after: Block): boolean {
 /** `after` as Markdown, with the lines of `source` (that of `before`) wherever they still fit. Null when it can't. */
 export function mergeBlock(source: string, before: Block, after: Block, tools: MergeTools): string | null {
   const merged = merge(source, before, after, tools);
-  return merged && toText(source.split("\n"), merged);
+  // Lists inside others are indented with tabs in some files.
+  const tabs = LISTS.has(after[0]!.type.name) && /^\t+\S/m.test(source) && !/^ {2,}\S/m.test(source);
+  return merged && toText(source.split("\n"), tabs ? merged.map((line) => (typeof line === "number" ? line : line.replace(/^(?: {4})+/, (by) => "\t".repeat(by.length / 4)))) : merged);
 }
 
 function merge(source: string, before: Block, after: Block, tools: MergeTools, nested = false): Line[] | null {
@@ -123,7 +125,7 @@ function mergeBlocks(text: string, before: PMNode, after: PMNode, tools: MergeTo
   let at = 0;
   blocks.slice(0, now.length).forEach(({ start, source }, i) => {
     const lines = source.split("\n");
-    const by = /^ {0,3}/.exec(source)![0]; // it may stand further in than it has to
+    const by = LISTS.has(now[i]![0]!.type.name) ? "" : /^ {0,3}/.exec(source)![0]; // it may stand further in than it has to. A list knows.
     const merged = isEqual(old[i]!, now[i]!)
       ? range(0, lines.length)
       : (merge(source, old[i]!, now[i]!, tools, true) ?? keepEnds(lines, now[i]!.map(tools.write).join("\n").split("\n").map((each) => indent(by, each))));
@@ -206,7 +208,7 @@ function mergeList(source: string, before: Block, after: Block, tools: MergeTool
     const merged = item && (same ? range(0, item.lines.length) : old[at]!.type === node.type ? mergeBlocks(item.text.join("\n"), old[at]!, node, tools) : null);
     if (!item || !merged) {
       // `- text`, with the lines below it indented as far as the text.
-      const written = tools.write(list.copy(Fragment.from(node))).split("\n");
+      const written = tools.write(list.type.create({ ...list.attrs, gap: 1, indent: 0 }, node)).split("\n");
       const width = /^\S+ ?/.exec(written[0]!)![0].length;
       const lines = written.map((line, n) => (n === 0 ? space + bullet + gap + line.slice(width) : indent(by, line.slice(Math.min(width, line.search(/\S|$/))))));
       if (isBlank(written[0]!.slice(width))) lines[0] = empty(space + bullet + gap);

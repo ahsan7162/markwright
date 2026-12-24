@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 import { openDocument, saveWithProof } from "../fidelity/document";
 import { codec, edit, openText, typeAfter } from "./edit";
 
-// Italic that only `_` can write: `*…**"*` doesn't end there. The editor writes `*`.
-const ITALIC = '_pronounced "**scr**een **c**o**py**"_';
+// The stars in the middle go with the ones around them in a way the editor can't write.
+const ITALIC = '*"l"**e****e**';
 // By itself this is one paragraph. In a file, marked reads the indented line on its own first.
 const MISPLACED = "text\n    more";
 const sources = (doc: PMNode) => {

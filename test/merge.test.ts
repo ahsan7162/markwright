@@ -88,9 +88,9 @@ describe("the items of a list that aren't edited keep their source", () => {
     const text = "*   _a_\n    more\n*   b\n*   _c_\n";
     const saved = edit(text, (tr, doc) => {
       const { node, pos } = around(doc, "b", ITEM);
-      tr.delete(pos, pos + node.nodeSize).insert(pos - 1, schema.nodes.bulletList!.create({ marker: "-" }, node));
+      tr.delete(pos, pos + node.nodeSize).insert(pos - 1, schema.nodes.bulletList!.create(null, node));
     });
-    expect(saved).toBe("*   _a_\n    more\n    - b\n*   _c_\n");
+    expect(saved).toBe("*   _a_\n    more\n    *   b\n*   _c_\n");
   });
 
   it("keeps both halves of a list split by a paragraph", () => {
@@ -132,7 +132,7 @@ describe("the rows of a table that aren't edited keep their source", () => {
       doc.descendants((node, pos, parent) => void (parent?.type.name === "tableRow" && parent.lastChild === node && cells.push([pos, node.nodeSize])));
       for (const [pos, size] of cells.reverse()) tr.delete(pos, pos + size);
     });
-    expect(saved).toBe("| a_b  |\n| :----- |\n| *one* |\n| two   |\n");
+    expect(saved).toBe("| a_b  |\n| :----- |\n| _one_ |\n| two   |\n");
   });
 });
 

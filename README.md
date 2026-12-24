@@ -62,6 +62,9 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
 - Only what you edit changes in the file. In a list or table, that is the item or row:
   the others keep their bullets, indents, numbers and column padding exactly. (Numbers
   below an item you add or remove do move on.)
+- What you edit or add follows the file's own style: `*` or `-` bullets, how far lists are
+  indented, `_italic_` or `*italic*`, `__bold__`, underlined headings and `~~~` code blocks.
+  Where Markdown can't read that style, such as `_` inside a word, it uses the usual one.
 - If a save fails or is held back, or a conflict is open, your text is also kept in a local draft and
   offered back the next time you open the file.
 

@@ -13,6 +13,7 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { createLowlight, type LanguageFn } from "lowlight";
+import { written } from "./written";
 
 interface Grammar {
   load: () => Promise<{ default: LanguageFn }>;
@@ -254,16 +255,21 @@ export function codeHighlightPlugin(name = "codeBlock"): Plugin<CodeHighlightSta
 
 /** Tiptap's code block (same schema and keys) with the highlighting above. */
 export const HighlightedCodeBlock = CodeBlock.extend({
+  addAttributes() {
+    return { ...this.parent?.(), ...written };
+  },
   // The original drops a block whose ``` is indented by a space or more: it didn't show in
   // the editor, and was gone from the file once the list around it was edited.
   parseMarkdown: (token, helpers) =>
-    helpers.createNode("codeBlock", { language: token.lang || null }, token.text ? [helpers.createTextNode(token.text)] : []),
+    helpers.createNode("codeBlock", { language: token.lang || null, written: /^ *(`{3,}|~{3,})/.exec(token.raw ?? "")?.[1] ?? "```" }, token.text ? [helpers.createTextNode(token.text)] : []),
   // The original always writes ```. A block that shows Markdown with a ``` line of its own ended there.
   renderMarkdown: (node) => {
     const text = (node.content ?? []).map((child) => child.text ?? "").join("");
-    const longest = Math.max(2, ...Array.from(text.matchAll(/^ {0,3}(`{3,})/gm), (match) => match[1]!.length));
-    const fence = "`".repeat(longest + 1);
-    return `${fence}${node.attrs?.language ?? ""}\n${text}\n${fence}`;
+    const { language, written: before } = node.attrs ?? {};
+    const mark = before?.[0] === "~" || language?.includes("`") ? "~" : "`";
+    const longest = Math.max(2, ...Array.from(text.matchAll(mark === "~" ? /^ {0,3}(~{3,})/gm : /^ {0,3}(`{3,})/gm), (match) => match[1]!.length));
+    const fence = mark.repeat(Math.max(longest + 1, before?.length ?? 0));
+    return `${fence}${language ?? ""}\n${text}\n${fence}`;
   },
   addProseMirrorPlugins() {
     // Tiptap copies this method into every `.extend()` of this node, where `parent` is this

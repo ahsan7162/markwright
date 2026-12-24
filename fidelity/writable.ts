@@ -2,6 +2,7 @@
 // at the end of a paragraph, twice in a row, or in a table cell has no Markdown form of its
 // own: the save then failed its read-back check, and the whole file was rewritten.
 import { Fragment, type Node as PMNode } from "@tiptap/pm/model";
+import { sameMarks } from "./style";
 
 const isBreak = (node: PMNode | undefined) => node?.type.name === "hardBreak";
 const isPlain = (node: PMNode | undefined) => node?.isText === true && !node.marks.some((mark) => mark.type.name === "code");
@@ -71,7 +72,7 @@ const childrenOf = (node: PMNode) => Array.from({ length: node.childCount }, (_,
 
 function convert(node: PMNode): PMNode {
   if (node.isLeaf || node.type.spec.code) return node;
-  const children = childrenOf(node);
+  const children = node.inlineContent ? sameMarks(childrenOf(node)) : childrenOf(node);
   let next: PMNode[];
   if (node.inlineContent) {
     const oneLine = node.type.name === "heading" && node.attrs.level > MAX_MULTILINE_HEADING;

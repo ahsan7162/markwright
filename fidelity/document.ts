@@ -17,6 +17,7 @@ import { createExtensions } from "../editor/extensions";
 import { blockSource, LEADING_BLANK_LINES, parseIn, type ParseContext } from "../editor/marked";
 import { contextOf } from "./context";
 import { continuesList, mayContinue, mergeBlock, type LexToken, type MergeTools } from "./merge";
+import { inFileStyle, plain, withoutStyle } from "./style";
 import { joinFile, splitFile, type FileParts } from "./text";
 import { writable } from "./writable";
 
@@ -181,7 +182,7 @@ function joins(above: PMNode | undefined, below: PMNode, emptyLine: boolean): bo
 export function contentNodes(doc: PMNode): PMNode[] {
   const nodes: PMNode[] = [];
   let emptyLine = false;
-  doc.forEach((node) => {
+  inFileStyle(doc.children).forEach((node) => {
     if (!isContent(node)) {
       emptyLine = true;
       return;
@@ -207,6 +208,8 @@ const isPlainText = (json: Json | undefined) => json?.type === "text" && !json.m
 
 function normalizedJson(json: Json): Json {
   const copy = { ...json };
+  if (copy.attrs) copy.attrs = withoutStyle(copy.attrs);
+  if (copy.marks) copy.marks = copy.marks.map((mark: Json) => (mark.attrs ? { ...mark, attrs: withoutStyle(mark.attrs) } : mark));
   // Blank lines between the items of a list only set their spacing, and a list of one item can't have any.
   if (typeof copy.attrs?.loose === "boolean") copy.attrs = { ...copy.attrs, loose: false };
   if (typeof copy.text === "string" && isPlainText(copy)) copy.text = copy.text.replace(/[ \t]+\n/g, "\n").replace(/\n[ \t]+/g, "\n");
@@ -356,7 +359,8 @@ export function openDocument(text: string, codec: MarkdownCodec = sharedCodec(),
       nodes = contentNodes(codec.parse(raw, context));
       // Every block must survive serialize → parse, or editing it would lose content. One
       // that doesn't is kept as its source text: shown, not editable, and saved as it is.
-      if (nodes.length > 0 && !equivalent(contentNodes(codec.parse(serializeBlocks(nodes, codec, context), context)), nodes)) {
+      const survives = (written: PMNode[]) => equivalent(contentNodes(codec.parse(written.map((node) => serializeBlock(node, codec, context)).join("\n\n"), context)), nodes!);
+      if (nodes.length > 0 && !survives(nodes) && !survives(nodes.map(plain))) {
         nodes = [sourceNode(blockSource(raw), codec)];
       }
     }
@@ -444,11 +448,17 @@ export function saveWithProof(doc: PMNode, baseline: Baseline, codec: MarkdownCo
     return ok ? { body, doc: parsed, same } : null;
   };
   const merged = reusedBody(current, baseline, codec);
-  const reused = reusedBody(current, baseline, codec, { wholeBlocks: true });
-  const spaced = reusedBody(current, baseline, codec, { wholeBlocks: true, blankLines: true });
-  const proven = prove(merged) ?? (reused === merged ? null : prove(reused)) ?? (spaced === reused ? null : prove(spaced)) ?? prove(withNewline(serializeBlocks(current, codec, contextOf(current).part), baseline.endsWithNewline));
-  // Markdown has no way to write some edits, such as two numbered lists with nothing between them. The untouched blocks still keep their bytes, so only the edited one can come back different.
-  if (!proven) return { text: joinFile(baseline.parts, spaced), proof: null, proven: false };
+  let proven = prove(merged);
+  if (!proven) {
+    const reused = reusedBody(current, baseline, codec, { wholeBlocks: true });
+    const spaced = reusedBody(current, baseline, codec, { wholeBlocks: true, blankLines: true });
+    proven =
+      (reused === merged ? null : prove(reused)) ??
+      (spaced === reused ? null : prove(spaced)) ??
+      prove(withNewline(serializeBlocks(current.map(plain), codec, contextOf(current).part), baseline.endsWithNewline));
+    // Markdown has no way to write some edits, such as two numbered lists with nothing between them. The untouched blocks still keep their bytes, so only the edited one can come back different.
+    if (!proven) return { text: joinFile(baseline.parts, spaced), proof: null, proven: false };
+  }
   // Equal nodes serialize to the same text, so the new baseline's canonical form is already known.
   return { text: joinFile(baseline.parts, proven.body), proof: { body: proven.body, doc: proven.doc, canonical: proven.same ? serialized : undefined }, proven: true };
 }
@@ -615,9 +625,18 @@ function reusedBody(current: PMNode[], baseline: Baseline, codec: MarkdownCodec,
   return out;
 }
 
-/** Serialize blocks one at a time, dropping escapes the parser doesn't need. */
+/** A block as Markdown, without the escapes the parser doesn't need. */
+const serializeBlock = (node: PMNode, codec: MarkdownCodec, context: ParseContext) => removeNeedlessEscapes(codec.serialize([node]).replace(/\n+$/, ""), node, codec, context);
+
+/** Serialize blocks one at a time, each in its own style where that reads back right. */
 function serializeBlocks(nodes: readonly PMNode[], codec: MarkdownCodec, context: ParseContext): string {
-  return nodes.map((node) => removeNeedlessEscapes(codec.serialize([node]).replace(/\n+$/, ""), node, codec, context)).join("\n\n");
+  return nodes
+    .map((node) => {
+      const text = serializeBlock(node, codec, context);
+      const usual = plain(node);
+      return usual === node || equivalent(contentNodes(codec.parse(`${text}\n`, context)), [node]) ? text : serializeBlock(usual, codec, context);
+    })
+    .join("\n\n");
 }
 
 // `$$` alone on a line keeps its escape: it could start math that ends in another block.

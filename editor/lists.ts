@@ -8,8 +8,9 @@
 // back with the bullets and blank lines they had.
 import type { Attribute, JSONContent, MarkdownParseHelpers, MarkdownRendererHelpers, MarkdownToken, NodeConfig, RenderContext } from "@tiptap/core";
 import { BulletList, ListItem, OrderedList, TaskList } from "@tiptap/extension-list";
-import { isMultilineHeading } from "./markdown-manager";
+import { isUnderlined } from "./markdown-manager";
 import { QuietTaskItem } from "./task-item";
+import { fileAttribute } from "./written";
 
 interface ItemToken extends MarkdownToken {
   task?: boolean;
@@ -18,7 +19,7 @@ interface ItemToken extends MarkdownToken {
 
 /** A checklist item with nothing after its box. marked takes it for the text "[ ]". */
 const EMPTY_TASK = /^\s*\[([ xX])\]\s*$/;
-const LIST_MARKER = /^\s*(?:([-+*])|\d+([.)]))/;
+const LIST_MARKER = /^( *)(?:([-+*])|\d+([.)]))([ \t]*)/;
 const LISTS = new Set(["bulletList", "orderedList", "taskList"]);
 
 const isParagraph = (token: MarkdownToken | undefined) => token?.type === "paragraph" || token?.type === "text";
@@ -47,14 +48,16 @@ function readItem(item: ItemToken, ordered: boolean, helpers: MarkdownParseHelpe
 
 /** One marked list is one list here, except that checklist items and others don't mix in one. */
 function readList(token: MarkdownToken, helpers: MarkdownParseHelpers): JSONContent[] {
-  const marker = LIST_MARKER.exec(token.raw ?? "");
+  const [, indent, bullet, number, space] = LIST_MARKER.exec((token.raw ?? "").replace(/^\n+/, "")) ?? [];
+  // A tab goes on as far as three spaces do. Five spaces are one, and code.
+  const gap = space === "\t" ? 3 : space && /^ {2,4}$/.test(space) ? space.length : 1;
   const lists: JSONContent[] = [];
   for (const item of (token.items ?? []).map((each) => readItem(each, Boolean(token.ordered), helpers))) {
     const type = token.ordered ? "orderedList" : item.type === "taskItem" ? "taskList" : "bulletList";
     const last = lists[lists.length - 1];
     if (last?.type === type) last.content!.push(item);
     else {
-      const attrs = { loose: Boolean(token.loose), marker: marker?.[1] ?? marker?.[2], ...(token.ordered ? { start: token.start } : {}) };
+      const attrs = { loose: Boolean(token.loose), marker: bullet ?? number, gap, indent: indent?.length ?? 0, ...(token.ordered ? { start: token.start } : {}) };
       lists.push({ type, attrs, content: [item] });
     }
   }
@@ -68,7 +71,7 @@ const isEmptyParagraph = (node: JSONContent | undefined) => node?.type === "para
 function gap(before: JSONContent, after: JSONContent, loose: boolean): string {
   const interrupts = LISTS.has(after.type!)
     ? LISTS.has(before.type!) || (after.attrs?.start ?? 1) === 1 // only a list from 1 can follow a line of text
-    : !loose && (["codeBlock", "blockquote"].includes(after.type!) || ["math", "footnote"].includes(after.attrs?.kind) || (after.type === "heading" && !isMultilineHeading(after)));
+    : !loose && (["codeBlock", "blockquote"].includes(after.type!) || ["math", "footnote"].includes(after.attrs?.kind) || (after.type === "heading" && !isUnderlined(after)));
   return interrupts && (LISTS.has(before.type!) ? LISTS.has(after.type!) : ["paragraph", "heading", "codeBlock"].includes(before.type!)) ? "\n" : "\n\n";
 }
 
@@ -98,39 +101,38 @@ function writeItem(node: JSONContent, prefix: string, width: number, h: Markdown
   return ctx.index === 0 && out === prefix && width === prefix.length ? out.trimEnd() : out;
 }
 
-const listAttribute = (name: string, fallback: unknown): Attribute => ({
-  default: fallback,
-  parseHTML: (element: HTMLElement) => (element.hasAttribute(`data-bbmd-${name}`) ? JSON.parse(element.getAttribute(`data-bbmd-${name}`)!) : fallback),
-  renderHTML: (attrs: Record<string, unknown>) => (attrs[name] === fallback ? {} : { [`data-bbmd-${name}`]: JSON.stringify(attrs[name]) }),
-});
+const list = {
+  addAttributes() {
+    const { type: _letters, ...attributes } = (this.parent?.() ?? {}) as Record<string, Attribute>; // `a.` and `i.` lists aren't Markdown
+    // `gap`: the spaces after the bullet. `indent`: those before it, from where the text around the list starts.
+    return { ...attributes, marker: fileAttribute("marker"), loose: fileAttribute("loose", false), gap: fileAttribute("gap"), indent: fileAttribute("indent") };
+  },
+  markdownTokenizer: null as unknown as undefined, // marked's own; `undefined` would mean the original's
+  parseMarkdown: (token, helpers) => readList(token, helpers),
+  renderMarkdown(node, h) {
+    const by = " ".repeat(node.attrs?.indent ?? 0);
+    return by + indented(h.renderChildren(node.content ?? [], node.attrs?.loose ? "\n\n" : "\n"), by);
+  },
+} as Partial<NodeConfig>;
 
-const list = (marker: string) =>
-  ({
-    addAttributes() {
-      const { type: _letters, ...attributes } = (this.parent?.() ?? {}) as Record<string, Attribute>; // `a.` and `i.` lists aren't Markdown
-      return { ...attributes, marker: listAttribute("marker", marker), loose: listAttribute("loose", false) };
-    },
-    markdownTokenizer: null as unknown as undefined, // marked's own; `undefined` would mean the original's
-    parseMarkdown: (token, helpers) => readList(token, helpers),
-    renderMarkdown: (node, h) => h.renderChildren(node.content ?? [], node.attrs?.loose ? "\n\n" : "\n"),
-  }) as Partial<NodeConfig>;
-
-const MarkdownBulletList = BulletList.extend(list("-"));
-const MarkdownOrderedList = OrderedList.extend(list("."));
-const MarkdownTaskList = TaskList.extend(list("-"));
+const MarkdownBulletList = BulletList.extend(list);
+const MarkdownOrderedList = OrderedList.extend(list);
+const MarkdownTaskList = TaskList.extend(list);
 
 const MarkdownListItem = ListItem.extend({
   content: "(paragraph | heading) block*",
   renderMarkdown(node, h, ctx) {
     const attrs = ctx.meta?.parentAttrs;
-    const marker = ctx.parentType === "orderedList" ? `${(attrs?.start ?? 1) + ctx.index}${attrs?.marker ?? "."} ` : `${attrs?.marker ?? "-"} `;
+    const bullet = ctx.parentType === "orderedList" ? `${(attrs?.start ?? 1) + ctx.index}${attrs?.marker ?? "."}` : (attrs?.marker ?? "-");
+    const marker = bullet + " ".repeat(attrs?.gap ?? 1);
     return writeItem(node, marker, marker.length, h, ctx);
   },
 });
 
 const MarkdownTaskItem = QuietTaskItem.extend({
   renderMarkdown(node, h, ctx) {
-    const marker = `${ctx.meta?.parentAttrs?.marker ?? "-"} `;
+    const attrs = ctx.meta?.parentAttrs;
+    const marker = (attrs?.marker ?? "-") + " ".repeat(attrs?.gap ?? 1);
     return writeItem(node, `${marker}[${node.attrs?.checked ? "x" : " "}] `, marker.length, h, ctx);
   },
 });
