@@ -8,6 +8,7 @@
 // text gets a backslash where Markdown would take it for something else.
 import type { JSONContent, MarkdownToken } from "@tiptap/core";
 import { Markdown, type MarkdownManager } from "@tiptap/markdown";
+import { FORMULAS } from "./marked";
 
 type Mark = NonNullable<JSONContent["marks"]>[number];
 
@@ -41,13 +42,13 @@ const isReference = (node: JSONContent) => node.type === "rawTextInline" && node
 const startsLine = (nodes: JSONContent[], at: number) => at === 0 || nodes[at - 1]!.type === "hardBreak";
 
 /** What may have to change at the start of a line: spaces, and anything that could start another kind of block. */
-const LINE_START = "[ \\t]|[-+#>=|:]|\\d{1,9}[.)]";
+const LINE_START = "[ \\t]|[-+#>=|:]|\\d{1,9}[.)]|\\$\\$";
 const AT_LINE_START = new RegExp(`^(?:${LINE_START})`);
 const AFTER_NEWLINE = new RegExp(`\\n(?=${LINE_START})(?=[ \\t]*\\S)`, "g");
 
-/** A line of text, changed where Markdown would take it for a list, a heading, a quote, a rule or a table. */
+/** A line of text, changed where Markdown would take it for a list, a heading, a quote, a rule, a table or math. */
 function plainLine(line: string): string {
-  if (/^(?:[-+](?=[ \t]|$)|#{1,6}(?=[ \t]|$)|>|=+[ \t]*$)/.test(line)) return `\\${line}`;
+  if (/^(?:[-+](?=[ \t]|$)|#{1,6}(?=[ \t]|$)|>|=+[ \t]*$|\$\$)/.test(line)) return `\\${line}`;
   if (/^[ \t|:]*-[ \t|:-]*$/.test(line)) return `\\${line}`; // `---`, or the second line of a table
   return line.replace(/^(\d{1,9})(?=[.)](?:[ \t]|$))/, "$1\\");
 }
@@ -88,7 +89,14 @@ function fixManager(manager: MarkdownManager): void {
 
   internals.encodeTextForMarkdown = (text, node, parentNode) => {
     const isCode = internals.codeTypes.has(parentNode?.type ?? "") || node.marks?.some((mark) => internals.codeTypes.has(mark.type));
-    return isCode ? text : text.replace(SPECIAL, "\\$&");
+    if (isCode) return text;
+    let out = "";
+    let from = 0;
+    for (const { 0: math, index } of text.matchAll(FORMULAS)) {
+      out += text.slice(from, index).replace(SPECIAL, "\\$&") + math;
+      from = index + math.length;
+    }
+    return out + text.slice(from).replace(SPECIAL, "\\$&");
   };
 
   // To the original, a document that is only `&nbsp;` is empty.

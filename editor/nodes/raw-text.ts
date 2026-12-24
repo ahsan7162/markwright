@@ -3,7 +3,7 @@
 import { mergeAttributes, Node, type Attributes } from "@tiptap/core";
 
 export type RawKind =
-  /** `&nbsp;`, `&mdash;`, `&#169;`: shown as the character it stands for. */
+  /** `&nbsp;`, `&mdash;`, `&#169;`, `\$`: shown as the character it stands for. */
   | "entity"
   /** `[text][name]`, `[name][]`, `[name]` or an image written so (../marked.ts reads it). */
   | "reference"
@@ -11,14 +11,17 @@ export type RawKind =
   | "definition"
   /** `[^name]: …`, the text of a footnote (../marked.ts reads it). Its `[^name]` is a "reference". */
   | "footnote"
+  /** Lines between `$$` and `$$` (../marked.ts reads them). */
+  | "math"
   /** Any other block that the editor would change by writing it back (fidelity/document.ts finds them). */
   | "source";
 
-/** A character written as `&name;` or `&#number;`. */
-const ENTITY = /^&(?:[A-Za-z][A-Za-z0-9]{1,31}|#\d{1,7}|#[xX][\dA-Fa-f]{1,6});/;
+/** A character written as `&name;` or `&#number;`, or a `$` that must not start a formula. */
+const ENTITY = /^(?:\\\$(?!\$)|&(?:[A-Za-z][A-Za-z0-9]{1,31}|#\d{1,7}|#[xX][\dA-Fa-f]{1,6});)/;
 
 /** The character an entity stands for. The browser knows the 2,000 names. */
 function entityCharacter(raw: string): string {
+  if (raw.startsWith("\\")) return raw.slice(1);
   if (typeof document === "undefined") return raw;
   const area = document.createElement("textarea");
   area.innerHTML = raw; // only ever text that ENTITY matched
@@ -74,7 +77,7 @@ export const RawTextInline = Node.create({
   markdownTokenizer: {
     name: "rawTextInline",
     level: "inline",
-    start: (src: string) => src.indexOf("&"),
+    start: (src: string) => src.search(/&|\\\$/),
     tokenize: (src: string) => {
       const match = ENTITY.exec(src);
       return match ? { type: "rawTextInline", raw: match[0], text: match[0], kind: "entity" satisfies RawKind } : undefined;

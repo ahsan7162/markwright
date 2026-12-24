@@ -21,14 +21,12 @@ export const MAX_RICH_BYTES = 2 * 1024 * 1024;
 export type GateReason =
   | "too-large"
   | "unparseable"
-  | "math"
   | "mdx"
   | "structure";
 
 export const GATE_MESSAGES: Record<GateReason, string> = {
   "too-large": "this file is larger than 2 MB",
   unparseable: "the Markdown parser couldn't map this file back to its source",
-  math: "this file has $$ math blocks",
   mdx: "this file contains MDX/JSX",
   structure: "the editor couldn't map every block back to the source",
 };
@@ -248,7 +246,6 @@ function unsupportedReason(tokens: LexToken[]): GateReason | null {
       .map((token) => token.raw)
       .join(""),
   );
-  if (/^ {0,3}\$\$/m.test(prose)) return "math";
   if (/^(?:import|export)\s/m.test(prose) || /<[A-Z][A-Za-z0-9]*[\s/>]/.test(prose)) return "mdx";
   return null;
 }
@@ -566,7 +563,8 @@ function serializeBlocks(nodes: readonly PMNode[], codec: MarkdownCodec, context
   return nodes.map((node) => removeNeedlessEscapes(codec.serialize([node]).replace(/\n+$/, ""), node, codec, context)).join("\n\n");
 }
 
-const ESCAPE = /\\([[\]_*~`<&(:]|[-+#>.)](?=[ \t\n]|$))/g;
+// `$$` alone on a line keeps its escape: it could start math that ends in another block.
+const ESCAPE = /\\([\\[\]_*~`<&(:]|[-+#>.)](?=[ \t\n]|$)|\$(?=\$[ \t]*[^ \t\n]))/g;
 /**
  * Group tests that may fail before any group has paid for itself. Each one is a parse 0.1.0
  * didn't spend, so the parse limit is 0.1.0's plus this.
@@ -584,7 +582,7 @@ const escapeCache = new WeakMap<MarkdownCodec, Map<string, { node: PMNode; label
 // @tiptap/markdown escapes `[`, `]`, `_` … defensively (`> \[!NOTE\]`, `PLUGIN\_OVERVIEW`).
 // Remove an escape only when the block still parses to the same node without it.
 export function removeNeedlessEscapes(markdown: string, node: PMNode, codec: MarkdownCodec, context: ParseContext = {}): string {
-  if (!markdown.includes("\\")) return markdown;
+  if (!markdown.includes("\\") || node.isAtom || node.type.spec.code) return markdown; // the others have their text as it is
   let cache = escapeCache.get(codec);
   if (!cache) escapeCache.set(codec, (cache = new Map()));
   // The same text can come from different nodes (the serializer drops some detail), so check the node too.

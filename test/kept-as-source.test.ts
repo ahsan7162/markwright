@@ -63,7 +63,7 @@ describe("any mix of lines", () => {
     "<div>|</div>|<!-- c|-->|<b>x</b>|<br>|<pre>|</pre>|[a]: ./x.md|[a]|[b]: <|\\[a]|![i](x.png)|`x|**b|b**|_i_|~~s~~|\\|&nbsp;|   |\u00a0|https://a.dev|<https://a.dev>"
   )
     .split("|")
-    .concat("| a | b |", "|---|---|", "| 1 |", "a | b", "- | -", "", "", "", "", "");
+    .concat("| a | b |", "|---|---|", "| 1 |", "a | b", "- | -", "$$", "$$ a", "b $$", "$x_1$ \\$5", "[^1]: n", "x[^1]", "    in note", "", "", "", "", "", "");
 
   /** Always the same numbers between 0 and 1 (mulberry32). */
   const random = (seed: number) => () => {

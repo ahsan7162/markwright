@@ -4,6 +4,9 @@
 // where one goes, `[ref]: https://…` (./nodes/raw-text.ts). marked would put the address
 // into the link and leave the line out, so a save couldn't write either back as it was.
 // Footnotes work the same way: `[^1]` in the text, `[^1]: …` below it.
+//
+// Math is kept as written, too: `$$` with lines between them as a block, and `$x_1$` inside
+// a line as text that Markdown reads nothing in.
 import { Lexer, Marked, Tokenizer, type MarkedOptions, type Token, type TokenizerThis, type Tokens } from "marked";
 import type { RawKind } from "./nodes/raw-text";
 
@@ -62,6 +65,21 @@ const FOOTNOTE = new RegExp(
   `^${FOOTNOTE_LABEL.source}[^\\n]*(?:\\n(?:(?!${NEW_BLOCK.source}|${FOOTNOTE_LABEL.source})[ \\t]*[^\\s][^\\n]*|(?:[ \\t]*\\n)*(?: {4}| {0,3}\\t)[ \\t]*[^\\s][^\\n]*))*\\n?`,
 );
 
+/** `$$` around whole lines. Blank lines can be in it only when the first `$$` has a line of its own. */
+const MATH_BLOCK = /^ {0,3}\$\$(?:[ \t]*\n(?:[^\n]*\n)*?|(?:(?!\$\$)[^\n])+\n(?:(?![ \t]*\n)[^\n]*\n)*?)[^\n]*(?<!\\)\$\$[ \t]*(?:\n|$)/;
+
+/**
+ * `$x_1$` or `$$x_1$$` in a line. Only with a character in it that also means something in
+ * Markdown: between `$` signs without one, Markdown changes nothing.
+ */
+const MATH = /(\$\$?)(?![\s$])(?=[^$\n`]*[\\^_{}])(?:\\.|[^$\\\n`])+(?<!\s)\1(?![\w$])/;
+const AT_MATH = new RegExp(`^${MATH.source}`);
+/** Every formula in a text. A letter or digit right before a `$` makes it no formula: `US$5`. */
+export const FORMULAS = new RegExp(`(?<![\\w$])${MATH.source}`, "g");
+
+/** A block kept as its source that also starts right below a paragraph, at the start of `src`. */
+const readInterrupting = (src: string) => FOOTNOTE.exec(src) ?? MATH_BLOCK.exec(src);
+
 class MarkwrightTokenizer extends Tokenizer {
   // After a list in a quote, marked also takes a line below it that isn't part of either,
   // such as `<br>` or `1.`, and then its source isn't the file's any more.
@@ -70,11 +88,11 @@ class MarkwrightTokenizer extends Tokenizer {
     return !token || src.startsWith(token.raw) ? token : super.blockquote(QUOTED_LINES.exec(src)![0]);
   }
 
-  // A footnote right below a paragraph isn't part of it.
+  // A footnote or math block right below a paragraph isn't part of it.
   override paragraph(src: string) {
     const token = super.paragraph(src);
-    for (const { index } of token?.raw.matchAll(/\n(?= {0,3}\[\^)/g) ?? []) {
-      if (FOOTNOTE.test(src.slice(index + 1))) return super.paragraph(src.slice(0, index + 1));
+    for (const { index } of token?.raw.matchAll(/\n(?= {0,3}(?:\[\^|\$\$))/g) ?? []) {
+      if (readInterrupting(src.slice(index + 1))) return super.paragraph(src.slice(0, index + 1));
     }
     return token;
   }
@@ -97,6 +115,8 @@ export const blockSource = (raw: string) => raw.replace(LEADING_BLANK_LINES, "")
 
 /** Reads a block that is kept as its source text. */
 function readBlock(this: TokenizerThis, src: string, tokens: Token[]): RawToken | undefined {
+  const math = MATH_BLOCK.exec(src);
+  if (math) return rawToken("rawTextBlock", "math", math[0]);
   if (!/^ {0,3}\[/.test(src)) return undefined;
   const { links } = this.lexer.tokens;
   // The first of two with the same name counts. marked drops the second, and its text with it.
@@ -112,6 +132,13 @@ function readBlock(this: TokenizerThis, src: string, tokens: Token[]): RawToken 
   if (!definition) return undefined;
   define(definition.tag, definition.href, definition.title);
   return rawToken("rawTextBlock", "definition", definition.raw.replace(/\n+$/, "\n")); // blank lines are a token of their own
+}
+
+/** Reads math in a line. An "escape" token's text is taken as it is. */
+function readMath(this: TokenizerThis, src: string, tokens: Token[]): Tokens.Escape | undefined {
+  if (src[0] !== "$" || /[\w$]$/.test(tokens[tokens.length - 1]?.raw ?? "")) return undefined;
+  const math = AT_MATH.exec(src)?.[0];
+  return math ? { type: "escape", raw: math, text: math } : undefined;
 }
 
 export function createMarked(): Marked {
@@ -140,6 +167,13 @@ export function createMarked(): Marked {
       return tokens;
     }
   } as typeof marked.Lexer;
-  marked.use({ extensions: [{ name: "rawTextBlock", level: "block", tokenizer: readBlock }] });
+  marked.use({
+    extensions: [
+      { name: "rawTextBlock", level: "block", tokenizer: readBlock },
+      { name: "math", level: "inline", start: (src) => src.indexOf("$"), tokenizer: readMath },
+    ],
+    // `*` and `_` inside a formula don't end bold or italic that starts before it.
+    hooks: { emStrongMask: (src) => src.replace(FORMULAS, (math) => `$${"a".repeat(math.length - 2)}$`) },
+  });
   return marked;
 }
