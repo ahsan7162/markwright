@@ -20,6 +20,8 @@ export const POLL_MS = 3000;
 export const MAX_POLL_MS = 10_000;
 /** An agent's events, and the pointer moving onto the panel, check at most once per this. */
 export const NUDGE_MS = 1000;
+/** A missing file is read again after this: some programs save by deleting a file and writing it anew. */
+export const MISSING_MS = 500;
 export const MAX_WRITE_BYTES = 5 * 1024 * 1024;
 
 export interface WatchOptions {
@@ -75,6 +77,7 @@ export interface Held {
 }
 
 export interface Conflict {
+  /** Null: the file was moved or deleted. */
   diskText: string | null;
   diskSha: string | null;
   mine: string;
@@ -130,6 +133,19 @@ function clearDraft(file: ResolvedFile) {
   }
 }
 
+/** bb's answer for a file that isn't there. A lost connection, say, gives another. */
+const isMissing = (cause: unknown) => (cause as { code?: unknown } | null)?.code === "ENOENT";
+
+/** Create a file, and its folders. bb never replaces an existing one when no version is expected. */
+const createArgs = (file: ResolvedFile) => ({
+  hostId: file.hostId,
+  path: file.absPath,
+  // A host file's root is its own folder, which may be gone too.
+  rootPath: file.target.kind === "host" ? undefined : file.rootPath,
+  expectedSha256: null,
+  createParents: true,
+});
+
 export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave: boolean, watch: WatchOptions = {}) {
   const { visible = true, editingSource = false, projectId = null } = watch;
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
@@ -153,6 +169,9 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
   const mountId = useRef(0);
   const epoch = useRef(0); // bumps when a save or a choice moves `sha`; a read from before then is stale
 
+  const openFile = useRef(file);
+  openFile.current = file;
+
   const setConflict = (next: Conflict | null) => {
     conflictRef.current = next;
     setConflictState(next);
@@ -164,6 +183,15 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     if (result.contentEncoding !== "utf8") throw new Error("This file isn't UTF-8 text.");
     return result;
   }, [sdk, file]);
+
+  /** The file, "missing", or null when it can't be read now. */
+  const readDisk = useCallback(() => read().catch((cause: unknown) => (isMissing(cause) ? ("missing" as const) : null)), [read]);
+
+  /** What the open editor would save. The file's own text when it is only shown. */
+  const textToSave = useCallback(async (source: Writer | null): Promise<{ text: string; proven: boolean }> => {
+    if (!source) return { text: savedText.current, proven: true };
+    return source.textForSave ? source.textForSave() : { text: source.getText(), proven: true };
+  }, []);
 
   // Parse once per mount. A caller that already opened `text` passes the result in.
   const mount = useCallback((text: string, startDirty = false, opened: Opened = openDocument(text)) => {
@@ -184,6 +212,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
         dirty.current = false;
         setStatus("saved");
         setHeld(null);
+        setConflict(null);
         const kept = readDraft(file);
         // A held change can leave the file's own text: there is nothing in it to restore.
         if (kept?.text === result.content) clearDraft(file);
@@ -202,16 +231,16 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     // `unproven`: write the text even when it reads back differently from what the editor shows.
     async (overwrite?: { expectedSha256: string | null; unproven?: boolean }): Promise<void> => {
       if (saving.current) await saving.current;
-      if (!file || !writer.current || (!dirty.current && !overwrite)) return;
+      if (!file || (!overwrite && (!writer.current || !dirty.current))) return;
       if (conflictRef.current && !overwrite) return; // autosave pauses until the user picks a side
       epoch.current += 1;
       const at = epoch.current;
       const startVersion = version.current;
       let holding = false;
       const run = (async () => {
-        const source = writer.current!;
+        const source = writer.current;
         // Nothing is written until the text's proof has passed, or the user said to.
-        const { text, proven } = source.textForSave ? await source.textForSave() : { text: source.getText(), proven: true };
+        const { text, proven } = await textToSave(source);
         // The user chose the disk's version meanwhile: this text is no longer wanted.
         if (epoch.current !== at) return;
         if (!overwrite && proven && text === savedText.current) {
@@ -236,13 +265,17 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
           return;
         }
         setStatus("saving");
+        const missing = () => {
+          setDraftKept(writeDraft(file, text, sha.current));
+          setHeld(null);
+          setConflict({ diskText: null, diskSha: null, mine: text });
+          setStatus("conflict");
+        };
         try {
+          const expectedSha256 = overwrite ? overwrite.expectedSha256 : sha.current;
           const result = await sdk.files.write({
-            hostId: file.hostId,
-            path: file.absPath,
-            rootPath: file.rootPath,
+            ...(expectedSha256 === null ? createArgs(file) : { hostId: file.hostId, path: file.absPath, rootPath: file.rootPath, expectedSha256 }),
             content: text,
-            expectedSha256: overwrite ? overwrite.expectedSha256 : sha.current,
           });
           if (result.outcome === "written") {
             const beforeSave = conflictRef.current?.diskText ?? savedText.current;
@@ -264,12 +297,14 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
             }
             return;
           }
-          const disk = await read().catch(() => null);
+          if (result.currentSha256 === null) return missing();
+          const disk = (await read())!;
           setDraftKept(writeDraft(file, text, sha.current));
           setHeld(null);
-          setConflict({ diskText: disk?.content ?? null, diskSha: result.currentSha256, mine: text });
+          setConflict({ diskText: disk.content, diskSha: disk.sha256, mine: text });
           setStatus("conflict");
-        } catch {
+        } catch (cause) {
+          if (isMissing(cause)) return missing(); // its folder is gone, too
           setDraftKept(writeDraft(file, text, sha.current));
           setHeld(null);
           setStatus("failed");
@@ -285,7 +320,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
       if (dirty.current && autosave && !conflictRef.current) schedule();
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sdk, file, read, autosave, mount],
+    [sdk, file, read, textToSave, autosave, mount],
   );
 
   const schedule = useCallback(() => {
@@ -316,9 +351,30 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
   const checkOnce = useCallback(async (): Promise<boolean> => {
     if (!file || saving.current || document.visibilityState !== "visible") return false;
     const at = epoch.current;
-    const result = await read().catch(() => null);
+    const wasMissing = conflictRef.current?.diskText === null;
+    let result = await readDisk();
+    if (result === "missing" && !wasMissing) {
+      await new Promise((resolve) => setTimeout(resolve, MISSING_MS));
+      result = await readDisk();
+    }
     // A save that ran meanwhile may have written after this read: its result says nothing new.
-    if (!result || epoch.current !== at || saving.current || result.sha256 === sha.current) return false;
+    if (!result || epoch.current !== at || saving.current || openFile.current !== file) return false;
+    if (result === "missing") {
+      if (wasMissing) return false;
+      const mine = writer.current?.getText() ?? savedText.current;
+      if (dirty.current) setDraftKept(writeDraft(file, mine, sha.current));
+      setConflict({ diskText: null, diskSha: null, mine });
+      setHeld(null);
+      setStatus("conflict");
+      return true;
+    }
+    if (wasMissing && (!dirty.current || result.content === savedText.current)) {
+      // It is back: go on as before.
+      setConflict(null);
+      setStatus(dirty.current ? "unsaved" : "saved");
+      if (dirty.current) schedule();
+    }
+    if (result.sha256 === sha.current) return wasMissing;
     if (result.content === savedText.current) {
       sha.current = result.sha256;
       return true;
@@ -335,7 +391,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     setHistory(({ opened }) => ({ opened, beforeSave: null, now: result.content }));
     if (!writer.current?.applyExternal(result.content)) mount(result.content);
     return true;
-  }, [file, read, mount]);
+  }, [file, readDisk, mount, schedule]);
 
   // One check at a time, so a slow read can never land after a newer one.
   // A request during a check runs once more when it ends.
@@ -494,6 +550,26 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     void save({ expectedSha256: disk.diskSha });
   }, [save]);
 
+  /**
+   * Write the open text to another file, for when this one is gone. Never over an existing
+   * file. "inexact": Markdown would read the text differently; `anyway` writes it all the same.
+   * The edits stay unsaved here: if this file comes back, they go into it.
+   */
+  const saveCopy = useCallback(
+    async (to: ResolvedFile, anyway: boolean): Promise<"saved" | "exists" | "inexact"> => {
+      const { text, proven } = await textToSave(writer.current);
+      if (!proven && !anyway) return "inexact";
+      if (to.absPath === file?.absPath) {
+        // This very file: put it back, so the text counts as saved here.
+        await save({ expectedSha256: null, unproven: anyway });
+        return conflictRef.current ? "exists" : "saved";
+      }
+      const result = await sdk.files.write({ ...createArgs(to), content: text });
+      return result.outcome === "written" ? "saved" : "exists";
+    },
+    [sdk, file, save, textToSave],
+  );
+
   /** Write a held save as it is. Still never over a version of the file the user hasn't seen. */
   const saveAnyway = useCallback(() => {
     const disk = conflictRef.current;
@@ -538,6 +614,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     save,
     takeTheirs,
     keepMine,
+    saveCopy,
     saveAnyway,
     restoreDraft,
     discardDraft,

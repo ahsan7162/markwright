@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AUTOSAVE_MS, useDocumentSession, type Writer } from "../opener/document-session";
+import { AUTOSAVE_MS, MISSING_MS, useDocumentSession, type Writer } from "../opener/document-session";
 import type { ResolvedFile } from "../opener/resolve-file";
 
 const file: ResolvedFile = {
@@ -12,17 +12,20 @@ const file: ResolvedFile = {
 };
 
 function setup(initial = "# Doc\n") {
-  let disk = { content: initial, sha256: "sha_1" };
-  const read = vi.fn(async () => ({ ...disk, contentEncoding: "utf8" as const, sizeBytes: disk.content.length, path: file.absPath }));
+  let disk: { content: string; sha256: string } | null = { content: initial, sha256: "sha_1" };
+  const read = vi.fn(async () => {
+    if (!disk) throw Object.assign(new Error("HTTP 404: Path does not exist"), { code: "ENOENT", status: 404 });
+    return { ...disk, contentEncoding: "utf8" as const, sizeBytes: disk.content.length, path: file.absPath };
+  });
   const write = vi.fn(async (args: { content: string; expectedSha256?: string | null }) => {
-    if (args.expectedSha256 !== disk.sha256) return { outcome: "conflict" as const, currentSha256: disk.sha256 };
+    if (args.expectedSha256 !== (disk?.sha256 ?? null)) return { outcome: "conflict" as const, currentSha256: disk?.sha256 ?? null };
     disk = { content: args.content, sha256: `sha_${write.mock.calls.length + 1}` };
     return { outcome: "written" as const, sha256: disk.sha256, sizeBytes: args.content.length };
   });
   const sdk = { files: { read, write } } as never;
   let text = initial;
   const writer: Writer = { getText: () => text, applyExternal: vi.fn(() => true), saved: vi.fn() };
-  const hook = renderHook(() => useDocumentSession(sdk, file, true));
+  const hook = renderHook((props: { file: ResolvedFile }) => useDocumentSession(sdk, props.file, true), { initialProps: { file } });
   return {
     hook,
     read,
@@ -34,6 +37,9 @@ function setup(initial = "# Doc\n") {
     },
     agentWrites: (content: string, sha256 = "sha_agent") => {
       disk = { content, sha256 };
+    },
+    remove: () => {
+      disk = null;
     },
   };
 }
@@ -137,6 +143,108 @@ describe("document session", () => {
     expect(s.write.mock.calls.length).toBe(writes); // "keep mine" was overruled before its text was ready
     expect(s.hook.result.current.phase).toMatchObject({ kind: "ready", text: "# From agent\n" });
     expect(s.hook.result.current.status).toBe("saved");
+  });
+
+  describe("a file that was moved or deleted", () => {
+    const look = () => act(() => void window.dispatchEvent(new Event("focus")));
+    const wait = (ms: number) => act(async () => void (await new Promise((resolve) => setTimeout(resolve, ms))));
+    const missing = { diskText: null, diskSha: null };
+    const copyTo = { ...file, absPath: "/repo/copy.md" };
+
+    it("is noticed with nothing unsaved, stops saving, and can be put back", async () => {
+      const s = setup();
+      await ready(s);
+      s.remove();
+      look();
+      await waitFor(() => expect(s.hook.result.current.conflict).toMatchObject({ ...missing, mine: "# Doc\n" }), { timeout: MISSING_MS + 1000 });
+      expect(s.hook.result.current.status).toBe("conflict");
+      s.type("# Doc\n\nMore.\n");
+      await wait(AUTOSAVE_MS + 200);
+      expect(s.write).not.toHaveBeenCalled();
+      await act(async () => s.hook.result.current.keepMine());
+      await waitFor(() => expect(s.hook.result.current.status).toBe("saved"));
+      expect(s.write.mock.lastCall![0]).toMatchObject({ path: "/repo/README.md", content: "# Doc\n\nMore.\n", expectedSha256: null, createParents: true });
+      expect(s.hook.result.current.conflict).toBeNull();
+    });
+
+    it("isn't called missing while a program replaces it, or while the connection is down", async () => {
+      const s = setup();
+      await ready(s);
+      s.remove();
+      look();
+      await wait(MISSING_MS / 2);
+      s.agentWrites("# New\n");
+      await waitFor(() => expect(s.writer.applyExternal).toHaveBeenCalledWith("# New\n"), { timeout: MISSING_MS + 1000 });
+      expect(s.hook.result.current.conflict).toBeNull();
+      s.read.mockRejectedValue(new Error("Failed to fetch"));
+      look();
+      await wait(MISSING_MS + 1000);
+      expect(s.hook.result.current.conflict).toBeNull();
+    });
+
+    it("isn't said of another file opened meanwhile", async () => {
+      const s = setup();
+      await ready(s);
+      s.remove();
+      look();
+      await wait(50);
+      s.agentWrites("# Other\n");
+      s.hook.rerender({ file: copyTo });
+      await wait(50);
+      s.remove();
+      await wait(MISSING_MS);
+      expect(s.hook.result.current.phase).toMatchObject({ kind: "ready", text: "# Other\n" });
+      expect(s.hook.result.current.conflict).toBeNull();
+    });
+
+    it("goes on by itself when the file comes back, with the edits made meanwhile", async () => {
+      const s = setup();
+      await ready(s);
+      s.remove();
+      s.type("# Doc\n\nMine.\n");
+      await waitFor(() => expect(s.hook.result.current.conflict).toMatchObject(missing), { timeout: AUTOSAVE_MS + 1000 }); // the save found out
+      expect(await act(async () => s.hook.result.current.saveCopy(copyTo, false))).toBe("saved");
+      s.agentWrites("# Doc\n", "sha_1"); // the test's one disk held the copy
+      look();
+      await waitFor(() => expect(s.hook.result.current.conflict).toBeNull());
+      await waitFor(() => expect(s.hook.result.current.status).toBe("saved"), { timeout: AUTOSAVE_MS + 1000 });
+      expect(s.write.mock.lastCall![0]).toMatchObject({ path: "/repo/README.md", content: "# Doc\n\nMine.\n", expectedSha256: "sha_1" });
+    });
+
+    it("copies the text to a new file, never over another, and asks before a copy that isn't exact", async () => {
+      const s = setup();
+      await ready(s);
+      const copy = (anyway = false) => act(async () => s.hook.result.current.saveCopy(copyTo, anyway));
+      expect(await copy()).toBe("exists");
+      s.remove();
+      s.writer.textForSave = async () => ({ text: "# Odd\n", proven: false });
+      const writes = s.write.mock.calls.length;
+      expect(await copy()).toBe("inexact");
+      expect(s.write.mock.calls.length).toBe(writes);
+      expect(await copy(true)).toBe("saved");
+      expect(s.write.mock.lastCall![0]).toMatchObject({ path: "/repo/copy.md", content: "# Odd\n", expectedSha256: null, createParents: true });
+    });
+
+    it("is put back by a copy with its own name", async () => {
+      const s = setup();
+      await ready(s);
+      s.remove();
+      s.type("# Mine\n");
+      await waitFor(() => expect(s.hook.result.current.conflict).toMatchObject(missing), { timeout: AUTOSAVE_MS + 1000 });
+      expect(await act(async () => s.hook.result.current.saveCopy(file, false))).toBe("saved");
+      look();
+      await wait(100);
+      expect(s.hook.result.current).toMatchObject({ status: "saved", conflict: null }); // not "changed on disk"
+    });
+
+    it("is noticed when its folder is gone, too", async () => {
+      const s = setup();
+      await ready(s);
+      s.write.mockRejectedValueOnce(Object.assign(new Error("HTTP 404"), { code: "ENOENT" }));
+      s.type("# Doc\n\nMine.\n");
+      await waitFor(() => expect(s.hook.result.current.conflict).toMatchObject(missing), { timeout: AUTOSAVE_MS + 1000 });
+      expect(s.hook.result.current.status).toBe("conflict");
+    });
   });
 
   describe("a text that reads back differently", () => {

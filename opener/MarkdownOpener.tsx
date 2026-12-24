@@ -11,7 +11,7 @@ import { RichEditor } from "../editor/RichEditor";
 import { GATE_MESSAGES, openDocument } from "../fidelity/document";
 import { describeChange, patchOf } from "./changes";
 import { useDocumentSession, type SaveStatus, type Writer } from "./document-session";
-import { dirname, MARKDOWN_FILE, resolveFile, type ResolvedFile } from "./resolve-file";
+import { dirname, fileAt, MARKDOWN_FILE, resolveFile, shownPath, type ResolvedFile } from "./resolve-file";
 
 const STATUS_TEXT: Record<SaveStatus, string> = {
   saved: "Saved",
@@ -73,6 +73,83 @@ function Banner(props: { tone: "warning" | "info" | "error"; children: React.Rea
 }
 
 const action = "rounded border border-border px-2 py-0.5 text-xs hover:bg-state-hover";
+
+/** Asks where to save a copy of a file that is gone, and says where it went. */
+function SaveCopy(props: { file: ResolvedFile; save(to: ResolvedFile, anyway: boolean): Promise<"saved" | "exists" | "inexact">; onOpen(copy: ResolvedFile): void }) {
+  const [path, setPath] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [anyway, setAnyway] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [copy, setCopy] = useState<ResolvedFile | null>(null);
+
+  const submit = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const to = fileAt(props.file, path!);
+      const result = await props.save(to, anyway);
+      if (result === "saved") {
+        setCopy(to);
+        setPath(null);
+        props.onOpen(to);
+      } else {
+        setAnyway(result === "inexact");
+        setError(result === "exists" ? "There is already a file with that name." : "One change can't be written exactly as you see it here.");
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    }
+    setBusy(false);
+  };
+
+  if (path === null) {
+    return (
+      <>
+        {copy ? (
+          <span role="status">
+            Saved a copy:{" "}
+            <button type="button" className="underline" onClick={() => props.onOpen(copy)}>
+              {shownPath(copy)}
+            </button>
+          </span>
+        ) : null}
+        <button type="button" className={action} onClick={() => setPath(shownPath(props.file).replace(MARKDOWN_FILE, "-copy.$1"))}>
+          {copy ? "Save another copy" : "Save a copy"}
+        </button>
+      </>
+    );
+  }
+  return (
+    <form
+      className="flex min-w-0 basis-full flex-wrap items-center gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!busy) void submit();
+      }}
+    >
+      <input
+        autoFocus
+        aria-label="Save the copy as"
+        value={path}
+        spellCheck={false}
+        aria-invalid={error !== null}
+        onChange={(event) => {
+          setPath(event.target.value);
+          setError(null);
+        }}
+        onKeyDown={(event) => event.key === "Escape" && setPath(null)}
+        className="min-w-40 flex-1 rounded border border-border bg-transparent px-2 py-0.5 text-sm outline-none focus:border-ring"
+      />
+      <button type="submit" className={action} disabled={busy}>
+        {anyway ? "Save copy anyway" : "Save copy"}
+      </button>
+      <button type="button" className={action} onClick={() => setPath(null)}>
+        Cancel
+      </button>
+      {error ? <span role="alert" className="basis-full text-xs text-destructive">{error}</span> : null}
+    </form>
+  );
+}
 
 /** Whether this panel tab is showing. Hosts without the hook count as always showing. */
 function useTabVisible(): boolean {
@@ -165,6 +242,11 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
     [file, navigate],
   );
 
+  const openCopy = useCallback(
+    (copy: ResolvedFile) => void navigate.experimental_openFilePreview({ target: copy.target, location: null, opener: "rich-markdown" }),
+    [navigate],
+  );
+
   const keptIn = session.draftKept ? "Your text is kept in this tab and in a local draft." : "Your text is kept in this tab only, so don't close it yet.";
 
   const saveNow = () => void session.save();
@@ -229,7 +311,7 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
             onClick={() => setChanges((shown) => (shown ? null : history.beforeSave === null ? "opened" : "save"))}
             className={`truncate rounded text-xs enabled:hover:underline ${status === "conflict" || status === "failed" || status === "held" ? "text-destructive" : "text-muted-foreground"}`}
           >
-            {gated && mode === "rich" ? "Read-only preview" : status === "saved" && lastSave ? `Saved: ${lastSave.summary}` : STATUS_TEXT[status]}
+            {gated && mode === "rich" ? "Read-only preview" : status === "saved" && lastSave ? `Saved: ${lastSave.summary}` : status === "conflict" && conflict?.diskText === null ? "File is missing" : STATUS_TEXT[status]}
           </button>
         </span>
         {/* Hidden, not removed, while saved: on a long page, every element added or removed makes bb restyle the whole page. */}
@@ -271,7 +353,7 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
 
       {conflict ? (
         <Banner tone="warning">
-          <span className="font-medium">{conflict.diskText === null ? "This file was deleted on disk." : "This file changed on disk while you were editing."}</span>
+          <span className="font-medium">{conflict.diskText === null ? "This file was moved or deleted, so nothing is being saved." : "This file changed on disk while you were editing."}</span>
           {conflict.diskText !== null ? (
             <>
               <button type="button" className={action} onClick={() => setComparing((value) => !value)}>
@@ -282,8 +364,9 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
               </button>
             </>
           ) : null}
+          {conflict.diskText === null ? <SaveCopy file={file} save={session.saveCopy} onOpen={openCopy} /> : null}
           <button type="button" className={action} onClick={() => { setComparing(false); session.keepMine(); }}>
-            {conflict.diskText === null ? "Recreate with my version" : "Keep mine"}
+            {conflict.diskText === null ? "Put it back here" : "Keep mine"}
           </button>
         </Banner>
       ) : null}

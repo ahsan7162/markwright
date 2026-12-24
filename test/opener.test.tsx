@@ -1,9 +1,9 @@
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
-import { act, waitFor } from "@testing-library/react";
+import { act, fireEvent, waitFor } from "@testing-library/react";
 import type { Editor } from "@tiptap/core";
 import { describe, expect, it, vi } from "vitest";
 import type { PluginFileOpenerProps } from "@get-bb/plugin-sdk/app";
-import { AUTOSAVE_MS } from "../opener/document-session";
+import { AUTOSAVE_MS, MISSING_MS } from "../opener/document-session";
 
 const source: PluginFileOpenerProps["source"] = { kind: "workspace", environmentId: "env_1", threadId: null, projectId: null };
 const Original = () => <div>BB PREVIEW</div>;
@@ -123,6 +123,34 @@ describe("file opener", () => {
     expect(write).toHaveBeenCalledWith(expect.objectContaining({ content: text }));
     expect(editor.getJSON()).not.toMatchObject({ content: [{ content: [{}, { content: [{ content: [{ type: "heading" }] }] }] }] });
     expect(view.queryByRole("heading", { name: "Ann" })).toBeNull(); // as in the file
+    view.lifecycle.unmount();
+  });
+
+  it("offers a copy when the file is gone, and opens it", async () => {
+    const { sdk, write } = fakes("# Plan\n");
+    const view = renderSlot(await opener(), { path: "docs/plan.md", source, Original, experimental_lineRange: null }, { sdk: sdk as never });
+    await view.findByText("Plan");
+    sdk.files.read = async () => Promise.reject(Object.assign(new Error("HTTP 404"), { code: "ENOENT" }));
+    act(() => void window.dispatchEvent(new Event("focus")));
+    await view.findByText(/moved or deleted/, undefined, { timeout: MISSING_MS + 1000 });
+    expect(view.getByText("File is missing")).toBeTruthy();
+
+    act(() => view.getByRole("button", { name: "Save a copy" }).click());
+    const input = view.getByLabelText("Save the copy as") as HTMLInputElement;
+    expect(input.value).toBe("docs/plan-copy.md");
+    const submit = async (value: string) => {
+      fireEvent.change(input, { target: { value } });
+      await act(async () => view.getByRole("button", { name: "Save copy" }).click());
+    };
+    await submit("../../out.md");
+    expect(view.getByText("The file path leaves its folder.")).toBeTruthy();
+    expect(write).not.toHaveBeenCalled();
+    write.mockResolvedValueOnce({ outcome: "conflict", currentSha256: "x" } as never);
+    await submit("docs/other.md");
+    expect(view.getByText("There is already a file with that name.")).toBeTruthy();
+    await submit("notes/plan");
+    expect(write).toHaveBeenLastCalledWith(expect.objectContaining({ path: "/repo/notes/plan.md", rootPath: "/repo", content: "# Plan\n", expectedSha256: null }));
+    expect(view.getByRole("button", { name: "notes/plan.md" })).toBeTruthy();
     view.lifecycle.unmount();
   });
 

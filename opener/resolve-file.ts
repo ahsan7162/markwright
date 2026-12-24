@@ -45,6 +45,27 @@ export function dirname(path: string): string {
   return index <= 0 ? "/" : path.slice(0, index);
 }
 
+/** The path of `file` as people type it: absolute for a host file, else from its workspace's top folder. */
+export const shownPath = (file: ResolvedFile) => (file.target.kind === "host" ? file.absPath : file.absPath.slice(file.rootPath.replace(/\/+$/, "").length + 1));
+
+/** Another Markdown file beside `file`: `path` is one a person typed, in the form shownPath gives. */
+export function fileAt(file: ResolvedFile, path: string): ResolvedFile {
+  let typed = path.trim();
+  if (!typed || typed.endsWith("/")) throw new ResolveError("Type a file name.");
+  if (!MARKDOWN_FILE.test(typed)) typed += ".md";
+  const { target } = file;
+  if (target.kind === "host") {
+    if (!typed.startsWith("/")) throw new ResolveError("Type the full path, starting with /.");
+    const absPath = joinInside("/", typed);
+    return { ...file, absPath, rootPath: dirname(absPath), dir: dirname(absPath), target: { ...target, path: absPath } };
+  }
+  const root = `${file.rootPath.replace(/\/+$/, "")}/`;
+  if (typed.startsWith(root)) typed = typed.slice(root.length);
+  else if (typed.startsWith("/")) throw new ResolveError("The copy has to be in the same workspace.");
+  const absPath = joinInside(file.rootPath, typed);
+  return { ...file, absPath, dir: dirname(absPath), target: { ...target, path: absPath.slice(root.length) } };
+}
+
 async function hostOfThread(sdk: Sdk, threadId: string): Promise<string> {
   const thread = await sdk.threads.get({ threadId });
   const environmentId = (thread as { environmentId?: string | null }).environmentId;

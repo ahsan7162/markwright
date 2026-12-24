@@ -67,6 +67,9 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
   Where Markdown can't read that style, such as `_` inside a word, it uses the usual one.
 - Bare links (`https://…`, `<https://…>`) stay bare, and in a file that mixes Windows and
   Unix line endings each line keeps its own.
+- If the file is moved or deleted while it is open, saving stops and a banner offers
+  **Save a copy** (to a new file, never over an existing one) or **Put it back here**. If
+  the file comes back, Markwright goes on by itself.
 - After a save, the header says what it changed, such as "Saved: 1 line changed". Point at
   it for a short before and after, or click it to see the whole change, or everything that
   changed since you opened the file.
