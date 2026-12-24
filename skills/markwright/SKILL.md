@@ -26,16 +26,15 @@ file on disk stays plain Markdown, and a save rewrites only the blocks they chan
   Types: `NOTE`, `TIP`, `IMPORTANT`, `WARNING`, `CAUTION`.
 - YAML front matter at the top is kept byte-for-byte (shown read-only).
 - Raw HTML is kept byte-for-byte but shown as source, not rendered.
+- So are footnotes (`[^1]` and `[^1]: …`), reference-style links (`[text][ref]` and
+  `[ref]: url`) and `$$ … $$` math blocks. The user can't change them in the visual
+  editor, so use inline links `[text](url)` in a document they will edit.
 
 ## Syntax that turns rich editing off for the whole file
 
 The editor opens these files read-only in bb's normal preview (the user can still
 edit the source):
 
-- Footnotes (`[^1]` with a `[^1]: …` definition).
-- Reference-style links (`[text][ref]` with a `[ref]: url` definition). Use inline
-  links `[text](url)` instead.
-- `$$ … $$` math blocks.
 - MDX/JSX (`import`/`export` lines, `<Component />`).
 - Files larger than 2 MB.
 

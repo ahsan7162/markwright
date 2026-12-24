@@ -12,9 +12,11 @@
 - Autosave runs 800 ms after you stop typing, and ⌘S saves at once.
 - Every write checks the file's hash first. If an agent changed the file while you had unsaved edits, autosave pauses and a banner offers **Compare** (a diff of both versions), **Use theirs** or **Keep mine**. If you have no unsaved edits, the agent's change appears in place without moving your cursor.
 
-## What opens read-only
+## What it can't edit visually
 
-A file the editor can't save back exactly opens in bb's normal preview, with the reason and an **Edit source** button: footnotes, reference-style links, `$$` math, MDX, and files over 2 MB. Raw HTML is fine. It shows as source and is never executed.
+Reference-style links, footnotes, `$$` math blocks and raw HTML show as source inside the document and are saved exactly as they are. So does any other block the editor would change by writing it back. You can edit everything around them, and change them in the **Source** view. Raw HTML is never executed.
+
+A file the editor can't save back exactly even so opens in bb's normal preview, with the reason and an **Edit source** button: MDX, and files over 2 MB.
 
 ## Requirements
 

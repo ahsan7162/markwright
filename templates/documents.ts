@@ -1,6 +1,6 @@
 // Document templates: plain Markdown, inserted at the cursor or into an empty file.
 // The only substitution is {{date}}. Each one must open in rich mode (see test/catalog.test.ts),
-// so none uses footnotes, reference-style links or $$ math.
+// and be editable all over, so none uses footnotes, reference-style links or $$ math.
 
 export interface DocumentTemplate {
   id: string;

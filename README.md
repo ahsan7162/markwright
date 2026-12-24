@@ -59,21 +59,34 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
 
 <img width="3200" height="2000" alt="5-conflict" src="https://github.com/user-attachments/assets/67fd5545-88e8-4cb3-ade5-7f0cd19dbbdf" />
 
-## Files that open read-only
+## What it can't edit visually
 
-Some Markdown can't be edited visually without changing it. These files open in bb's
-normal preview with a one-line reason and an **Edit source** button:
+Some Markdown has no visual form here, or would change if the editor wrote it back.
+Those pieces are shown as source and saved byte-for-byte, and you can edit everything
+around them. To change one, switch to **Source**:
 
-- footnotes
-- reference-style links
-- `$$` math
+- reference-style links (`[text][docs]`, `[docs]: https://…`)
+- footnotes (`[^1]`, `[^1]: …`)
+- `$$` math blocks (math inside a line, such as `$x_1$`, is plain text you can edit)
+- raw HTML (`<p align>`, `<img width>`, comments)
+- any other block that doesn't read back the same after the editor writes it
+
+A few files still open read-only, in bb's normal preview with a one-line reason and an
+**Edit source** button:
+
 - MDX/JSX
 - files over 2 MB
-- the rare block the serializer can't write back exactly (the editor refuses rather than
-  changing it)
+- the rare file whose blocks the editor can't match to their source
 
-Raw HTML (`<p align>`, `<img width>`, comments) is fine. It's shown as source and saved
-byte-for-byte.
+How often that happens, in 226 READMEs, changelogs and contributing guides from popular
+GitHub projects:
+
+| | Files |
+| --- | --- |
+| Open for editing | 221 of 226 |
+| Unedited files saved back exactly | 221 of 221 |
+| Read-only because of MDX/JSX | 5 |
+| Read-only for any other reason | 0 |
 
 ## Choosing the default opener
 
