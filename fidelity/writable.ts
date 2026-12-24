@@ -1,4 +1,4 @@
-// Line breaks the editor can hold but Markdown can't, changed to ones it can. Shift+Enter
+// Line breaks and bold spaces the editor can hold but Markdown can't, changed to ones it can. Shift+Enter
 // at the end of a paragraph, twice in a row, or in a table cell has no Markdown form of its
 // own: the save then failed its read-back check, and the whole file was rewritten.
 import { Fragment, type Node as PMNode } from "@tiptap/pm/model";
@@ -45,6 +45,28 @@ function writableInline(nodes: readonly PMNode[], oneLine: boolean): PMNode[] {
   return out;
 }
 
+const EMPHASIS = new Set(["bold", "italic", "strike"]);
+
+/**
+ * Bold, italic or strikethrough can't start or end with a space in Markdown, and there it
+ * isn't seen. Selecting a word often takes the space after it along.
+ */
+function withoutMarkedEdges(nodes: PMNode[]): PMNode[] {
+  if (!nodes.some((node) => isPlain(node) && /^\s|\s$/.test(node.text!) && node.marks.some((mark) => EMPHASIS.has(mark.type.name)))) return nodes;
+  const pieces = nodes.flatMap((node) => (isPlain(node) ? node.text!.match(/^\s+|\s+$|\S(?:.*\S)?/gsu)!.map((text) => node.type.schema.text(text, node.marks)) : [node]));
+  const drop = (from: number, step: 1 | -1) => {
+    for (let i = from; pieces[i]; i += step) {
+      const piece = pieces[i]!;
+      if (!isPlain(piece) || piece.text!.trim() !== "") continue;
+      const outside = pieces[i - step]?.marks ?? [];
+      pieces[i] = piece.mark(piece.marks.filter((mark) => !EMPHASIS.has(mark.type.name) || mark.isInSet(outside)));
+    }
+  };
+  drop(0, 1);
+  drop(pieces.length - 1, -1);
+  return pieces;
+}
+
 const childrenOf = (node: PMNode) => Array.from({ length: node.childCount }, (_, i) => node.child(i));
 
 function convert(node: PMNode): PMNode {
@@ -53,14 +75,16 @@ function convert(node: PMNode): PMNode {
   let next: PMNode[];
   if (node.inlineContent) {
     const oneLine = node.type.name === "heading" && node.attrs.level > MAX_MULTILINE_HEADING;
-    if (!children.some((child) => isBreak(child) || (oneLine && child.text?.includes("\n")))) return node;
-    next = writableInline(children, oneLine);
+    const breaks = children.some((child) => isBreak(child) || (oneLine && child.text?.includes("\n")));
+    next = withoutMarkedEdges(breaks ? writableInline(children, oneLine) : children);
   } else if (/^table(?:Cell|Header)$/.test(node.type.name)) {
     // Markdown keeps a cell on one line, so its paragraphs become one, too.
     const lines = children.every((child) => child.type.name === "paragraph") ? children.map(childrenOf) : null;
-    if (!lines || (lines.length === 1 && !lines[0]!.some((child) => isBreak(child) || child.text?.includes("\n")))) return node;
-    const lineBreak = node.type.schema.nodes.hardBreak!.create();
-    next = [children[0]!.copy(Fragment.from(writableInline(lines.flatMap((line, i) => (i > 0 ? [lineBreak, ...line] : line)), true)))];
+    if (!lines || (lines.length === 1 && !lines[0]!.some((child) => isBreak(child) || child.text?.includes("\n")))) next = children.map(writable);
+    else {
+      const lineBreak = node.type.schema.nodes.hardBreak!.create();
+      next = [children[0]!.copy(Fragment.from(withoutMarkedEdges(writableInline(lines.flatMap((line, i) => (i > 0 ? [lineBreak, ...line] : line)), true))))];
+    }
   } else {
     next = children.map(writable);
   }
@@ -71,7 +95,7 @@ function convert(node: PMNode): PMNode {
 // Nodes never change, so what they become never does either.
 const known = new WeakMap<PMNode, PMNode>();
 
-/** The same node when Markdown can write all its line breaks. */
+/** The same node when Markdown can write all its line breaks and marks. */
 export function writable(node: PMNode): PMNode {
   let result = known.get(node);
   if (!result) known.set(node, (result = convert(node)));

@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AUTOSAVE_MS, useDocumentSession, type Writer } from "../opener/document-session";
 import type { ResolvedFile } from "../opener/resolve-file";
 
@@ -86,13 +86,13 @@ describe("document session", () => {
   it("writes nothing until the text's proof has passed", async () => {
     const s = setup();
     await ready(s);
-    let pass!: (text: string) => void;
-    s.writer.textForSave = vi.fn(() => new Promise<string>((resolve) => (pass = resolve)));
+    let pass!: (saved: { text: string; proven: boolean }) => void;
+    s.writer.textForSave = vi.fn(() => new Promise<{ text: string; proven: boolean }>((resolve) => (pass = resolve)));
     s.type("# Doc\n\nEdited.\n");
     await waitFor(() => expect(s.writer.textForSave).toHaveBeenCalledTimes(1), { timeout: AUTOSAVE_MS + 1000 });
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(s.write).not.toHaveBeenCalled(); // the proof is still running
-    await act(async () => pass("# Doc\n\nEdited.\n"));
+    await act(async () => pass({ text: "# Doc\n\nEdited.\n", proven: true }));
     await waitFor(() => expect(s.write).toHaveBeenCalledTimes(1));
     expect(s.write.mock.calls[0]![0]).toMatchObject({ content: "# Doc\n\nEdited.\n", expectedSha256: "sha_1" });
     await waitFor(() => expect(s.hook.result.current.status).toBe("saved"));
@@ -105,16 +105,97 @@ describe("document session", () => {
     s.type("# Mine\n");
     await waitFor(() => expect(s.hook.result.current.status).toBe("conflict"), { timeout: AUTOSAVE_MS + 1000 });
     const writes = s.write.mock.calls.length;
-    let pass!: (text: string) => void;
-    s.writer.textForSave = vi.fn(() => new Promise<string>((resolve) => (pass = resolve)));
+    let pass!: (saved: { text: string; proven: boolean }) => void;
+    s.writer.textForSave = vi.fn(() => new Promise<{ text: string; proven: boolean }>((resolve) => (pass = resolve)));
     act(() => s.hook.result.current.keepMine());
     await waitFor(() => expect(s.writer.textForSave).toHaveBeenCalledTimes(1));
     act(() => s.hook.result.current.takeTheirs());
-    await act(async () => pass("# Mine\n"));
+    await act(async () => pass({ text: "# Mine\n", proven: true }));
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(s.write.mock.calls.length).toBe(writes); // "keep mine" was overruled before its text was ready
     expect(s.hook.result.current.phase).toMatchObject({ kind: "ready", text: "# From agent\n" });
     expect(s.hook.result.current.status).toBe("saved");
+  });
+
+  describe("a text that reads back differently", () => {
+    const BAD = "# Doc\n\nBad.\n";
+    // Node's own empty localStorage hides jsdom's here.
+    const store = new Map<string, string>();
+    const setItem = vi.fn((key: string, value: string) => void store.set(key, value));
+    beforeEach(() => {
+      store.clear();
+      vi.stubGlobal("localStorage", { getItem: (key: string) => store.get(key) ?? null, setItem, removeItem: (key: string) => void store.delete(key) });
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    async function held() {
+      const s = setup();
+      await ready(s);
+      s.writer.textForSave = async () => ({ text: s.writer.getText(), proven: s.writer.getText() !== BAD });
+      s.type(BAD);
+      await waitFor(() => expect(s.hook.result.current.status).toBe("held"), { timeout: AUTOSAVE_MS + 1000 });
+      return s;
+    }
+    const draft = () => JSON.parse([...store.values()][0] ?? "null")?.text;
+
+    it("isn't written, and is kept as a draft", async () => {
+      const s = await held();
+      expect(s.hook.result.current.held).toEqual({ text: BAD, before: "# Doc\n" });
+      expect(s.hook.result.current.draftKept).toBe(true);
+      expect(draft()).toBe(BAD);
+      await act(async () => s.hook.result.current.save()); // ⌘S doesn't get around it
+      await new Promise((resolve) => setTimeout(resolve, AUTOSAVE_MS + 200));
+      expect(s.write).not.toHaveBeenCalled();
+      s.hook.unmount();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(s.write).not.toHaveBeenCalled(); // nor does closing the tab
+      expect(draft()).toBe(BAD);
+    });
+
+    it("saves by itself once an edit makes it fine", async () => {
+      const s = await held();
+      s.type("# Doc\n\nGood.\n");
+      expect(s.hook.result.current.status).toBe("held"); // no flicker while typing
+      await waitFor(() => expect(s.hook.result.current.status).toBe("saved"), { timeout: AUTOSAVE_MS + 1000 });
+      expect(s.write).toHaveBeenCalledTimes(1);
+      expect(s.hook.result.current.held).toBeNull();
+      expect(draft()).toBeUndefined();
+    });
+
+    it("is written when the user says so, and the editor then shows what the file says", async () => {
+      const s = await held();
+      await act(async () => s.hook.result.current.saveAnyway());
+      await waitFor(() => expect(s.hook.result.current.status).toBe("saved"));
+      expect(s.write.mock.calls[0]![0]).toMatchObject({ content: BAD, expectedSha256: "sha_1" });
+      expect(s.writer.applyExternal).toHaveBeenCalledWith(BAD);
+      expect(s.hook.result.current.held).toBeNull();
+    });
+
+    it("never goes over an agent's change unseen", async () => {
+      const s = await held();
+      s.agentWrites("# From agent\n");
+      await act(async () => s.hook.result.current.saveAnyway());
+      await waitFor(() => expect(s.hook.result.current.status).toBe("conflict"));
+      await act(async () => s.hook.result.current.keepMine());
+      await waitFor(() => expect(s.hook.result.current.status).toBe("held"));
+      await act(async () => {
+        window.dispatchEvent(new Event("focus")); // the disk check finds the same conflict
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+      expect(s.hook.result.current.status).toBe("held");
+      await act(async () => s.hook.result.current.saveAnyway());
+      await waitFor(() => expect(s.hook.result.current.status).toBe("saved"));
+      expect(s.write.mock.calls.at(-1)![0]).toMatchObject({ content: BAD, expectedSha256: "sha_agent" });
+    });
+
+    it("is written on close when there is no room for a draft, rather than lost", async () => {
+      const s = await held();
+      setItem.mockImplementationOnce(() => {
+        throw new Error("full");
+      });
+      s.hook.unmount();
+      await waitFor(() => expect(s.write).toHaveBeenCalledTimes(1));
+    });
   });
 
   it("applies an outside edit to a clean editor in place", async () => {

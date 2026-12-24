@@ -57,6 +57,44 @@ describe("links and bold around an image or raw HTML", () => {
   });
 });
 
+describe("a letter right beside bold or italic that starts or ends with punctuation", () => {
+  it.each([
+    ["before bold", "The **#1 most** X\n", "The ", "x", "The &#120;**#1 most** X\n"],
+    ["before italic", "# bl *(List)*\n", "bl ", "é", "# bl &#233;*(List)*\n"],
+    ["after bold", "**Note:** X\n", "Note:", null, "**Note:**&#120; X\n"],
+    ["before a bold link", "a **[b](c.md)** X\n", "a ", "x", "a x[**b**](c.md) X\n"],
+    ["in a table cell", "| a |\n| --- |\n| b **#1** |\n", "b ", "x", "| a              |\n| -------------- |\n| b &#120;**#1** |\n"],
+    ["but not where bold works without it", "The **most** X\n", "The ", "x", "The x**most** X\n"],
+  ])("%s", (_, text, find, typed, want) => {
+    const out = edit(text, (tr, doc) => tr.insert(after(doc, find), codec.schema.text(typed ?? "x")));
+    expect(out).toBe(want);
+    expect(openText(out).doc.textContent).toBe(openText(text).doc.textContent.replace(find, find + (typed ?? "x")));
+    // It is a plain letter again, so with a space after it the next save writes it as one.
+    if (typed && out.includes("&#")) expect(edit(out, (tr, doc) => tr.insert(after(doc, find + typed), codec.schema.text(" ")))).not.toContain("&#");
+  });
+
+  it("leaves other numbered entities as they are", () => {
+    expect(edit("&#120; it&#39;s **b**&#39; X\n", (tr, doc) => tr.insert(after(doc, " X"), codec.schema.text("Y")))).toBe("&#120; it&#39;s **b**&#39; XY\n");
+  });
+});
+
+describe("bold that takes a space along", () => {
+  const { bold, italic } = codec.schema.marks;
+  it.each([
+    ["after a word", "one two X\n", 5, 9, "one **two** X\n"],
+    ["before a word", "one two X\n", 4, 8, "one **two** X\n"],
+    ["between words it stays", "one two X\n", 1, 8, "**one two** X\n"],
+    ["on its own", "one two X\n", 4, 5, "one two X\n"],
+  ])("%s", (_, text, from, to, want) => {
+    expect(edit(text, (tr) => tr.addMark(from, to, bold!.create()))).toBe(want);
+  });
+
+  it("in a table cell, and with italic inside", () => {
+    expect(edit("| one two X |\n| --- |\n", (tr, doc) => tr.addMark(after(doc, "one "), after(doc, "two "), bold!.create()))).toContain("| one **two** X |");
+    expect(edit("one two X\n", (tr) => tr.addMark(1, 9, bold!.create()).addMark(5, 9, italic!.create()))).toBe("**one *two*** X\n");
+  });
+});
+
 describe("paragraphs with only an image", () => {
   it("stay separate paragraphs", () => {
     const text = "![a](a.png)\n\n![b](b.png)\n\nEnd.\n";

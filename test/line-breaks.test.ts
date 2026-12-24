@@ -1,7 +1,7 @@
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { Transform } from "@tiptap/pm/transform";
 import { describe, expect, it } from "vitest";
-import { saveDocument } from "../fidelity/document";
+import { saveWithProof } from "../fidelity/document";
 import { after, codec, edit, endOf, openText, typeAfter, typeAtEnd } from "./edit";
 
 const { schema } = codec;
@@ -99,12 +99,17 @@ describe("text that looks like another block", () => {
   });
 });
 
+it("a paragraph split at a wrapped line saves", () => {
+  expect(edit("one\ntwo X\n", (tr, doc) => tr.split(after(doc, "one\n")))).toBe("one\n\ntwo X\n");
+});
+
 describe("an edit Markdown can't write", () => {
-  it("leaves every other block as it was", () => {
-    // "**Note:**text" isn't bold in Markdown: the closing ** has to follow a letter or be followed by a space.
-    const text = "* a\n\n__b__\n\n**Note:**\n\n1) c\n";
+  it("leaves every other block as it was, and says so", () => {
+    // Two numbered lists with nothing between them are one list in Markdown.
+    const text = "* a\n\n__b__\n\n1. one\n\nText\n\n1. two\n";
     const opened = openText(text);
-    const saved = saveDocument(new Transform(opened.doc).insert(after(opened.doc, "Note:"), schema.text("text")).doc, opened.baseline, codec);
-    expect(saved).toBe("* a\n\n__b__\n\n**Note:**text\n\n1) c\n");
+    const from = after(opened.doc, "Text") - 5; // the whole paragraph
+    const saved = saveWithProof(new Transform(opened.doc).delete(from, from + 6).doc, opened.baseline, codec);
+    expect(saved).toEqual({ text: "* a\n\n__b__\n\n1. one\n\n1. two\n", proof: null, proven: false });
   });
 });

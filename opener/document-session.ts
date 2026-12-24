@@ -3,7 +3,7 @@
 // touches editor state directly.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { useSdk } from "@get-bb/plugin-sdk/app";
-import { openDocument, type GateReason, type Opened } from "../fidelity/document";
+import { MAX_RICH_BYTES, openDocument, type GateReason, type Opened } from "../fidelity/document";
 import type { ResolvedFile } from "./resolve-file";
 
 type Sdk = ReturnType<typeof useSdk>;
@@ -45,8 +45,13 @@ export function mayHaveWritten(event: ThreadEvent, projectId: string | null | un
 export interface Writer {
   /** The full file text the editor would save now. */
   getText(): string;
-  /** The same text, when its proof may take a while off the main thread. Saves use this when it is there. */
-  textForSave?(): Promise<string>;
+  /**
+   * The same text, when its proof may take a while off the main thread. Saves use this when
+   * it is there. Not `proven`: the text reads back differently from what the editor shows.
+   */
+  textForSave?(): Promise<{ text: string; proven: boolean }>;
+  /** Take the last change back. */
+  undo?(): void;
   /** Show new disk text without remounting; false asks the session to remount instead. */
   applyExternal(text: string): boolean;
   /** The text just written; the editor re-baselines on it. */
@@ -59,7 +64,15 @@ export type Phase =
   /** `opened` is the one parse of `text` for this mount; the rich editor reuses it. */
   | { kind: "ready"; text: string; opened: Opened; gate: GateReason | null; mountId: number; startDirty: boolean };
 
-export type SaveStatus = "saved" | "unsaved" | "saving" | "conflict" | "failed";
+export type SaveStatus = "saved" | "unsaved" | "saving" | "conflict" | "failed" | "held";
+
+/** A save that wasn't written, because its text reads back differently from what the editor shows. */
+export interface Held {
+  /** What would be written. */
+  text: string;
+  /** The file as it is. */
+  before: string;
+}
 
 export interface Conflict {
   diskText: string | null;
@@ -86,12 +99,17 @@ function readDraft(file: ResolvedFile): Draft | null {
   }
 }
 
-function writeDraft(file: ResolvedFile, text: string, baseSha: string | null) {
-  if (text.length > 1024 * 1024) return;
+/** Longer texts get no safety copy: localStorage is small, and bb and its plugins share it. */
+const MAX_DRAFT_LENGTH = MAX_RICH_BYTES;
+
+/** False when there is no room for the safety copy. The open edits aren't affected. */
+function writeDraft(file: ResolvedFile, text: string, baseSha: string | null): boolean {
+  if (text.length > MAX_DRAFT_LENGTH) return false;
   try {
     localStorage.setItem(draftKey(file), JSON.stringify({ text, baseSha: baseSha ?? "", at: Date.now() } satisfies Draft));
+    return true;
   } catch {
-    // shortcut: a full localStorage only loses the safety copy, never the open edits
+    return false;
   }
 }
 
@@ -109,6 +127,9 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
   const [status, setStatus] = useState<SaveStatus>("saved");
   const [conflict, setConflictState] = useState<Conflict | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [held, setHeld] = useState<Held | null>(null);
+  /** The unsaved text is in localStorage, too. */
+  const [draftKept, setDraftKept] = useState(true);
 
   const writer = useRef<Writer | null>(null);
   const sha = useRef<string | null>(null); // the disk version our edits are based on
@@ -150,6 +171,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
         savedText.current = result.content;
         dirty.current = false;
         setStatus("saved");
+        setHeld(null);
         setDraft(readDraft(file));
         mount(result.content);
       })
@@ -162,26 +184,39 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
   }, [file, read, mount]);
 
   const save = useCallback(
-    async (overwrite?: { expectedSha256: string | null }): Promise<void> => {
+    // `unproven`: write the text even when it reads back differently from what the editor shows.
+    async (overwrite?: { expectedSha256: string | null; unproven?: boolean }): Promise<void> => {
       if (saving.current) await saving.current;
       if (!file || !writer.current || (!dirty.current && !overwrite)) return;
       if (conflictRef.current && !overwrite) return; // autosave pauses until the user picks a side
       epoch.current += 1;
       const at = epoch.current;
+      const startVersion = version.current;
+      let holding = false;
       const run = (async () => {
-        const startVersion = version.current;
         const source = writer.current!;
-        // Nothing is written until the text's proof has passed.
-        const text = source.textForSave ? await source.textForSave() : source.getText();
+        // Nothing is written until the text's proof has passed, or the user said to.
+        const { text, proven } = source.textForSave ? await source.textForSave() : { text: source.getText(), proven: true };
         // The user chose the disk's version meanwhile: this text is no longer wanted.
         if (epoch.current !== at) return;
         if (!overwrite && text === savedText.current) {
           dirty.current = false;
           setStatus("saved");
+          setHeld(null);
           clearDraft(file);
           return;
         }
+        if (!proven && !overwrite?.unproven) {
+          if (writer.current !== source) return; // the source view took over: it saves what it shows
+          holding = true;
+          setDraftKept(writeDraft(file, text, sha.current));
+          setHeld({ text, before: savedText.current });
+          setStatus("held");
+          return;
+        }
         if (text.length > MAX_WRITE_BYTES) {
+          setDraftKept(writeDraft(file, text, sha.current));
+          setHeld(null);
           setStatus("failed");
           return;
         }
@@ -198,8 +233,12 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
             sha.current = result.sha256;
             savedText.current = text;
             setConflict(null);
+            setHeld(null);
             clearDraft(file);
-            writer.current?.saved(text);
+            // Show what the file now says, or the next save would be held for the same block.
+            if (!proven && version.current === startVersion) {
+              if (!writer.current?.applyExternal(text)) mount(text);
+            } else writer.current?.saved(text);
             if (version.current === startVersion) {
               dirty.current = false;
               setStatus("saved");
@@ -209,11 +248,13 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
             return;
           }
           const disk = await read().catch(() => null);
-          writeDraft(file, text, sha.current);
+          setDraftKept(writeDraft(file, text, sha.current));
+          setHeld(null);
           setConflict({ diskText: disk?.content ?? null, diskSha: result.currentSha256, mine: text });
           setStatus("conflict");
         } catch {
-          writeDraft(file, text, sha.current);
+          setDraftKept(writeDraft(file, text, sha.current));
+          setHeld(null);
           setStatus("failed");
         }
       })();
@@ -223,10 +264,11 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
       } finally {
         saving.current = null;
       }
+      if (holding && version.current === startVersion) return; // the same text would be held again
       if (dirty.current && autosave && !conflictRef.current) schedule();
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sdk, file, read, autosave],
+    [sdk, file, read, autosave, mount],
   );
 
   const schedule = useCallback(() => {
@@ -242,9 +284,16 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     dirty.current = true;
     version.current += 1;
     if (conflictRef.current) return;
-    setStatus((current) => (current === "saving" ? current : "unsaved"));
+    setStatus((current) => (current === "saving" || current === "held" ? current : "unsaved")); // held until a save passes
     schedule();
   }, [schedule]);
+
+  // The source view shows exactly what it saves, so there is nothing to hold back.
+  useEffect(() => {
+    if (!editingSource) return;
+    setHeld(null);
+    setStatus((current) => (current === "held" ? "unsaved" : current));
+  }, [editingSource]);
 
   // Outside edits: read the file and compare. True when the disk had moved on.
   const checkOnce = useCallback(async (): Promise<boolean> => {
@@ -258,8 +307,10 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
       return true;
     }
     if (dirty.current) {
+      const known = conflictRef.current?.diskSha === result.sha256; // "Keep mine" may be held: leave that up
       setConflict({ diskText: result.content, diskSha: result.sha256, mine: writer.current?.getText() ?? "" });
-      setStatus("conflict");
+      if (!known) setHeld(null);
+      setStatus((current) => (known && current === "held" ? current : "conflict"));
       return true;
     }
     sha.current = result.sha256;
@@ -393,8 +444,10 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     () => () => {
       if (timer.current) clearTimeout(timer.current);
       if (file && dirty.current && writer.current) {
-        writeDraft(file, writer.current.getText(), sha.current);
-        void save();
+        // A save that would be held leaves only the safety copy. Without one, writing the
+        // edited block as well as Markdown can is better than losing it.
+        const kept = writeDraft(file, writer.current.getText(), sha.current);
+        void save(kept || conflictRef.current ? undefined : { expectedSha256: sha.current, unproven: true });
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -409,6 +462,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     savedText.current = disk.diskText;
     dirty.current = false;
     setConflict(null);
+    setHeld(null);
     setStatus("saved");
     if (file) clearDraft(file);
     mount(disk.diskText);
@@ -418,6 +472,12 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     const disk = conflictRef.current;
     if (!disk) return;
     void save({ expectedSha256: disk.diskSha });
+  }, [save]);
+
+  /** Write a held save as it is. Still never over a version of the file the user hasn't seen. */
+  const saveAnyway = useCallback(() => {
+    const disk = conflictRef.current;
+    void save({ expectedSha256: disk ? disk.diskSha : sha.current, unproven: true });
   }, [save]);
 
   const restoreDraft = useCallback(() => {
@@ -449,12 +509,15 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     status,
     conflict,
     draft,
+    draftKept,
+    held,
     writer,
     look,
     markDirty,
     save,
     takeTheirs,
     keepMine,
+    saveAnyway,
     restoreDraft,
     discardDraft,
     remount: mount,

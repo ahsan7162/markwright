@@ -54,7 +54,12 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
   **Use theirs** or **Keep mine**. Nothing is overwritten silently.
 - If the editor is clean, an agent's change appears in place within about 3 seconds,
   without moving your cursor.
-- If a save fails or a conflict is open, your text is also kept in a local draft and
+- Every save is read back before it is written. If Markdown would read your change
+  differently from what you see, Markwright doesn't write it: a banner offers
+  **Show me**, **Undo**, **Edit source** or **Save anyway**. It saves by itself once a
+  later edit makes it fine. (Closing the tab keeps your change as a local draft. If
+  there is no room for one, the change is written after all rather than lost.)
+- If a save fails or is held back, or a conflict is open, your text is also kept in a local draft and
   offered back the next time you open the file.
 
 <img width="3200" height="2000" alt="5-conflict" src="https://github.com/user-attachments/assets/67fd5545-88e8-4cb3-ade5-7f0cd19dbbdf" />

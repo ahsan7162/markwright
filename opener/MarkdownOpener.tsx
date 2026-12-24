@@ -18,6 +18,7 @@ const STATUS_TEXT: Record<SaveStatus, string> = {
   saving: "Saving…",
   conflict: "Changed on disk",
   failed: "Save failed",
+  held: "Not saved",
 };
 
 /** One hunk spanning every changed line, with 3 lines of context. bb's diff viewer accepts a bare hunk. */
@@ -146,7 +147,7 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
 
   const visible = useTabVisible();
   const session = useDocumentSession(sdk, file, true, { visible, editingSource: mode === "source", projectId: source.projectId });
-  const { phase, status, conflict, draft } = session;
+  const { phase, status, conflict, draft, held } = session;
 
   const previewRef = useRef(previewBase);
   previewRef.current = previewBase;
@@ -180,6 +181,8 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
     },
     [file, navigate],
   );
+
+  const keptIn = session.draftKept ? "Your text is kept in this tab and in a local draft." : "Your text is kept in this tab only, so don't close it yet.";
 
   const saveNow = () => void session.save();
 
@@ -234,7 +237,7 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
       <div className="flex items-center gap-3 border-b border-border px-4 py-2">
         <div className="min-w-0 flex-1">{header}</div>
         <span
-          className={`text-xs ${status === "conflict" || status === "failed" ? "text-destructive" : "text-muted-foreground"}`}
+          className={`text-xs ${status === "conflict" || status === "failed" || status === "held" ? "text-destructive" : "text-muted-foreground"}`}
           aria-live="polite"
         >
           {gated && mode === "rich" ? "Read-only preview" : STATUS_TEXT[status]}
@@ -280,7 +283,32 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
           <Diff patch={singleHunkPatch(conflict.diskText, conflict.mine, path)} path={path} />
         </div>
       ) : null}
-      {draft && !conflict ? (
+      {held && mode === "rich" ? (
+        <Banner tone="warning">
+          <span className="font-medium">This change can't be saved exactly: Markdown would read it differently.</span> {keptIn}
+          {conflict ? null : (
+            <button type="button" className={action} onClick={() => setComparing((value) => !value)}>
+              {comparing ? "Hide changes" : "Show me"}
+            </button>
+          )}
+          <button type="button" className={action} onClick={() => session.writer.current?.undo?.()}>
+            Undo
+          </button>
+          <button type="button" className={action} onClick={() => { setComparing(false); toSource(); }}>
+            Edit source
+          </button>
+          <button type="button" className={action} title="The block you edited may lose formatting. The rest of the file stays as it is." onClick={() => { setComparing(false); session.saveAnyway(); }}>
+            Save anyway
+          </button>
+        </Banner>
+      ) : null}
+      {held && !conflict && comparing && mode === "rich" ? (
+        <div className="max-h-[40vh] overflow-auto border-b border-border">
+          <p className="px-4 pt-2 text-xs text-muted-foreground">Lines marked + are what would be written; − is what's in the file now.</p>
+          <Diff patch={singleHunkPatch(held.before, held.text, path)} path={path} />
+        </div>
+      ) : null}
+      {draft && !conflict && !held ? (
         <Banner tone="info">
           Unsaved changes from an earlier session were kept.
           <button type="button" className={action} onClick={session.restoreDraft}>
@@ -291,7 +319,7 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
           </button>
         </Banner>
       ) : null}
-      {status === "failed" ? <Banner tone="error">Couldn't save. Your text is kept in this tab and in a local draft. <button type="button" className={action} onClick={saveNow}>Retry</button></Banner> : null}
+      {status === "failed" ? <Banner tone="error">Couldn't save. {keptIn} <button type="button" className={action} onClick={saveNow}>Retry</button></Banner> : null}
       {notice ? <Banner tone="info">{notice}</Banner> : null}
       {gated && mode === "rich" ? (
         <Banner tone="info">

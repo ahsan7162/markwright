@@ -64,11 +64,11 @@ describe("rich editor writer", () => {
   it("saves through the proof worker, re-baselines from its proof, and later saves stay minimal", async () => {
     const worker = fakeWorker();
     const { view, writer, editor } = await mount(TEXT);
-    expect(await writer.textForSave!()).toBe(TEXT); // unedited: the original bytes
+    expect(await writer.textForSave!()).toEqual({ text: TEXT, proven: true }); // unedited: the original bytes
     expect(worker.sent.filter((m) => m.type === "prove")).toHaveLength(0);
 
     typeInto(editor, "First", " Edited.");
-    const first = await writer.textForSave!();
+    const { text: first } = await writer.textForSave!();
     expect(first).toBe(TEXT.replace("First paragraph.", "First paragraph. Edited."));
     expect(worker.workerParses).toContain(first); // proven in the worker
     expect(writer.getText()).toBe(first); // the unmount flush reuses it, no second proof
@@ -77,9 +77,9 @@ describe("rich editor writer", () => {
     expect(opens).toHaveBeenCalledTimes(1);
     expect(opens.mock.calls[0]![2]!.parsed?.body).toBe(first); // the worker's proof is passed on
 
-    expect(await writer.textForSave!()).toBe(first);
+    expect((await writer.textForSave!()).text).toBe(first);
     typeInto(editor, "Last", " Again.");
-    expect(await writer.textForSave!()).toBe(first.replace("Last paragraph.", "Last paragraph. Again."));
+    expect((await writer.textForSave!()).text).toBe(first.replace("Last paragraph.", "Last paragraph. Again."));
     view.unmount();
     setProofPortFactory(null);
   });

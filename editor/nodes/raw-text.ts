@@ -1,6 +1,6 @@
 // Markdown the editor has no node for is kept as its source text: shown as written, not
 // editable, and written back byte for byte. (Raw HTML has nodes of its own in ./raw-html.ts.)
-import { mergeAttributes, Node, type Attributes } from "@tiptap/core";
+import { mergeAttributes, Node, type Attributes, type MarkdownToken } from "@tiptap/core";
 
 export type RawKind =
   /** `&nbsp;`, `&mdash;`, `&#169;`, `\$`: shown as the character it stands for. */
@@ -18,6 +18,21 @@ export type RawKind =
 
 /** A character written as `&name;` or `&#number;`, or a `$` that must not start a formula. */
 const ENTITY = /^(?:\\\$(?!\$)|&(?:[A-Za-z][A-Za-z0-9]{1,31}|#\d{1,7}|#[xX][\dA-Fa-f]{1,6});)/;
+
+/**
+ * A letter or digit beside bold or italic that starts or ends with punctuation: in
+ * `x**#1**` Markdown doesn't read the `**`, in `&#120;**#1**` it does. The writer
+ * (../markdown-manager.ts) writes it so, and here it is that letter again.
+ */
+const EDGE_LETTER = /^&#(\d{2,7});/;
+const LETTER = /^[^\s\p{P}\p{S}\p{C}]$/u;
+function edgeLetter(src: string, before: MarkdownToken | undefined): { raw: string; text: string } | null {
+  const match = EDGE_LETTER.exec(src);
+  if (!match || Number(match[1]) > 0x10ffff) return null;
+  const text = String.fromCodePoint(Number(match[1]));
+  const beside = /^[*~[]/.test(src.slice(match[0].length)) || ["strong", "em", "del", "link"].includes(before?.type ?? "");
+  return beside && LETTER.test(text) ? { raw: match[0], text } : null;
+}
 
 /** The character an entity stands for. The browser knows the 2,000 names. */
 function entityCharacter(raw: string): string {
@@ -78,7 +93,9 @@ export const RawTextInline = Node.create({
     name: "rawTextInline",
     level: "inline",
     start: (src: string) => src.search(/&|\\\$/),
-    tokenize: (src: string) => {
+    tokenize: (src: string, tokens: MarkdownToken[]) => {
+      const letter = edgeLetter(src, tokens[tokens.length - 1]);
+      if (letter) return { type: "escape", ...letter }; // an "escape" token's text is taken as it is
       const match = ENTITY.exec(src);
       return match ? { type: "rawTextInline", raw: match[0], text: match[0], kind: "entity" satisfies RawKind } : undefined;
     },

@@ -5,7 +5,8 @@
 //                            block, serialize only new or edited blocks, and accept
 //                            the result only if it re-parses to the same document;
 //   3. if that proof fails → write the canonical serialization, if that one re-parses;
-//   4. if none does        → write 2 anyway: every untouched block keeps its bytes.
+//   4. if none does        → give 2 back marked as not proven: every untouched block keeps
+//                            its bytes, but the caller asks the user before writing it.
 // A block the editor can't write back as it was is kept as its source text: shown, not
 // editable. Files it can't open even so are refused ("gated") and shown read-only by the caller.
 import { Editor } from "@tiptap/core";
@@ -167,10 +168,31 @@ function isContent(node: PMNode): boolean {
   return hasAtom;
 }
 
+/**
+ * Two lists of the same kind with nothing between them are one list in Markdown. They end up
+ * so when the text between them is deleted, or while an empty line splits a list. Numbered
+ * lists that touch would be renumbered: they are joined only where the numbers go on, or at an
+ * empty line, where the user is about to type.
+ */
+function joins(above: PMNode | undefined, below: PMNode, emptyLine: boolean): boolean {
+  if (above?.type !== below.type || above.attrs.marker !== below.attrs.marker) return false;
+  if (below.type.name === "orderedList") return emptyLine || below.attrs.start === above.attrs.start + above.childCount;
+  return below.type.name === "bulletList" || below.type.name === "taskList";
+}
+
 export function contentNodes(doc: PMNode): PMNode[] {
   const nodes: PMNode[] = [];
+  let emptyLine = false;
   doc.forEach((node) => {
-    if (isContent(node)) nodes.push(writable(node));
+    if (!isContent(node)) {
+      emptyLine = true;
+      return;
+    }
+    const next = writable(node);
+    const above = nodes[nodes.length - 1];
+    if (joins(above, next, emptyLine)) nodes[nodes.length - 1] = above!.copy(above!.content.append(next.content));
+    else nodes.push(next);
+    emptyLine = false;
   });
   return nodes;
 }
@@ -193,9 +215,9 @@ function normalizedJson(json: Json): Json {
   if (Array.isArray(copy.content)) {
     let content: Json[] = copy.content.map(normalizedJson);
     if (copy.type === "paragraph" || copy.type === "heading") {
-      if (isPlainText(content[0])) content[0] = { ...content[0], text: content[0].text.replace(/^[ \t]+/, "") };
+      if (isPlainText(content[0])) content[0] = { ...content[0], text: content[0].text.replace(/^[ \t\n]+/, "") };
       const last = content.length - 1;
-      if (isPlainText(content[last])) content[last] = { ...content[last], text: content[last].text.replace(/[ \t]+$/, "") };
+      if (isPlainText(content[last])) content[last] = { ...content[last], text: content[last].text.replace(/[ \t\n]+$/, "") };
       content = content.filter((child) => !(child.type === "text" && child.text === ""));
     }
     copy.content = content;
@@ -399,13 +421,15 @@ export interface Saved {
   text: string;
   /** The parse of the new body that the final proof made; pass it to openDocument as `parsed`. */
   proof: Proof | null;
+  /** False: `text` reads back differently from the document. Don't write it without asking. */
+  proven: boolean;
 }
 
 /** saveDocument, also returning the parse its final "re-parses equivalent" proof made. */
 export function saveWithProof(doc: PMNode, baseline: Baseline, codec: MarkdownCodec = sharedCodec()): Saved {
   const current = contentNodes(doc);
   const serialized = codec.serialize(current);
-  if (serialized === baseline.canonical) return { text: baseline.original, proof: null };
+  if (serialized === baseline.canonical) return { text: baseline.original, proof: null, proven: true };
   const prove = (body: string) => {
     const { doc: parsed, ok, same } = proveBody(body, current, codec);
     return ok ? { body, doc: parsed, same } : null;
@@ -413,11 +437,10 @@ export function saveWithProof(doc: PMNode, baseline: Baseline, codec: MarkdownCo
   const reused = reusedBody(current, baseline, codec);
   const spaced = reusedBody(current, baseline, codec, true);
   const proven = prove(reused) ?? (spaced === reused ? null : prove(spaced)) ?? prove(withNewline(serializeBlocks(current, codec, contextOf(current).part), baseline.endsWithNewline));
-  // Markdown has no way to write some edits, such as "**Note:**text" with bold ending at the
-  // colon. The untouched blocks still keep their bytes, so only the edited one can come back different.
-  if (!proven) return { text: joinFile(baseline.parts, spaced), proof: null };
+  // Markdown has no way to write some edits, such as two numbered lists with nothing between them. The untouched blocks still keep their bytes, so only the edited one can come back different.
+  if (!proven) return { text: joinFile(baseline.parts, spaced), proof: null, proven: false };
   // Equal nodes serialize to the same text, so the new baseline's canonical form is already known.
-  return { text: joinFile(baseline.parts, proven.body), proof: { body: proven.body, doc: proven.doc, canonical: proven.same ? serialized : undefined } };
+  return { text: joinFile(baseline.parts, proven.body), proof: { body: proven.body, doc: proven.doc, canonical: proven.same ? serialized : undefined }, proven: true };
 }
 
 function withNewline(text: string, endsWithNewline: boolean): string {
@@ -455,24 +478,24 @@ export function proveBody(body: string, current: readonly PMNode[], codec: Markd
  * new body, comparing) done by `remote`, off the main thread. Only edited blocks are
  * serialized here. The result is the one saveWithProof gives: the same checks in the
  * same order, made by the same code. Whenever the remote proof fails or gives no
- * answer, saveWithProof runs here, so no text is returned before a proof has passed.
+ * answer, saveWithProof runs here, so `proven` always says what a proof found.
  */
 export async function saveWithRemoteProof(doc: PMNode, baseline: Baseline, codec: MarkdownCodec, remote: RemoteProof): Promise<Saved> {
   const current = contentNodes(doc);
   // The baseline's own blocks, untouched: they serialize to its canonical form, so this is
   // the "unchanged" case of saveWithProof, found without serializing anything.
-  if (baselineBlocks(current, baseline)) return { text: baseline.original, proof: null };
+  if (baselineBlocks(current, baseline)) return { text: baseline.original, proof: null, proven: true };
   const body = reusedBody(current, baseline, codec);
   const answer = await remote(doc, body).catch(() => null);
   if (!answer) return saveWithProof(doc, baseline, codec);
-  if (answer.serialized === baseline.canonical) return { text: baseline.original, proof: null };
+  if (answer.serialized === baseline.canonical) return { text: baseline.original, proof: null, proven: true };
   // Not proven: the fallbacks (and their own proofs) run here, exactly as in saveWithProof.
   if (!answer.ok) return saveWithProof(doc, baseline, codec);
   const text = joinFile(baseline.parts, body);
   // The proof's parse is equal to `current`, so `current` stands in for it when re-baselining.
   // An equivalent but unequal parse isn't here; re-baselining then parses the body itself.
-  if (!answer.same) return { text, proof: null };
-  return { text, proof: { body, doc: doc.type.create(doc.attrs, current), canonical: answer.serialized } };
+  if (!answer.same) return { text, proof: null, proven: true };
+  return { text, proof: { body, doc: doc.type.create(doc.attrs, current), canonical: answer.serialized }, proven: true };
 }
 
 /** `current` is the very same nodes, in order, that the baseline's segments hold. */
@@ -564,7 +587,8 @@ function serializeBlocks(nodes: readonly PMNode[], codec: MarkdownCodec, context
 }
 
 // `$$` alone on a line keeps its escape: it could start math that ends in another block.
-const ESCAPE = /\\([\\[\]_*~`<&(:]|[-+#>.)](?=[ \t\n]|$)|\$(?=\$[ \t]*[^ \t\n]))/g;
+// `&#120;` is a letter beside bold or italic (editor/markdown-manager.ts), dropped the same way.
+const ESCAPE = /\\([\\[\]_*~`<&(:]|[-+#>.)](?=[ \t\n]|$)|\$(?=\$[ \t]*[^ \t\n]))|(?<!\\)&#(\d{2,7});(?:(?<=[*~)\]]&#\d{2,7};)|(?=[*~[]))/g;
 /**
  * Group tests that may fail before any group has paid for itself. Each one is a parse 0.1.0
  * didn't spend, so the parse limit is 0.1.0's plus this.
@@ -582,7 +606,7 @@ const escapeCache = new WeakMap<MarkdownCodec, Map<string, { node: PMNode; label
 // @tiptap/markdown escapes `[`, `]`, `_` … defensively (`> \[!NOTE\]`, `PLUGIN\_OVERVIEW`).
 // Remove an escape only when the block still parses to the same node without it.
 export function removeNeedlessEscapes(markdown: string, node: PMNode, codec: MarkdownCodec, context: ParseContext = {}): string {
-  if (!markdown.includes("\\") || node.isAtom || node.type.spec.code) return markdown; // the others have their text as it is
+  if (!/\\|&#/.test(markdown) || node.isAtom || node.type.spec.code) return markdown; // the others have their text as it is
   let cache = escapeCache.get(codec);
   if (!cache) escapeCache.set(codec, (cache = new Map()));
   // The same text can come from different nodes (the serializer drops some detail), so check the node too.
@@ -614,10 +638,12 @@ export function removeNeedlessEscapes(markdown: string, node: PMNode, codec: Mar
 function dropEscapes(markdown: string, node: PMNode, codec: MarkdownCodec, context: ParseContext): string {
   const between: string[] = [];
   const chars: string[] = [];
+  const escaped: string[] = [];
   let last = 0;
   for (const match of markdown.matchAll(ESCAPE)) {
     between.push(markdown.slice(last, match.index));
-    chars.push(match[1]!);
+    chars.push(match[1] ?? (Number(match[2]) > 0x10ffff ? match[0] : String.fromCodePoint(Number(match[2]))));
+    escaped.push(match[0]);
     last = match.index + match[0].length;
   }
   between.push(markdown.slice(last));
@@ -629,7 +655,7 @@ function dropEscapes(markdown: string, node: PMNode, codec: MarkdownCodec, conte
   const text = (from = 0, to = 0) => {
     let out = between[0]!;
     chars.forEach((char, i) => {
-      out += (removed[i] || (i >= from && i < to) ? "" : "\\") + char + between[i + 1]!;
+      out += (removed[i] || (i >= from && i < to) ? char : escaped[i]!) + between[i + 1]!;
     });
     return out;
   };

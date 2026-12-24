@@ -32,6 +32,8 @@ const SPECIAL = /[\\`*_[\]~]|<(?=[A-Za-z/!?])|&(?=#?[A-Za-z0-9]+;)/g;
 const hasMark = (node: JSONContent | undefined, mark: Mark) =>
   node?.marks?.some((other) => other.type === mark.type && JSON.stringify(other.attrs ?? null) === JSON.stringify(mark.attrs ?? null)) ?? false;
 
+const hasMarkOfType = (node: JSONContent, type: string) => node.marks?.some((mark) => mark.type === type) ?? false;
+
 /** A heading whose lines are written above a row of `===` or `---`; after `#` there's room for one line only. */
 export const isMultilineHeading = (node: JSONContent) =>
   node.type === "heading" && Number(node.attrs?.level ?? 1) <= 2 && (node.content?.some((child) => child.type === "hardBreak" || child.text?.includes("\n")) ?? false);
@@ -84,6 +86,27 @@ function linkedSpaces(nodes: JSONContent[], at: number, side: "start" | "end"): 
   return (side === "end" ? /[ \t]*$/ : /^[ \t]*/).exec(text)![0].length;
 }
 
+const EMPHASIS = new Set(["bold", "italic", "strike"]);
+const hasCode = (node: JSONContent) => hasMarkOfType(node, "code");
+/** Some bold, italic or strikethrough of `node` isn't on `other`: it starts or ends between them. */
+const emphasisEnds = (node: JSONContent, other: JSONContent | undefined) => node.marks?.some((mark) => EMPHASIS.has(mark.type) && !hasMark(other, mark)) ?? false;
+const isLetter = (character: string | undefined) => character !== undefined && /[^\s\p{P}\p{S}\p{C}]/u.test(character);
+const edgeOf = (node: JSONContent, side: "start" | "end") => (side === "start" ? /^./su : /.$/su).exec(node.text ?? "")?.[0];
+
+/**
+ * Whether the letter at that side of `nodes[at]` stands beside bold or italic whose own text
+ * has punctuation there. Markdown doesn't read `x**#1**` or `**a:**x` as bold. Written as
+ * `&#120;`, the letter is punctuation to it. One that isn't needed is dropped again before
+ * saving, like an escape.
+ */
+function besideEmphasis(nodes: JSONContent[], at: number, side: "start" | "end"): boolean {
+  const node = nodes[at]!;
+  const other = nodes[side === "end" ? at + 1 : at - 1];
+  if (!other || node.type !== "text" || hasCode(node) || !isLetter(edgeOf(node, side))) return false;
+  if (!emphasisEnds(other, node)) return false;
+  return other.type !== "text" || hasCode(other) || hasMarkOfType(other, "link") || !isLetter(edgeOf(other, side === "end" ? "start" : "end"));
+}
+
 function fixManager(manager: MarkdownManager): void {
   const internals = manager as unknown as ManagerInternals;
 
@@ -124,11 +147,13 @@ function fixManager(manager: MarkdownManager): void {
         isReference(node) ||
         linkedSpaces(nodes, at, "start") > 0 ||
         linkedSpaces(nodes, at, "end") > 0 ||
+        besideEmphasis(nodes, at, "start") ||
+        besideEmphasis(nodes, at, "end") ||
         (hasLines && node.text !== undefined && ((startsLine(nodes, at) && AT_LINE_START.test(node.text)) || (node.text.includes("\n") && node.text.search(AFTER_NEWLINE) >= 0))),
     );
     if (!needsCare) return render(nodes, parentNode, separator, level);
 
-    const [edge, lineStart, space, tab] = unusedCharacters(nodes, 4) as [string, string, string, string];
+    const [edge, lineStart, space, tab, letter] = unusedCharacters(nodes, 5) as [string, string, string, string, string];
     const written: string[] = [];
     const standIns = nodes.flatMap((node, at): JSONContent[] => {
       if (node.type !== "text") {
@@ -142,6 +167,8 @@ function fixManager(manager: MarkdownManager): void {
       let text = node.text!;
       if (last > 0) text = text.slice(0, -last) + hold(text.slice(-last));
       if (first > 0) text = hold(text.slice(0, first)) + text.slice(first);
+      if (besideEmphasis(nodes, at, "end")) text = text.replace(/.$/su, `${letter}$&`);
+      if (besideEmphasis(nodes, at, "start") && !text.startsWith(letter)) text = letter + text;
       if (!hasLines || hasMark(node, { type: "code" })) return [text === node.text ? node : { ...node, text }];
       text = text.replace(AFTER_NEWLINE, `\n${lineStart}`);
       const marked = text === node.text ? node : { ...node, text };
@@ -157,6 +184,7 @@ function fixManager(manager: MarkdownManager): void {
         // `[name](…` would be a link, and `[name]:` can define one.
         .replace(new RegExp(`${edge}(\\d+)${edge}(?=[(:])`, "g"), (all, index: string) => (written[Number(index)]!.endsWith("]") ? `${all}\\` : all))
         .replace(new RegExp(`${edge}(\\d+)${edge}`, "g"), (_, index: string) => written[Number(index)]!)
+        .replace(new RegExp(`${letter}(.)`, "gsu"), (_, character: string) => `&#${character.codePointAt(0)};`)
         .replaceAll(space, " ")
         .replaceAll(tab, "\t")
     );

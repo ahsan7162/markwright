@@ -46,3 +46,21 @@ describe("the space around an edited block", () => {
     expect(withNew("[a]: x\n[b]: y\n", 1)).toBe("[a]: x\nNew\n\n[b]: y\n");
   });
 });
+
+it("two bullet lists become one when the text between them is deleted", () => {
+  expect(without("* a\n\nText\n\n* b\n\nEnd\n", 1)).toBe("* a\n* b\n\nEnd\n");
+  expect(without("1. a\n2. b\n\nText\n\n3. c\n", 1)).toBe("1. a\n2. b\n3. c\n"); // the numbers go on
+  expect(without("- a\n\nText\n\n* b\n", 1)).toBe("- a\n\n* b\n"); // other bullets: still two lists
+});
+
+it("a numbered list split by a still empty line is saved as it was", () => {
+  const { orderedList, paragraph } = codec.schema.nodes;
+  const split = (text?: string) =>
+    edit("1. a\n2. b\n3. c\n", (tr, doc) => {
+      const list = doc.firstChild!;
+      const half = (from: number, to: number) => orderedList!.create(list.attrs, Array.from({ length: to - from }, (_, i) => list.child(from + i)));
+      tr.replaceWith(0, list.nodeSize, [half(0, 2), paragraph!.create(null, text ? codec.schema.text(text) : null), half(2, 3)]);
+    });
+  expect(split()).toBe("1. a\n2. b\n3. c\n");
+  expect(split("x")).toBe("1. a\n2. b\n\nx\n\n1. c\n");
+});

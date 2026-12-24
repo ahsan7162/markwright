@@ -77,6 +77,35 @@ describe("file opener", () => {
     view.lifecycle.unmount();
   });
 
+  it("holds a change Markdown can't write, and lets the user undo it or save it anyway", async () => {
+    // jsdom has no layout, and undo scrolls to the cursor.
+    Object.assign(Range.prototype, { getClientRects: () => [new DOMRect()], getBoundingClientRect: () => new DOMRect() });
+    const text = "1. one\n\nMiddle\n\n1. two\n";
+    const { sdk, write } = fakes(text);
+    const view = renderSlot(await opener(), { path: "held.md", source, Original, experimental_lineRange: null }, { sdk: sdk as never });
+    await view.findByText("Middle");
+    const { editor } = view.getByLabelText("Document") as HTMLElement & { editor: Editor };
+    const clear = () => {
+      let at = -1;
+      editor.state.doc.descendants((node, pos) => void (node.isText && node.text === "Middle" && (at = pos)));
+      act(() => editor.view.dispatch(editor.state.tr.delete(at - 1, at + 7)));
+    };
+    clear();
+    await view.findByText(/can't be saved exactly/, undefined, { timeout: AUTOSAVE_MS + 2000 });
+    expect(view.getByText("Not saved")).toBeTruthy();
+    act(() => view.getByRole("button", { name: "Undo" }).click());
+    await waitFor(() => expect(view.queryByText(/can't be saved exactly/)).toBeNull(), { timeout: AUTOSAVE_MS + 2000 });
+    expect(write).not.toHaveBeenCalled();
+
+    clear();
+    await view.findByText(/can't be saved exactly/, undefined, { timeout: AUTOSAVE_MS + 2000 });
+    act(() => view.getByRole("button", { name: "Save anyway" }).click());
+    await waitFor(() => expect(write).toHaveBeenCalledWith(expect.objectContaining({ content: "1. one\n\n1. two\n" })));
+    await waitFor(() => expect(view.getByText("Saved")).toBeTruthy());
+    expect(editor.state.doc.childCount).toBe(1); // one list now, as in the file
+    view.lifecycle.unmount();
+  });
+
   it("falls back to bb's preview for a gated file and says why", async () => {
     const { sdk, write } = fakes("Text.\n\n<Chart />\n");
     const view = renderSlot(await opener(), { path: "notes.md", source, Original, experimental_lineRange: null }, { sdk: sdk as never });

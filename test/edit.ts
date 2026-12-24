@@ -38,7 +38,7 @@ export function edit(text: string, change: (tr: Transform, doc: PMNode) => unkno
   change(tr, opened.doc);
   tr.doc.check();
   const saved = saveWithProof(tr.doc, opened.baseline, codec);
-  if (!saved.proof) throw new Error(`not proven:\n${saved.text}`);
+  if (!saved.proven) throw new Error(`not proven:\n${saved.text}`);
   return saved.text;
 }
 

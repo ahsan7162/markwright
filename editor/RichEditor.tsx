@@ -290,7 +290,7 @@ export function RichEditor(props: RichEditorProps) {
       // The same text, with the final proof made by the worker when there is one.
       textForSave: async () => {
         const own = fidelity.current;
-        if (!own) return live.current.text;
+        if (!own) return { text: live.current.text, proven: true };
         const { doc } = editor.state;
         const { baseline, codec } = own;
         const remote = prover.current;
@@ -300,8 +300,9 @@ export function RichEditor(props: RichEditorProps) {
           last = { ...saved, doc, baseline };
         }
         lastSave.current = last;
-        return last.text;
+        return { text: last.text, proven: last.proven };
       },
+      undo: () => void editor.chain().focus().undo().run(),
       applyExternal: (text) => {
         const own = fidelity.current;
         if (!own) return false;

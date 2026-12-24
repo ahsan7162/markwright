@@ -194,15 +194,15 @@ describe("save proof fallbacks", () => {
   it("a body that really fails the proof is not written as is", async () => {
     const worker = fakeWorker();
     const main = editorCodec();
-    const opened = openDocument("- a\n\nPara\n", main.codec) as Editable;
+    const opened = openDocument("1. a\n\nPara\n", main.codec) as Editable;
     const s = main.codec.schema;
-    const list = s.nodes.bulletList!.create(null, s.nodes.listItem!.create(null, s.nodes.paragraph!.create(null, s.text("b"))));
+    const list = s.nodes.orderedList!.create(null, s.nodes.listItem!.create(null, s.nodes.paragraph!.create(null, s.text("b"))));
     const doc = new Transform(opened.doc).replaceWith(opened.doc.child(0).nodeSize, opened.doc.content.size, list).doc;
     const saved = await saveWithRemoteProof(doc, opened.baseline, main.codec, createProver().prove);
     const answers = worker.sent.filter((m) => m.type === "prove");
     expect(answers).toHaveLength(1);
     expect(saved).toEqual(saveWithProof(doc, opened.baseline, main.codec)); // the same fallback chain as before
-    expect(saved.proof).toBeNull();
+    expect(saved.proven).toBe(false);
   });
 
   it("a closed prover answers nothing, so its editor's last flush proves on the main thread", async () => {
