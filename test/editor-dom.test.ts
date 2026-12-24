@@ -49,6 +49,20 @@ describe("images", () => {
   });
 });
 
+describe("pieces kept as written", () => {
+  it("are the same after copy and paste", () => {
+    const text = [
+      "Press <kbd>K</kbd>, see [the docs][docs] &amp; **[docs]**.",
+      '<p align="center">\n  <b>x</b>\n</p>',
+      "[docs]: https://a.dev\n  'Title'",
+    ].join("\n\n");
+    const { editor: e, codec, opened } = mount(`${text}\n`);
+    e.commands.setContent(e.getHTML());
+    expect(e.state.doc.toJSON()).toEqual(opened.doc.toJSON());
+    expect(saveDocument(e.state.doc, { ...opened.baseline, segments: [], canonical: "" }, codec)).toBe(`${text}\n`);
+  });
+});
+
 describe("links", () => {
   it("keeps every link scheme through an edit, and never renders javascript: live", () => {
     const text = readFileSync(`${process.cwd()}/test/corpus/synth-links.md`, "utf8");

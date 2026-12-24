@@ -27,7 +27,7 @@ export const RawHtmlBlock = Node.create({
     return { raw: rawAttr("data-bbmd-raw-html") };
   },
   parseHTML() {
-    return [{ tag: "pre[data-bbmd-raw-html]" }];
+    return [{ tag: "pre[data-bbmd-raw-html]", priority: 60 }]; // before the code block's `pre`
   },
   renderHTML({ node, HTMLAttributes }) {
     return ["pre", mergeAttributes(HTMLAttributes, { class: "bbmd-raw-html" }), String(node.attrs.raw)];
@@ -51,7 +51,7 @@ export const RawHtmlInline = Node.create({
     return { raw: rawAttr("data-bbmd-raw-html-inline") };
   },
   parseHTML() {
-    return [{ tag: "code[data-bbmd-raw-html-inline]" }];
+    return [{ tag: "code[data-bbmd-raw-html-inline]", priority: 60 }]; // before inline code's `code`
   },
   renderHTML({ node, HTMLAttributes }) {
     return ["code", mergeAttributes(HTMLAttributes, { class: "bbmd-raw-html-inline" }), String(node.attrs.raw)];
