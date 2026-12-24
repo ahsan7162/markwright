@@ -5,6 +5,7 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 import { NodeSelection } from "@tiptap/pm/state";
 import type { EditorProps } from "@tiptap/pm/view";
 import { adoptBaseline, createCodec, earlierThan, openDocument, readAgain, saveWithProof, saveWithRemoteProof, type Baseline, type Editable, type MarkdownCodec, type Saved } from "../fidelity/document";
+import { quoteOf, type Quote } from "../fidelity/quote";
 import { createProver, type Prover } from "../fidelity/proof-client";
 import { DOCUMENT_TEMPLATES, fillTemplate } from "../templates/documents";
 import type { Writer } from "../opener/document-session";
@@ -50,6 +51,11 @@ export interface RichEditorProps {
   onSuggestion?(event: SuggestionEvent): void;
   /** If a merge waits, try it again: the editor is ready, or the user has settled what both changed. */
   onMerge?(): void;
+  /**
+   * The user wants this in the chat. `text`: the whole file as it is here, null when it can't be saved
+   * exactly. False: it couldn't be put there.
+   */
+  onChat?(quote: Quote, text: string | null, ask: boolean): boolean;
 }
 
 export type SuggestionEvent =
@@ -308,6 +314,17 @@ export function RichEditor(props: RichEditorProps) {
     if (anchor) setPrompt({ kind, anchor, initial });
   }
 
+  async function toChat(ask: boolean): Promise<boolean> {
+    const own = fidelity.current;
+    if (!editor || !own) return false;
+    const { doc, selection: selected } = editor.state;
+    const { baseline, codec } = own; // those of this same document
+    const saved = await props.writer.current!.textForSave!();
+    const text = saved.proven ? saved.text : null;
+    const quote = quoteOf(doc, selected, text, baseline, codec);
+    return quote !== null && live.current.onChat!(quote, text, ask);
+  }
+
   function submitPrompt(url: string) {
     if (!editor || !prompt) return;
     setPrompt(null);
@@ -538,7 +555,7 @@ export function RichEditor(props: RichEditorProps) {
     goToChange(editor.view, Math.min(change, outsideChanges(editor.state).length - 1));
   };
 
-  const showSelectionBar = selection && !selection.empty && !selection.node && !selection.inCode && selection.focused && !menu && !prompt;
+  const showSelectionBar = selection && !selection.empty && !selection.node && (!selection.inCode || props.onChat) && selection.focused && !menu && !prompt;
   const showLinkBubble = selection && selection.empty && selection.href && selection.focused && !menu && !prompt;
 
   return (
@@ -660,8 +677,9 @@ export function RichEditor(props: RichEditorProps) {
       {menu ? <CatalogMenu anchor={menu.anchor} items={itemsFor(menu)} index={menuIndex} query={menu.kind === "slash" ? menu.query : ""} onHover={setMenuIndex} onChoose={choose} /> : null}
 
       {showSelectionBar ? (() => {
-        const anchor = anchorAt(editor, selection.from!, container.current, false);
-        return anchor ? <SelectionBar anchor={anchor} editor={editor} onLink={() => openPrompt("link", String(editor.getAttributes("link").href ?? ""))} /> : null;
+        const measure = () => anchorAt(editor, selection.from!, container.current, false);
+        const anchor = measure();
+        return anchor ? <SelectionBar anchor={anchor} measure={measure} editor={editor} format={!selection.inCode} onChat={props.onChat && toChat} onLink={() => openPrompt("link", String(editor.getAttributes("link").href ?? ""))} /> : null;
       })() : null}
 
       {showLinkBubble ? (() => {

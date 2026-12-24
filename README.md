@@ -37,6 +37,11 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
   shows the source, and the diagram updates as you type.
 - **Links:** ⌘-click opens a link. Relative `.md` links open in this editor, and
   `#heading` links scroll to the heading.
+- **Ask an agent about a part:** select text, then **Quote in chat** in the bubble. Its exact
+  Markdown goes into the thread's chat box with the file and lines, such as
+  `docs/plan.md:12-14`. Quote as many parts as you like, then type your message.
+  **Ask agent** does the same and puts the cursor in the chat box. Nothing is sent until you
+  send it.
 - **Rich | Source** toggle in the header switches to the raw text.
 
 <img width="3200" height="2000" alt="2-slash-menu" src="https://github.com/user-attachments/assets/3d32cbb8-e2bb-4108-a9bb-265fc9d54453" />

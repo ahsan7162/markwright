@@ -1,6 +1,6 @@
 // Menus and popovers drawn inside the editor's own container (no portals), so
 // they stay inside the plugin root and pick up its styles.
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { Editor } from "@tiptap/core";
 import { GROUP_ORDER, type CatalogItem } from "./catalog";
 
@@ -174,8 +174,18 @@ export function LinkBubble(props: { anchor: Anchor; href: string; onOpen(): void
   );
 }
 
-export function SelectionBar(props: { anchor: Anchor; editor: Editor; onLink(): void }) {
-  const { editor } = props;
+/** `format` off: only what goes to the chat. Without `onChat`: only what formats. */
+export function SelectionBar(props: { anchor: Anchor; measure(): Anchor | null; editor: Editor; format: boolean; onLink(): void; onChat?(ask: boolean): Promise<boolean> }) {
+  const { editor, onChat } = props;
+  const [quoted, setQuoted] = useState(false);
+  useEffect(() => {
+    if (!quoted) return;
+    const timer = setTimeout(() => setQuoted(false), 2000);
+    return () => clearTimeout(timer);
+  }, [quoted]);
+  const [anchor, setAnchor] = useState(props.anchor);
+  // Again once the page is laid out: in a table the toolbar has more buttons, maybe a row more.
+  useLayoutEffect(() => setAnchor(props.measure() ?? props.anchor), [props.anchor]);
   const button = (label: string, title: string, active: boolean, run: () => void, className = "") => (
     <button
       type="button"
@@ -188,13 +198,28 @@ export function SelectionBar(props: { anchor: Anchor; editor: Editor; onLink(): 
       {label}
     </button>
   );
+  const chat = "rounded px-1.5 py-0.5 text-sm hover:bg-state-hover";
   return (
-    <div className="bbmd-menu flex items-center gap-0.5" style={{ ...floating(props.anchor, true), minWidth: 0 }} onMouseDown={(event) => event.preventDefault()}>
-      {button("B", "Bold (⌘B)", editor.isActive("bold"), () => editor.chain().focus().toggleBold().run(), "font-bold")}
-      {button("I", "Italic (⌘I)", editor.isActive("italic"), () => editor.chain().focus().toggleItalic().run(), "italic")}
-      {button("S", "Strikethrough (⌘⇧X)", editor.isActive("strike"), () => editor.chain().focus().toggleStrike().run(), "line-through")}
-      {button("<>", "Inline code (⌘E)", editor.isActive("code"), () => editor.chain().focus().toggleCode().run(), "font-mono text-xs")}
-      {button("🔗", "Link (⌘K)", editor.isActive("link"), props.onLink)}
+    <div className="bbmd-menu flex items-center gap-0.5 whitespace-nowrap" style={{ ...floating(anchor, true), left: `max(0px, min(${anchor.x}px, 100% - ${onChat ? (props.format ? 310 : 180) : 160}px))`, minWidth: 0 }} onMouseDown={(event) => event.preventDefault()}>
+      {props.format ? (
+        <>
+          {button("B", "Bold (⌘B)", editor.isActive("bold"), () => editor.chain().focus().toggleBold().run(), "font-bold")}
+          {button("I", "Italic (⌘I)", editor.isActive("italic"), () => editor.chain().focus().toggleItalic().run(), "italic")}
+          {button("S", "Strikethrough (⌘⇧X)", editor.isActive("strike"), () => editor.chain().focus().toggleStrike().run(), "line-through")}
+          {button("<>", "Inline code (⌘E)", editor.isActive("code"), () => editor.chain().focus().toggleCode().run(), "font-mono text-xs")}
+          {button("🔗", "Link (⌘K)", editor.isActive("link"), props.onLink)}
+        </>
+      ) : null}
+      {onChat ? (
+        <>
+          <button type="button" title="Put this in the chat box, with its lines" className={chat} onClick={() => void onChat(false).then(setQuoted)}>
+            <span aria-live="polite">{quoted ? "Added to chat" : "Quote in chat"}</span>
+          </button>
+          <button type="button" title="Put this in the chat box and type a question" className={chat} onClick={() => void onChat(true)}>
+            Ask agent
+          </button>
+        </>
+      ) : null}
     </div>
   );
 }

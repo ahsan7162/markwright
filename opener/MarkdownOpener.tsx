@@ -4,6 +4,7 @@ import {
   experimental_FileLink as FileLink,
   experimental_useTabVisible,
   useBbNavigate,
+  useComposer,
   useRpc,
   useSettings,
   useSdk,
@@ -11,6 +12,7 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { RichEditor, type SuggestionEvent } from "../editor/RichEditor";
 import { GATE_MESSAGES, openDocument } from "../fidelity/document";
+import type { Quote } from "../fidelity/quote";
 import { describeChange, patchOf } from "./changes";
 import type { HistoryContract } from "../history/store";
 import { useSuggestion } from "../suggestions/use-suggestion";
@@ -156,6 +158,18 @@ function SaveCopy(props: { file: ResolvedFile; save(to: ResolvedFile, anyway: bo
   );
 }
 
+/** Hands out the chat box of this panel. On its own, because it renders again with every key typed there. */
+function ChatBox({ box }: { box: MutableRefObject<ReturnType<typeof useComposer> | null> }) {
+  const composer = useComposer();
+  useEffect(() => {
+    box.current = composer;
+  }, [box, composer]);
+  return null;
+}
+
+/** A longer quote goes to the chat as the place only. */
+const MAX_QUOTE = 20_000;
+
 /** Whether this panel tab is showing. Hosts without the hook count as always showing. */
 function useTabVisible(): boolean {
   try {
@@ -288,6 +302,25 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
   const keptIn = session.draftKept ? "Your text is kept in this tab and in a local draft." : "Your text is kept in this tab only, so don't close it yet.";
 
   const saveNow = () => void session.save();
+
+  const chatBox = useRef<ReturnType<typeof useComposer> | null>(null);
+  const toChat = (quote: Quote, text: string | null, ask: boolean): boolean => {
+    if (!file || !chatBox.current) return false;
+    // Only a workspace is where the agent works. Elsewhere it needs the full path.
+    const place = `${file.target.kind === "workspace" ? shownPath(file) : file.absPath}${quote.lines ? `:${[...new Set(quote.lines)].join("-")}` : ""}`;
+    const waits = !autosave || status === "conflict" || status === "failed" || status === "held";
+    const lines = quote.text.length <= MAX_QUOTE ? quote.text.split("\n").map((line) => (line ? `\n> ${line}` : "\n>")).join("") : "";
+    try {
+      // The empty line ends the quote: what is typed next isn't part of it.
+      chatBox.current.insert(`\`${place}\`${text === null || (waits && text !== history.now) ? " (not saved yet)" : ""}${lines}\n\n`, { at: "end", block: true });
+      if (ask) chatBox.current.focus();
+    } catch (cause) {
+      setNotice(`Couldn't put that in the chat: ${cause instanceof Error ? cause.message : String(cause)}`);
+      return false;
+    }
+    if (!waits) saveNow(); // the lines are those of the file with the last edits
+    return true;
+  };
 
   const toSource = () => {
     if (phase.kind !== "ready") return;
@@ -502,13 +535,14 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
         </Banner>
       ) : null}
 
+      <ChatBox box={chatBox} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         {mode === "source" ? (
           <SourceEditor key={`s${phase.mountId}`} text={sourceSeed.mountId === phase.mountId ? sourceSeed.text : phase.text} writer={session.writer} onDirty={session.markDirty} />
         ) : !phase.opened.ok ? (
           <Original />
         ) : (
-          <RichEditor key={`r${phase.mountId}`} text={phase.text} opened={phase.opened} resolveImageSrc={resolveImageSrc} writer={session.writer} onDirty={session.markDirty} onOpenLink={openLink} suggestion={suggestion} unsaved={phase.startDirty} onSuggestion={onSuggestion} onMerge={session.mergeAgain} />
+          <RichEditor key={`r${phase.mountId}`} text={phase.text} opened={phase.opened} resolveImageSrc={resolveImageSrc} writer={session.writer} onDirty={session.markDirty} onOpenLink={openLink} suggestion={suggestion} unsaved={phase.startDirty} onSuggestion={onSuggestion} onMerge={session.mergeAgain} onChat={toChat} />
         )}
       </div>
     </div>

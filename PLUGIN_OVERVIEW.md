@@ -15,6 +15,7 @@
 - Every save is read back first. A change Markdown can't hold exactly isn't written until you choose: **Undo**, **Edit source** or **Save anyway**.
 - Every write checks the file's hash first. If an agent changed the file while you had unsaved edits, both are kept. Only where you both changed the same block are you asked, with **Keep mine** and **Use theirs** on each. If you have no unsaved edits, the agent's change appears in place without moving your cursor.
 - What an agent changed is marked block by block, new text in green and removed text in red, with **Keep** and **Undo** on each. An undone block gets its exact old source back.
+- Select text and press **Quote in chat** or **Ask agent**: its exact Markdown goes into the chat box with the file and line numbers.
 - An agent can suggest changes instead of making them. They show on the document, each with **Accept** and **Reject**, and the file changes only when you accept.
 - If the file is moved or deleted while it is open, saving stops and a banner offers **Save a copy** or **Put it back here**.
 

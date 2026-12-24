@@ -462,9 +462,13 @@ function undoneFile(current: readonly PMNode[], { earlier = [], parts }: Baselin
  * once the line that says where it goes comes back, though its source is the same.
  */
 export function readAgain(doc: PMNode, baseline: Baseline, codec: MarkdownCodec): Editable | null {
-  const body = reusedBody(contentNodes(doc).map(withAddresses), baseline, codec);
-  const opened = openDocument(joinFile(baseline.parts, body, baseline.original), codec, { previous: baseline, doc });
+  const opened = openDocument(unprovenText(doc, baseline, codec), codec, { previous: baseline, doc });
   return opened.ok && !equivalent(contentNodes(opened.doc), contentNodes(doc)) ? opened : null;
+}
+
+/** The file's text for `doc`, before any check that it reads back the same. Not for writing. */
+export function unprovenText(doc: PMNode, baseline: Baseline, codec: MarkdownCodec): string {
+  return joinFile(baseline.parts, reusedBody(contentNodes(doc).map(withAddresses), baseline, codec), baseline.original);
 }
 
 /** The full file text for `doc`. Untouched blocks keep their original bytes. */

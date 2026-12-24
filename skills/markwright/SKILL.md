@@ -49,6 +49,9 @@ Prefer the editable forms when you create or restructure a document the user wil
 - If they do have unsaved edits, yours and theirs are merged. Where you both changed the same
   block, they choose, and nothing is saved until they do. So the file may soon differ from
   what you wrote: read it again before you edit it again.
+- A message with `docs/plan.md:12-14` and quoted lines below it is a part they selected in the
+  editor. It is about that part. "(not saved yet)" means the file on disk doesn't have their
+  last edits, so find the place by the quote and not by the line numbers.
 - With "Save automatically" off, the user's edits reach the file only when they press Save.
 - Make small, targeted edits rather than rewriting the whole file, so untouched blocks
   (and the user's place in the document) stay put.
