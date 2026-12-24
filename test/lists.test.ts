@@ -54,7 +54,7 @@ describe("list content that used to get lost", () => {
   it("keeps code after an item out of the item", () => {
     const text = "1. one X\n```sh\nnpm i\n```\n";
     expect(inner(text)).toBe('orderedList(listItem(paragraph("one X"))), codeBlock("npm i")');
-    expect(typeAfter(text, "X", "Y")).toBe("1. one XY\n\n```sh\nnpm i\n```\n");
+    expect(typeAfter(text, "X", "Y")).toBe("1. one XY\n```sh\nnpm i\n```\n");
   });
 
   it("keeps text after a code block in an item", () => {

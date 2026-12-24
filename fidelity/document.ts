@@ -414,10 +414,11 @@ export function saveWithProof(doc: PMNode, baseline: Baseline, codec: MarkdownCo
     return ok ? { body, doc: parsed, same } : null;
   };
   const reused = reusedBody(current, baseline, codec);
-  const proven = prove(reused) ?? prove(withNewline(serializeBlocks(current, codec, contextOf(current).part), baseline.endsWithNewline));
+  const spaced = reusedBody(current, baseline, codec, true);
+  const proven = prove(reused) ?? (spaced === reused ? null : prove(spaced)) ?? prove(withNewline(serializeBlocks(current, codec, contextOf(current).part), baseline.endsWithNewline));
   // Markdown has no way to write some edits, such as "**Note:**text" with bold ending at the
   // colon. The untouched blocks still keep their bytes, so only the edited one can come back different.
-  if (!proven) return { text: joinFile(baseline.parts, reused), proof: null };
+  if (!proven) return { text: joinFile(baseline.parts, spaced), proof: null };
   // Equal nodes serialize to the same text, so the new baseline's canonical form is already known.
   return { text: joinFile(baseline.parts, proven.body), proof: { body: proven.body, doc: proven.doc, canonical: proven.same ? serialized : undefined } };
 }
@@ -426,9 +427,10 @@ function withNewline(text: string, endsWithNewline: boolean): string {
   return text.replace(/\n*$/, endsWithNewline ? "\n" : "");
 }
 
-function blankLineAfter(text: string): string {
-  return text.replace(/\n*$/, "\n\n");
-}
+/** The end of a block's last line, and any blank lines below it. */
+const LINE_ENDS = /\n(?:[ \t]*\n)*$/;
+/** Longer blocks aren't parsed again only to save a blank line. */
+const MAX_NEIGHBOURS = 50_000;
 
 /**
  * Asks for the final proof somewhere else (a Web Worker). It answers for the blocks of
@@ -485,8 +487,12 @@ function baselineBlocks(current: readonly PMNode[], baseline: Baseline): boolean
   return i === current.length;
 }
 
-/** The body that keeps every untouched block's original source; not yet proven. */
-function reusedBody(current: PMNode[], baseline: Baseline, codec: MarkdownCodec): string {
+/**
+ * The body that keeps every untouched block's original source; not yet proven. The space
+ * around an edited block stays as it was, too, where that still keeps the blocks apart.
+ * `blankLines`: always one blank line there.
+ */
+function reusedBody(current: PMNode[], baseline: Baseline, codec: MarkdownCodec, blankLines = false): string {
   const { segments } = baseline;
   const context = contextOf(current).part;
   const original = segments.flatMap((segment, si) => segment.nodes.map((node, ni) => ({ node, si, ni })));
@@ -526,18 +532,31 @@ function reusedBody(current: PMNode[], baseline: Baseline, codec: MarkdownCodec)
   }
   if (run.length) pieces.push({ nodes: run });
 
+  const written = pieces.map((piece) => ("seg" in piece ? segments[piece.seg]!.raw + segments[piece.seg]!.trail : serializeBlocks(piece.nodes, codec, context)));
+  const end = segments.length - 1;
+  const lineEnds = (seg: number) => (segments[seg] ? (LINE_ENDS.exec(segments[seg]!.raw + segments[seg]!.trail)?.[0] ?? "") : "");
+  /** What goes between piece `i` and the next one, which wasn't below it before. */
+  const gap = (i: number): string => {
+    const above = pieces[i]!;
+    const below = pieces[i + 1]!;
+    if (blankLines) return "\n\n";
+    // Around a deleted block, the larger of its two gaps stays.
+    const gaps = ["seg" in above && above.seg < end ? lineEnds(above.seg) : "", "seg" in below ? lineEnds(below.seg - 1) : ""];
+    const kept = gaps[0]!.length > gaps[1]!.length ? gaps[0]! : gaps[1]!;
+    if (kept.length > 1) return kept;
+    if (kept === "" || written[i]!.length + written[i + 1]!.length > MAX_NEIGHBOURS) return "\n\n";
+    const blocks = [above, below].flatMap((piece) => ("seg" in piece ? segments[piece.seg]!.nodes : piece.nodes));
+    const together = `${written[i]!.replace(LINE_ENDS, "")}\n${written[i + 1]!}`;
+    return equivalent(contentNodes(codec.parse(together, context)), blocks) ? "\n" : "\n\n";
+  };
+
   let out = baseline.lead;
-  pieces.forEach((piece, index) => {
-    const next = pieces[index + 1];
-    if ("seg" in piece) {
-      const segment = segments[piece.seg]!;
-      out += segment.raw + segment.trail;
-      const keepsOriginalNeighbour = next ? "seg" in next && next.seg === piece.seg + 1 : piece.seg === segments.length - 1;
-      if (!keepsOriginalNeighbour) out = next ? blankLineAfter(out) : withNewline(out, baseline.endsWithNewline);
-    } else {
-      out += serializeBlocks(piece.nodes, codec, context);
-      out = next ? blankLineAfter(out) : withNewline(out, baseline.endsWithNewline);
-    }
+  pieces.forEach((piece, i) => {
+    const next = pieces[i + 1];
+    const keepsNeighbour = "seg" in piece && (next ? "seg" in next && next.seg === piece.seg + 1 : piece.seg === end);
+    if (keepsNeighbour) out += written[i]!;
+    else if (next) out += written[i]!.replace(LINE_ENDS, "") + gap(i);
+    else out += withNewline(written[i]!, baseline.endsWithNewline).replace(LINE_ENDS, (one) => (blankLines ? one : lineEnds(end) || one));
   });
   return out;
 }

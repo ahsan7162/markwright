@@ -8,6 +8,7 @@
 // back with the bullets and blank lines they had.
 import type { Attribute, JSONContent, MarkdownParseHelpers, MarkdownRendererHelpers, MarkdownToken, NodeConfig, RenderContext } from "@tiptap/core";
 import { BulletList, ListItem, OrderedList, TaskList } from "@tiptap/extension-list";
+import { isMultilineHeading } from "./markdown-manager";
 import { QuietTaskItem } from "./task-item";
 
 interface ItemToken extends MarkdownToken {
@@ -67,7 +68,7 @@ const isEmptyParagraph = (node: JSONContent | undefined) => node?.type === "para
 function gap(before: JSONContent, after: JSONContent, loose: boolean): string {
   const interrupts = LISTS.has(after.type!)
     ? LISTS.has(before.type!) || (after.attrs?.start ?? 1) === 1 // only a list from 1 can follow a line of text
-    : !loose && (after.type === "codeBlock" || after.type === "blockquote");
+    : !loose && (["codeBlock", "blockquote"].includes(after.type!) || ["math", "footnote"].includes(after.attrs?.kind) || (after.type === "heading" && !isMultilineHeading(after)));
   return interrupts && (LISTS.has(before.type!) ? LISTS.has(after.type!) : ["paragraph", "heading", "codeBlock"].includes(before.type!)) ? "\n" : "\n\n";
 }
 

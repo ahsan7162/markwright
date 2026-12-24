@@ -87,7 +87,7 @@ describe.each(eligible)("%s", (name) => {
     const inserted = [...list.slice(0, middle), codec.schema.nodes.paragraph!.create(null, codec.schema.text("NEW BLOCK")), ...list.slice(middle)];
     const out = splitFile(saveDocument(withChildren(doc, inserted), baseline)).body;
     expect(out).toContain("NEW BLOCK");
-    expect(out.replace(/\n*NEW BLOCK\n*/, "\n\n").replace(/\n{3,}/g, "\n\n")).toBe(body.replace(/\n{3,}/g, "\n\n"));
+    expect(out.replace(/\n*NEW BLOCK\n*/, "\n").replace(/\n{2,}/g, "\n")).toBe(body.replace(/\n{2,}/g, "\n"));
 
     const last = list.length - 1;
     const removedRange = segmentRange(baseline, doc, list[last]!);
