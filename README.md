@@ -37,6 +37,11 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
   shows the source, and the diagram updates as you type.
 - **Links:** ⌘-click opens a link. Relative `.md` links open in this editor, and
   `#heading` links scroll to the heading.
+- **Attach a document to a message:** type `@` in the chat box and pick one under **Attach a
+  document's text**. The agent gets its text as saved when you send, so it needn't look the
+  file up. Edits you haven't saved yet aren't in it. Of a very long document the agent gets
+  the first 100,000 characters, and is told to read the rest from the file. In a very large
+  project the first search can take too long and show nothing: type one more letter.
 - **Edit a plan in the chat:** a plan an agent wrote can show in its reply as a small card.
   Tick its checkboxes, edit its text, or press **Open in tab** for the full editor. It is the
   file itself, saved the same way, and it always shows the file as it is now. The agent does
@@ -181,6 +186,7 @@ How it works, with file references:
   and the code/Mermaid node view.
 - `opener/`: source resolution, plus the document session (autosave, compare-and-swap,
   polling, conflicts, drafts) and the card in the chat (`PlanCard.tsx`).
+- `mentions/provider.ts`: documents attached with `@` in the chat.
 - `templates/documents.ts`: the document templates.
 - `test/corpus/`: the golden files. Every eligible file must save byte-for-byte when
   unedited, and a one-block edit must change only that block.
