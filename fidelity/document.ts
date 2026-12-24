@@ -449,7 +449,9 @@ export function saveWithProof(doc: PMNode, baseline: Baseline, codec: MarkdownCo
 
 function saveNodes(current: PMNode[], baseline: Baseline, codec: MarkdownCodec): Saved {
   const serialized = codec.serialize(current);
-  if (serialized === baseline.canonical) return { text: baseline.original, proof: null, proven: true };
+  // The same text can still hide a change Markdown can't write, such as a heading in a table cell.
+  const sameText = serialized === baseline.canonical;
+  if (sameText && equivalent(baseline.segments.flatMap((segment) => segment.nodes), current)) return { text: baseline.original, proof: null, proven: true };
   const prove = (body: string) => {
     const { doc: parsed, ok, same } = proveBody(body, current, codec);
     return ok ? { body, doc: parsed, same } : null;
@@ -464,7 +466,7 @@ function saveNodes(current: PMNode[], baseline: Baseline, codec: MarkdownCodec):
       (spaced === reused ? null : prove(spaced)) ??
       prove(withNewline(serializeBlocks(current.map(plain), codec, contextOf(current).part), baseline.endsWithNewline));
     // Markdown has no way to write some edits, such as two numbered lists with nothing between them. The untouched blocks still keep their bytes, so only the edited one can come back different.
-    if (!proven) return { text: joinFile(baseline.parts, spaced, baseline.original), proof: null, proven: false };
+    if (!proven) return { text: sameText ? baseline.original : joinFile(baseline.parts, spaced, baseline.original), proof: null, proven: false };
   }
   // Equal nodes serialize to the same text, so the new baseline's canonical form is already known.
   return { text: joinFile(baseline.parts, proven.body, baseline.original), proof: { body: proven.body, doc: proven.doc, canonical: proven.same ? serialized : undefined }, proven: true };
@@ -515,9 +517,9 @@ export async function saveWithRemoteProof(doc: PMNode, baseline: Baseline, codec
   const body = reusedBody(current, baseline, codec);
   const answer = await remote(doc, body).catch(() => null);
   if (!answer) return saveWithProof(doc, baseline, codec);
-  if (answer.serialized === baseline.canonical) return { text: baseline.original, proof: null, proven: true };
   // Not proven: the fallbacks (and their own proofs) run here, exactly as in saveWithProof.
   if (!answer.ok) return saveWithProof(doc, baseline, codec);
+  if (answer.serialized === baseline.canonical) return { text: baseline.original, proof: null, proven: true };
   const text = joinFile(baseline.parts, body, baseline.original);
   // The proof's parse is equal to `current`, so `current` stands in for it when re-baselining.
   // An equivalent but unequal parse isn't here; re-baselining then parses the body itself.

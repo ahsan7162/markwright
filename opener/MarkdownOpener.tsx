@@ -315,7 +315,7 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
       {held && !conflict && comparing && mode === "rich" ? (
         <div className="max-h-[40vh] overflow-auto border-b border-border">
           <p className="px-4 pt-2 text-xs text-muted-foreground">Lines marked + are what would be written; − is what's in the file now.</p>
-          <Diff patch={patchOf(held.before, held.text, path)} path={path} />
+          {held.before === held.text ? <p className="px-4 py-2 text-sm">The file would stay as it is.</p> : <Diff patch={patchOf(held.before, held.text, path)} path={path} />}
         </div>
       ) : null}
       {draft && !conflict && !held ? (

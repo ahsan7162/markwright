@@ -71,6 +71,7 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
+    "prebuild": "vitest run test/safety.test.ts",
     "build": "bb plugin build"
   },
   "keywords": [

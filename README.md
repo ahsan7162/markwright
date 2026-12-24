@@ -118,7 +118,7 @@ this editor the default for Markdown, go to **Settings → File openers** and pi
 npm install
 npm test          # fidelity corpus, catalog, session and opener tests
 npm run typecheck
-npm run build     # bb plugin build
+npm run build     # the safety test, then bb plugin build
 bb plugin install .
 bb plugin dev     # rebuild and reload on save
 ```
@@ -134,6 +134,9 @@ How it works, with file references:
 - `templates/documents.ts`: the document templates.
 - `test/corpus/`: the golden files. Every eligible file must save byte-for-byte when
   unedited, and a one-block edit must change only that block.
+- `test/safety.test.ts`: the safety test. It makes about 7,500 edits to the READMEs and
+  changelogs in `node_modules` and reads every save back. `npm run build` stops if a save
+  that reads differently from the editor was not held for the user.
 
 The save approach (write the original bytes when nothing changed, keep untouched
 blocks' source, prove the result re-parses to the same document) follows

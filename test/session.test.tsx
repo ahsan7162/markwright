@@ -160,6 +160,15 @@ describe("document session", () => {
     }
     const draft = () => JSON.parse([...store.values()][0] ?? "null")?.text;
 
+    it("doesn't offer a draft that says what the file says", async () => {
+      const key = "markwright:draft:host_1:/repo/README.md";
+      store.set(key, JSON.stringify({ text: "# Doc\n", baseSha: "sha_1", at: Date.now() }));
+      const s = setup();
+      await ready(s);
+      expect(s.hook.result.current.draft).toBeNull();
+      expect(store.size).toBe(0);
+    });
+
     it("isn't written, and is kept as a draft", async () => {
       const s = await held();
       expect(s.hook.result.current.held).toEqual({ text: BAD, before: "# Doc\n" });

@@ -184,7 +184,10 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
         dirty.current = false;
         setStatus("saved");
         setHeld(null);
-        setDraft(readDraft(file));
+        const kept = readDraft(file);
+        // A held change can leave the file's own text: there is nothing in it to restore.
+        if (kept?.text === result.content) clearDraft(file);
+        setDraft(kept?.text === result.content ? null : kept);
         mount(result.content);
       })
       .catch((cause: unknown) => {
@@ -211,7 +214,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
         const { text, proven } = source.textForSave ? await source.textForSave() : { text: source.getText(), proven: true };
         // The user chose the disk's version meanwhile: this text is no longer wanted.
         if (epoch.current !== at) return;
-        if (!overwrite && text === savedText.current) {
+        if (!overwrite && proven && text === savedText.current) {
           dirty.current = false;
           setStatus("saved");
           setHeld(null);

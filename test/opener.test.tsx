@@ -106,6 +106,26 @@ describe("file opener", () => {
     view.lifecycle.unmount();
   });
 
+  it("doesn't say a change is saved when the file can't show it", async () => {
+    const text = "| Name | Age |\n| --- | --- |\n| Ann | 5 |\n";
+    const { sdk, write } = fakes(text);
+    const view = renderSlot(await opener(), { path: "cell.md", source, Original, experimental_lineRange: null }, { sdk: sdk as never });
+    await view.findByText("Ann");
+    const { editor } = view.getByLabelText("Document") as HTMLElement & { editor: Editor };
+    let at = -1;
+    editor.state.doc.descendants((node, pos) => void (node.text === "Ann" && (at = pos)));
+    act(() => void editor.chain().setTextSelection(at).setHeading({ level: 2 }).run()); // a cell holds one line of text
+    await view.findByText(/can't be saved exactly/, undefined, { timeout: AUTOSAVE_MS + 2000 });
+    act(() => view.getByRole("button", { name: "Show me" }).click());
+    expect(view.getByText("The file would stay as it is.")).toBeTruthy();
+    act(() => view.getByRole("button", { name: "Save anyway" }).click());
+    await waitFor(() => expect(view.getByText("Saved")).toBeTruthy());
+    expect(write).toHaveBeenCalledWith(expect.objectContaining({ content: text }));
+    expect(editor.getJSON()).not.toMatchObject({ content: [{ content: [{}, { content: [{ content: [{ type: "heading" }] }] }] }] });
+    expect(view.queryByRole("heading", { name: "Ann" })).toBeNull(); // as in the file
+    view.lifecycle.unmount();
+  });
+
   it("shows what the last save changed, and all since the file was opened", async () => {
     const { sdk } = fakes("# Hello\n\nSome text.\n");
     const view = renderSlot(await opener(), { path: "README.md", source, Original, experimental_lineRange: null }, { sdk: sdk as never });

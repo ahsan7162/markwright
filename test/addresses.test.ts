@@ -14,6 +14,7 @@ afterEach(() => {
 
 /** Type `keys` one by one right after `find` in an editor with `text`, then save. */
 function typeKeys(text: string, find: string, keys: string): { text: string; proven: boolean; hrefs: string[] } {
+  editor?.destroy(); // one left open can still run a timer after the test
   const own = (editor = new Editor({ element: document.createElement("div"), extensions: createExtensions(), content: "" }));
   const ownCodec = createCodec(own);
   const opened = openDocument(text, ownCodec);
