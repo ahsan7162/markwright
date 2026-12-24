@@ -1,7 +1,9 @@
 // Tiptap's StarterKit, with the parts that lost Markdown content fixed.
 import type { AnyExtension, Attribute, JSONContent, MarkConfig, MarkdownToken, Node, NodeConfig } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
+import { Plugin } from "@tiptap/pm/state";
 import { isUnderlined } from "./markdown-manager";
+import { readAddress } from "./marked";
 import { written } from "./written";
 
 type WithAttributes = { parent?: () => Record<string, Attribute> };
@@ -18,6 +20,23 @@ const emphasis = (mark: string) =>
       return `${around}${helpers.renderChildren(node)}${around}`;
     },
   }) satisfies Partial<MarkConfig>;
+/** A link shown as its own address goes where its text says, also when that is edited. */
+const addressFollowsText = new Plugin({
+  appendTransaction(transactions, before, { selection, tr }) {
+    if (!transactions.some((transaction) => transaction.docChanged)) return null;
+    const { parent } = selection.$from;
+    const linkOf = (node: typeof parent) => (node.isText ? node.marks.find((mark) => mark.type.name === "link") : undefined);
+    parent.forEach((node, offset) => {
+      const link = linkOf(node);
+      const address = link && link.attrs.written !== "[" && readAddress(node.text!);
+      if (!link || !address || address.href === link.attrs.href) return;
+      if (!before.selection.$from.parent.children.some((old) => linkOf(old)?.eq(link) && readAddress(old.text!)?.href === link.attrs.href)) return;
+      const from = selection.$from.start() + offset;
+      tr.addMark(from, from + node.nodeSize, link.type.create({ ...link.attrs, href: address.href }));
+    });
+    return tr.docChanged ? tr : null;
+  },
+});
 const NAMES: Record<string, string> = { "**": "bold", "*": "italic", "~~": "strike" };
 
 const fixes: Record<string, Partial<NodeConfig> | Partial<MarkConfig>> = {
@@ -45,6 +64,16 @@ const fixes: Record<string, Partial<NodeConfig> | Partial<MarkConfig>> = {
   bold: emphasis("**"),
   italic: emphasis("*"),
   strike: emphasis("~~"),
+  link: {
+    addAttributes() {
+      return { ...(this as WithAttributes).parent?.(), ...written };
+    },
+    parseMarkdown: (token, helpers) =>
+      helpers.applyMark("link", helpers.parseInline(token.tokens ?? []), { href: token.href, title: token.title || null, written: /^[<[]/.exec(token.raw ?? "")?.[0] ?? "bare" }),
+    addProseMirrorPlugins() {
+      return [...(this.parent?.() ?? []), addressFollowsText];
+    },
+  } satisfies Partial<MarkConfig>,
   heading: {
     addAttributes() {
       return { ...(this as WithAttributes).parent?.(), ...written };

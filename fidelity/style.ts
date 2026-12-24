@@ -3,6 +3,7 @@
 // it gets what most others in the file have. The style comes from the document alone, so the
 // save's proof in the Web Worker sees the same.
 import { Fragment, type Mark, type Node as PMNode } from "@tiptap/pm/model";
+import { writeAddress } from "../editor/marked";
 
 type Attrs = Record<string, unknown>;
 
@@ -10,8 +11,8 @@ const LISTS = new Set(["bulletList", "orderedList", "taskList"]);
 const EMPHASIS: Record<string, string> = { bold: "**", italic: "*", strike: "~~" };
 
 /** The same node with other attributes on it, on what's in it, and on its marks. */
-function restyle(node: PMNode, attrsOf: (node: PMNode, parent: PMNode | null, index: number) => Attrs | null, markOf: (mark: Mark) => Mark, parent: PMNode | null = null, index = 0): PMNode {
-  const marks = node.marks.map(markOf);
+function restyle(node: PMNode, attrsOf: (node: PMNode, parent: PMNode | null, index: number) => Attrs | null, markOf: (mark: Mark, node: PMNode) => Mark, parent: PMNode | null = null, index = 0): PMNode {
+  const marks = node.marks.map((mark) => markOf(mark, node));
   const sameMarks = marks.every((mark, i) => mark === node.marks[i]);
   if (node.isText) return sameMarks ? node : node.mark(marks);
   const attrs = attrsOf(node, parent, index);
@@ -20,6 +21,10 @@ function restyle(node: PMNode, attrsOf: (node: PMNode, parent: PMNode | null, in
   const content = children.every((child, i) => child === node.child(i)) ? node.content : Fragment.fromArray(children);
   return own === node && content === node.content && sameMarks ? node : own.type.create(own.attrs, content, marks);
 }
+
+const isLink = (mark: Mark) => mark.type.name === "link";
+/** A link shown as its own address, which can be written without `[text]`. */
+const isAddress = (mark: Mark, node: PMNode) => node.isText && writeAddress(node.text!, { ...mark.attrs, written: null }) !== null;
 
 /** What the elements of a block have, as "what|value", and how often. */
 interface Survey {
@@ -47,7 +52,7 @@ function survey(block: PMNode): Survey {
   };
   const visit = (node: PMNode, list: PMNode | null, index: number) => {
     const { attrs, type } = node;
-    for (const mark of node.marks) if (mark.type.name in EMPHASIS) add(mark.type.name, mark.attrs.written);
+    for (const mark of node.marks) if (mark.type.name in EMPHASIS || (isLink(mark) && (mark.attrs.written !== "[" || isAddress(mark, node)))) add(mark.type.name, mark.attrs.written);
     if (type.name === "heading") add(`heading ${attrs.level}`, attrs.written && (attrs.written === "#" ? "#" : "line"));
     else if (type.name === "codeBlock") add("fence", attrs.written && attrs.written[0]);
     else if (LISTS.has(type.name)) {
@@ -82,8 +87,11 @@ export function inFileStyle(blocks: readonly PMNode[]): readonly PMNode[] {
     if (!known.has(what)) known.set(what, mostUsed(what, all));
     return known.get(what)!;
   };
-  const markOf = (mark: Mark) =>
-    mark.type.name in EMPHASIS && mark.attrs.written === null ? mark.type.create({ written: inFile(mark.type.name) ?? EMPHASIS[mark.type.name] }) : mark;
+  const markOf = (mark: Mark, node: PMNode) => {
+    if (mark.attrs.written !== null) return mark;
+    if (isLink(mark)) return mark.type.create({ ...mark.attrs, written: isAddress(mark, node) ? (inFile("link") ?? "bare") : "[" });
+    return mark.type.name in EMPHASIS ? mark.type.create({ written: inFile(mark.type.name) ?? EMPHASIS[mark.type.name] }) : mark;
+  };
   return blocks.map((block, i) => {
     if (!all[i]!.unset) return block;
     const near = (what: string) => mostUsed(what, [all[i]!]) ?? inFile(what);
@@ -129,6 +137,7 @@ export function plain(block: PMNode): PMNode {
     return null;
   };
   return restyle(block, own, (mark) => {
+    if (isLink(mark)) return (mark.attrs.written ?? "[") === "[" ? mark : mark.type.create({ ...mark.attrs, written: "[" });
     const usual = EMPHASIS[mark.type.name];
     return usual && (mark.attrs.written ?? usual) !== usual ? mark.type.create({ written: usual }) : mark;
   });

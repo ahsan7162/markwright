@@ -8,7 +8,7 @@
 // text gets a backslash where Markdown would take it for something else.
 import type { JSONContent, MarkdownToken } from "@tiptap/core";
 import { Markdown, type MarkdownManager } from "@tiptap/markdown";
-import { FORMULAS } from "./marked";
+import { FORMULAS, writeAddress } from "./marked";
 
 type Mark = NonNullable<JSONContent["marks"]>[number];
 
@@ -92,6 +92,14 @@ function linkedSpaces(nodes: JSONContent[], at: number, side: "start" | "end"): 
   return (side === "end" ? /[ \t]*$/ : /^[ \t]*/).exec(text)![0].length;
 }
 
+/** A link written as only its address, when `nodes[at]` is all of its text. */
+function bareLink(nodes: JSONContent[], at: number): string | null {
+  const { text, marks } = nodes[at]!;
+  const link = text && !hasCode(nodes[at]!) ? marks?.find((mark) => mark.type === "link") : undefined;
+  if (!link || hasMark(nodes[at - 1], link) || hasMark(nodes[at + 1], link)) return null;
+  return writeAddress(text!, link.attrs);
+}
+
 const EMPHASIS = new Set(["bold", "italic", "strike"]);
 const hasCode = (node: JSONContent) => hasMarkOfType(node, "code");
 /** Some bold, italic or strikethrough of `node` isn't on `other`: it starts or ends between them. */
@@ -152,6 +160,7 @@ function fixManager(manager: MarkdownManager): void {
       (node, at) =>
         (node.type !== "text" && node.marks?.length) ||
         isReference(node) ||
+        bareLink(nodes, at) !== null ||
         linkedSpaces(nodes, at, "start") > 0 ||
         linkedSpaces(nodes, at, "end") > 0 ||
         besideEmphasis(nodes, at, "start") ||
@@ -168,6 +177,11 @@ function fixManager(manager: MarkdownManager): void {
         if (marks.length === 0 && !isReference(node)) return [{ ...node, marks: undefined }];
         written.push(manager.renderNodeToMarkdown(node, parentNode, at, level));
         return [{ type: "text", text: `${edge}${written.length - 1}${edge}`, marks }];
+      }
+      const address = bareLink(nodes, at);
+      if (address !== null) {
+        written.push(address);
+        return [{ type: "text", text: `${edge}${written.length - 1}${edge}`, marks: node.marks!.filter((mark) => mark.type !== "link") }];
       }
       const [first, last] = [linkedSpaces(nodes, at, "start"), linkedSpaces(nodes, at, "end")];
       const hold = (spaces: string) => spaces.replaceAll(" ", space).replaceAll("\t", tab);

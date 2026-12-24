@@ -3,6 +3,7 @@
 // changed, and proves a save's body against that copy with the very code the main
 // thread would run (proveBody), so the proof is exactly as strict.
 import type { Node as PMNode } from "@tiptap/pm/model";
+import { withAddresses } from "./addresses";
 import { contentNodes, proveBody, type MarkdownCodec, type ProofAnswer } from "./document";
 
 type Json = ReturnType<PMNode["toJSON"]>;
@@ -95,7 +96,7 @@ export function createProofHost(makeCodec: () => MarkdownCodec): (message: ToWor
     if (!copy || copy.version !== message.version) return { req: message.req, stale: true };
     try {
       codec ??= makeCodec();
-      const current = contentNodes(copy.doc);
+      const current = contentNodes(copy.doc).map(withAddresses);
       const serialized = codec.serialize(current);
       const { ok, same } = proveBody(message.body, current, codec);
       return { req: message.req, answer: { ok, same, serialized } };

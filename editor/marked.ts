@@ -43,6 +43,23 @@ export function definitionLabel(raw: string): string | null {
   return match ? labelOf(match[1]!) : null;
 }
 
+/** The address at the start of `text` that Markdown makes a link by itself, without a period or the like after it. */
+export function readAddress(text: string): { text: string; href: string } | null {
+  const token = Tokenizer.prototype.url.call({ rules: { inline: Lexer.rules.inline.gfm } } as unknown as Tokenizer, text);
+  return token ? { text: token.text, href: token.href } : null;
+}
+
+/**
+ * `<https://a.dev>` or `https://a.dev`, for a link that can be written so. Null when it needs
+ * `[text](address)`, or was written that way.
+ */
+export function writeAddress(text: string, link: Record<string, unknown> | undefined): string | null {
+  if (!link || link.written === "[" || link.title) return null;
+  if (link.written === "<" && /^[^\s<>]+$/.test(text) && link.href === (/^[a-z][a-z0-9+.-]+:/i.test(text) ? text : `mailto:${text}`)) return `<${text}>`;
+  const address = readAddress(text);
+  return address?.text === text && address.href === link.href ? text : null;
+}
+
 const { reflink: REFERENCE, nolink: SHORT_REFERENCE } = Lexer.rules.inline.gfm;
 
 /** The name `[text][name]`, `[name][]` or `[name]` looks up. */

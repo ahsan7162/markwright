@@ -65,6 +65,8 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
 - What you edit or add follows the file's own style: `*` or `-` bullets, how far lists are
   indented, `_italic_` or `*italic*`, `__bold__`, underlined headings and `~~~` code blocks.
   Where Markdown can't read that style, such as `_` inside a word, it uses the usual one.
+- Bare links (`https://…`, `<https://…>`) stay bare, and in a file that mixes Windows and
+  Unix line endings each line keeps its own.
 - If a save fails or is held back, or a conflict is open, your text is also kept in a local draft and
   offered back the next time you open the file.
 

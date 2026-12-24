@@ -15,6 +15,7 @@ import { Editor } from "@tiptap/core";
 import { Fragment, type Node as PMNode, type Schema } from "@tiptap/pm/model";
 import { createExtensions } from "../editor/extensions";
 import { blockSource, LEADING_BLANK_LINES, parseIn, type ParseContext } from "../editor/marked";
+import { withAddresses } from "./addresses";
 import { contextOf } from "./context";
 import { continuesList, mayContinue, mergeBlock, type LexToken, type MergeTools } from "./merge";
 import { inFileStyle, plain, withoutStyle } from "./style";
@@ -440,7 +441,13 @@ export interface Saved {
 
 /** saveDocument, also returning the parse its final "re-parses equivalent" proof made. */
 export function saveWithProof(doc: PMNode, baseline: Baseline, codec: MarkdownCodec = sharedCodec()): Saved {
-  const current = contentNodes(doc);
+  const nodes = contentNodes(doc);
+  const current = nodes.map(withAddresses);
+  const saved = saveNodes(current, baseline, codec);
+  return saved.proven || sameNodes(nodes, current) ? saved : saveNodes(nodes, baseline, codec);
+}
+
+function saveNodes(current: PMNode[], baseline: Baseline, codec: MarkdownCodec): Saved {
   const serialized = codec.serialize(current);
   if (serialized === baseline.canonical) return { text: baseline.original, proof: null, proven: true };
   const prove = (body: string) => {
@@ -457,10 +464,10 @@ export function saveWithProof(doc: PMNode, baseline: Baseline, codec: MarkdownCo
       (spaced === reused ? null : prove(spaced)) ??
       prove(withNewline(serializeBlocks(current.map(plain), codec, contextOf(current).part), baseline.endsWithNewline));
     // Markdown has no way to write some edits, such as two numbered lists with nothing between them. The untouched blocks still keep their bytes, so only the edited one can come back different.
-    if (!proven) return { text: joinFile(baseline.parts, spaced), proof: null, proven: false };
+    if (!proven) return { text: joinFile(baseline.parts, spaced, baseline.original), proof: null, proven: false };
   }
   // Equal nodes serialize to the same text, so the new baseline's canonical form is already known.
-  return { text: joinFile(baseline.parts, proven.body), proof: { body: proven.body, doc: proven.doc, canonical: proven.same ? serialized : undefined }, proven: true };
+  return { text: joinFile(baseline.parts, proven.body, baseline.original), proof: { body: proven.body, doc: proven.doc, canonical: proven.same ? serialized : undefined }, proven: true };
 }
 
 function withNewline(text: string, endsWithNewline: boolean): string {
@@ -501,7 +508,7 @@ export function proveBody(body: string, current: readonly PMNode[], codec: Markd
  * answer, saveWithProof runs here, so `proven` always says what a proof found.
  */
 export async function saveWithRemoteProof(doc: PMNode, baseline: Baseline, codec: MarkdownCodec, remote: RemoteProof): Promise<Saved> {
-  const current = contentNodes(doc);
+  const current = contentNodes(doc).map(withAddresses);
   // The baseline's own blocks, untouched: they serialize to its canonical form, so this is
   // the "unchanged" case of saveWithProof, found without serializing anything.
   if (baselineBlocks(current, baseline)) return { text: baseline.original, proof: null, proven: true };
@@ -511,7 +518,7 @@ export async function saveWithRemoteProof(doc: PMNode, baseline: Baseline, codec
   if (answer.serialized === baseline.canonical) return { text: baseline.original, proof: null, proven: true };
   // Not proven: the fallbacks (and their own proofs) run here, exactly as in saveWithProof.
   if (!answer.ok) return saveWithProof(doc, baseline, codec);
-  const text = joinFile(baseline.parts, body);
+  const text = joinFile(baseline.parts, body, baseline.original);
   // The proof's parse is equal to `current`, so `current` stands in for it when re-baselining.
   // An equivalent but unequal parse isn't here; re-baselining then parses the body itself.
   if (!answer.same) return { text, proof: null, proven: true };
