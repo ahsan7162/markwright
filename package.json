@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-markwright",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "license": "MIT",
   "type": "module",
   "engines": {
@@ -72,5 +72,28 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "build": "bb plugin build"
+  },
+  "keywords": [
+    "bb-plugin",
+    "markdown",
+    "wysiwyg",
+    "editor",
+    "slash-commands",
+    "templates",
+    "mermaid",
+    "diagrams",
+    "callouts",
+    "tables",
+    "agent-docs"
+  ],
+  "bbMarketplace": {
+    "category": "file-viewers-and-editors",
+    "screenshots": [
+      "./screenshots/1-overview.png",
+      "./screenshots/2-slash-menu.png",
+      "./screenshots/3-mermaid.png",
+      "./screenshots/4-templates.png",
+      "./screenshots/5-conflict.png"
+    ]
   }
 }
