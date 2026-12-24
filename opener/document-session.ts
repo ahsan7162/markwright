@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { useSdk } from "@get-bb/plugin-sdk/app";
 import { MAX_RICH_BYTES, openDocument, type GateReason, type Opened } from "../fidelity/document";
+import type { Quote } from "../fidelity/quote";
 import type { VersionKind } from "../history/store";
 import type { ResolvedFile } from "./resolve-file";
 
@@ -64,6 +65,10 @@ export interface Writer {
    * both now. "asks": both changed the same text, and the user is asked. "can't": nothing was done.
    */
   merge?(base: string, theirs: string): "merged" | "asks" | "can't";
+  /** What these notes are on, from the top. Null: that text isn't there any more. `text`: as for `onChat`. */
+  quoteNotes?(ids: readonly number[]): Promise<{ text: string | null; quotes: { id: number; quote: Quote | null }[] }>;
+  /** Select the text a note is on. False: it isn't there any more. */
+  goToNote?(id: number): boolean;
   /** The text just written; the editor re-baselines on it. */
   saved(text: string): void;
 }

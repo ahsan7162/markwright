@@ -1,7 +1,8 @@
-// The settings, the store of earlier versions, and the changes agents suggest. The editor reads and writes files itself,
+// The settings, the store of earlier versions, the changes agents suggest, and the user's notes. The editor reads and writes files itself,
 // from the frontend, through useSdk().files with compare-and-swap.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { registerHistory } from "./history/store";
+import { registerNotes } from "./notes/store";
 import { registerSuggestions } from "./suggestions/store";
 
 export default async function plugin(bb: BbPluginApi) {
@@ -13,6 +14,8 @@ export default async function plugin(bb: BbPluginApi) {
       default: true,
     },
   });
-  registerSuggestions(bb, registerHistory(bb));
+  const database = registerHistory(bb);
+  // A plugin has one command line, so the other command goes with it.
+  registerSuggestions(bb, database, { done: registerNotes(bb, database) });
   bb.log.info("loaded");
 }

@@ -23,7 +23,7 @@ interface End {
 }
 
 /** The first and last places with something selected: ends that only touch a block aren't in it. */
-function endsOf(doc: PMNode, selection: Selection): [End, End] | null {
+function endsOf(doc: PMNode, selection: Pick<Selection, "ranges">): [End, End] | null {
   let ends: [End, End] | null = null;
   for (const { $from, $to } of selection.ranges)
     doc.nodesBetween($from.pos, $to.pos, (block, at) => {
@@ -41,7 +41,7 @@ function endsOf(doc: PMNode, selection: Selection): [End, End] | null {
 const countLines = (text: string) => text.match(/\r\n|\r|\n/g)?.length ?? 0;
 
 /** `text`: what a save of `doc` writes. Null when that isn't sure to be the document. Null for a selection with nothing in it. */
-export function quoteOf(doc: PMNode, selection: Selection, text: string | null, baseline: Baseline, codec: MarkdownCodec): Quote | null {
+export function quoteOf(doc: PMNode, selection: Pick<Selection, "ranges">, text: string | null, baseline: Baseline, codec: MarkdownCodec): Quote | null {
   const ends = endsOf(doc, selection);
   if (!ends) return null;
   // The save may have written it in another way than from this baseline. The marker has to be all that differs.

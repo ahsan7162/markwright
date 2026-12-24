@@ -52,6 +52,10 @@ Prefer the editable forms when you create or restructure a document the user wil
 - A message with `docs/plan.md:12-14` and quoted lines below it is a part they selected in the
   editor. It is about that part. "(not saved yet)" means the file on disk doesn't have their
   last edits, so find the place by the quote and not by the line numbers.
+- A message with **Note 12**, **Note 13** and so on is the user's review of a document. Each note
+  is about the text quoted with it. Deal with all of them, and mark each one done when it is, also
+  when the answer is that nothing has to change: `bb markwright done 12 13`. The user sees that in
+  the editor. Don't mark a note you didn't deal with; say why instead.
 - With "Save automatically" off, the user's edits reach the file only when they press Save.
 - Make small, targeted edits rather than rewriting the whole file, so untouched blocks
   (and the user's place in the document) stay put.

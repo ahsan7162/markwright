@@ -48,6 +48,10 @@ export function registerHistory(bb: BbPluginApi) {
       "CREATE INDEX versions_at ON versions (at)",
       // suggestions/store.ts
       "CREATE TABLE suggestions (id INTEGER PRIMARY KEY AUTOINCREMENT, host TEXT NOT NULL, path TEXT NOT NULL, at INTEGER NOT NULL, base TEXT NOT NULL, text TEXT NOT NULL, settled TEXT NOT NULL DEFAULT '[]', UNIQUE (host, path))",
+      // notes/store.ts
+      "CREATE TABLE notes (id INTEGER PRIMARY KEY AUTOINCREMENT, host TEXT NOT NULL, path TEXT NOT NULL, at INTEGER NOT NULL, state TEXT NOT NULL, note TEXT NOT NULL, words TEXT NOT NULL, before TEXT NOT NULL, after TEXT NOT NULL)",
+      "CREATE INDEX notes_file ON notes (host, path, id)",
+      "ALTER TABLE notes ADD COLUMN once INTEGER NOT NULL DEFAULT 0",
     ]);
     return (opened = db);
   };

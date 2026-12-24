@@ -5,6 +5,7 @@ import { cliCommand, defineCli, defineRpcContract, PluginCliError, type BbPlugin
 import { z } from "zod";
 import { splitFile } from "../fidelity/text";
 import { MAX_AGE_MS, type registerHistory } from "../history/store";
+import type { registerNotes } from "../notes/store";
 
 /** Sent to every open editor when the suggestions for a file change. */
 export const SUGGESTION_CHANGED = "suggestion-changed";
@@ -30,7 +31,7 @@ export type SuggestionContract = typeof suggestionContract;
 
 type Row = Omit<Suggestion, "settled"> & { host: string; path: string; settled: string };
 
-export function registerSuggestions(bb: BbPluginApi, database: ReturnType<typeof registerHistory>) {
+export function registerSuggestions(bb: BbPluginApi, database: ReturnType<typeof registerHistory>, others: { done: ReturnType<typeof registerNotes> }) {
   const changed = ({ host, path }: Pick<Row, "host" | "path">) => bb.realtime.publish(SUGGESTION_CHANGED, { host, path });
   const byId = (id: number) => database().prepare("SELECT * FROM suggestions WHERE id = ?").get(id) as Row | undefined;
 
@@ -73,8 +74,9 @@ export function registerSuggestions(bb: BbPluginApi, database: ReturnType<typeof
   bb.cli.register(
     defineCli({
       name: "markwright",
-      summary: "Suggest changes to a Markdown file, for the user to accept or reject in the Markwright editor",
+      summary: "Suggest changes to a Markdown file for the user to accept or reject in the Markwright editor, and mark their notes on it as done",
       commands: {
+        ...others,
         propose: cliCommand({
           summary: "Suggest a new version of a Markdown file without changing the file",
           description:

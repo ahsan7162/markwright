@@ -15,9 +15,11 @@ import { GATE_MESSAGES, openDocument } from "../fidelity/document";
 import type { Quote } from "../fidelity/quote";
 import { describeChange, patchOf } from "./changes";
 import type { HistoryContract } from "../history/store";
+import { useNotes } from "../notes/use-notes";
 import { useSuggestion } from "../suggestions/use-suggestion";
 import { useDocumentSession, type SaveStatus, type Writer } from "./document-session";
 import { EarlierVersions } from "./EarlierVersions";
+import { MAX_QUOTE, NoteList, notesMessage, placeText, quoted } from "./Notes";
 import { dirname, fileAt, MARKDOWN_FILE, resolveFile, shownPath, type ResolvedFile } from "./resolve-file";
 
 const STATUS_TEXT: Record<SaveStatus, string> = {
@@ -167,9 +169,6 @@ function ChatBox({ box }: { box: MutableRefObject<ReturnType<typeof useComposer>
   return null;
 }
 
-/** A longer quote goes to the chat as the place only. */
-const MAX_QUOTE = 20_000;
-
 /** Whether this panel tab is showing. Hosts without the hook count as always showing. */
 function useTabVisible(): boolean {
   try {
@@ -234,6 +233,8 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
   });
   const { phase, status, conflict, draft, held, history } = session;
   const { suggestion, settle, remove } = useSuggestion(file);
+  const { notes, ...noteStore } = useNotes(file);
+  const [showNotes, setShowNotes] = useState(false);
   /** The suggestion the editor couldn't read. */
   const [unreadable, setUnreadable] = useState<number | null>(null);
   const onSuggestion = (event: SuggestionEvent) => {
@@ -304,22 +305,32 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
   const saveNow = () => void session.save();
 
   const chatBox = useRef<ReturnType<typeof useComposer> | null>(null);
-  const toChat = (quote: Quote, text: string | null, ask: boolean): boolean => {
-    if (!file || !chatBox.current) return false;
-    // Only a workspace is where the agent works. Elsewhere it needs the full path.
-    const place = `${file.target.kind === "workspace" ? shownPath(file) : file.absPath}${quote.lines ? `:${[...new Set(quote.lines)].join("-")}` : ""}`;
-    const waits = !autosave || status === "conflict" || status === "failed" || status === "held";
-    const lines = quote.text.length <= MAX_QUOTE ? quote.text.split("\n").map((line) => (line ? `\n> ${line}` : "\n>")).join("") : "";
+  // Only a workspace is where the agent works. Elsewhere it needs the full path.
+  const chatPath = file?.target.kind === "workspace" ? shownPath(file) : (file?.absPath ?? "");
+  const waits = !autosave || status === "conflict" || status === "failed" || status === "held";
+  /** Whether the file won't have this text when the agent looks. */
+  const isUnsaved = (text: string | null) => text === null || (waits && text !== history.now);
+  const intoChat = (message: string, focus: boolean): boolean => {
+    if (!chatBox.current) return false;
     try {
-      // The empty line ends the quote: what is typed next isn't part of it.
-      chatBox.current.insert(`\`${place}\`${text === null || (waits && text !== history.now) ? " (not saved yet)" : ""}${lines}\n\n`, { at: "end", block: true });
-      if (ask) chatBox.current.focus();
+      chatBox.current.insert(message, { at: "end", block: true });
+      if (focus) chatBox.current.focus();
     } catch (cause) {
       setNotice(`Couldn't put that in the chat: ${cause instanceof Error ? cause.message : String(cause)}`);
       return false;
     }
     if (!waits) saveNow(); // the lines are those of the file with the last edits
     return true;
+  };
+  // The empty line ends the quote: what is typed next isn't part of it.
+  const toChat = (quote: Quote, text: string | null, ask: boolean) =>
+    intoChat(`${placeText(chatPath, quote.lines)}${isUnsaved(text) ? " (not saved yet)" : ""}${quote.text.length <= MAX_QUOTE ? quoted(quote.text) : ""}\n\n`, ask);
+
+  const noteFailed = (cause: unknown) => setNotice(`Couldn't change the note: ${cause instanceof Error ? cause.message : String(cause)}`);
+  const sendNotes = async () => {
+    const ids = notes.filter(({ state }) => state === "new").map(({ id }) => id);
+    const read = await session.writer.current?.quoteNotes?.(ids);
+    if (read && intoChat(notesMessage(chatPath, isUnsaved(read.text), notes, read.quotes), true)) await noteStore.mark(ids, "chat").catch(noteFailed);
   };
 
   const toSource = () => {
@@ -395,6 +406,9 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
         <button type="button" className={action} onClick={session.discard} title="Throw away your unsaved changes" hidden={autosave || (status !== "unsaved" && status !== "failed" && status !== "held")}>
           Discard
         </button>
+        <button type="button" className={`${action} shrink-0`} aria-expanded={showNotes} title="Your notes for the agent" hidden={notes.length === 0} onClick={() => setShowNotes((shown) => !shown)}>
+          Notes {notes.filter(({ state }) => state !== "done").length || "✓"}
+        </button>
         <button type="button" className={action} aria-label="History" aria-expanded={changes === "earlier"} title="History: see earlier versions of this file" onClick={() => setChanges((shown) => (shown === "earlier" ? null : "earlier"))}>
           <svg aria-hidden viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className="h-4 w-3">
             <circle cx="8" cy="8" r="6.5" />
@@ -447,6 +461,18 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
             />
           ) : patch ? <Diff patch={patch} path={path} /> : <p className="px-4 pb-2 text-xs text-muted-foreground">{shownFrom === null ? "The file was changed outside Markwright since the last save." : "Nothing has changed."}</p>}
         </div>
+      ) : null}
+
+      {showNotes && notes.length ? (
+        <NoteList
+          notes={notes}
+          blocked={mode === "rich" && !gated ? null : "Switch to Rich to send your notes."}
+          onSend={sendNotes}
+          onGo={(id) => setNotice(session.writer.current?.goToNote?.(id) ? null : "The text of this note has changed or is gone.")}
+          onMark={(id, state) => void noteStore.mark([id], state).catch(noteFailed)}
+          onRemove={(id) => void noteStore.remove(id).catch(noteFailed)}
+          onClose={() => setShowNotes(false)}
+        />
       ) : null}
 
       {conflict ? (
@@ -542,7 +568,7 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
         ) : !phase.opened.ok ? (
           <Original />
         ) : (
-          <RichEditor key={`r${phase.mountId}`} text={phase.text} opened={phase.opened} resolveImageSrc={resolveImageSrc} writer={session.writer} onDirty={session.markDirty} onOpenLink={openLink} suggestion={suggestion} unsaved={phase.startDirty} onSuggestion={onSuggestion} onMerge={session.mergeAgain} onChat={toChat} />
+          <RichEditor key={`r${phase.mountId}`} text={phase.text} opened={phase.opened} resolveImageSrc={resolveImageSrc} writer={session.writer} onDirty={session.markDirty} onOpenLink={openLink} suggestion={suggestion} unsaved={phase.startDirty} onSuggestion={onSuggestion} onMerge={session.mergeAgain} onChat={toChat} notes={notes} onNote={noteStore.add} />
         )}
       </div>
     </div>

@@ -174,9 +174,9 @@ export function LinkBubble(props: { anchor: Anchor; href: string; onOpen(): void
   );
 }
 
-/** `format` off: only what goes to the chat. Without `onChat`: only what formats. */
-export function SelectionBar(props: { anchor: Anchor; measure(): Anchor | null; editor: Editor; format: boolean; onLink(): void; onChat?(ask: boolean): Promise<boolean> }) {
-  const { editor, onChat } = props;
+/** `format` off: only what is for agents. Without `onChat` and `onNote`: only what formats. */
+export function SelectionBar(props: { anchor: Anchor; measure(): Anchor | null; editor: Editor; format: boolean; onLink(): void; onChat?(ask: boolean): Promise<boolean>; onNote?(): void }) {
+  const { editor, onChat, onNote } = props;
   const [quoted, setQuoted] = useState(false);
   useEffect(() => {
     if (!quoted) return;
@@ -200,7 +200,7 @@ export function SelectionBar(props: { anchor: Anchor; measure(): Anchor | null; 
   );
   const chat = "rounded px-1.5 py-0.5 text-sm hover:bg-state-hover";
   return (
-    <div className="bbmd-menu flex items-center gap-0.5 whitespace-nowrap" style={{ ...floating(anchor, true), left: `max(0px, min(${anchor.x}px, 100% - ${onChat ? (props.format ? 310 : 180) : 160}px))`, minWidth: 0 }} onMouseDown={(event) => event.preventDefault()}>
+    <div className="bbmd-menu flex flex-wrap items-center gap-0.5 whitespace-nowrap" style={{ ...floating(anchor, true), left: `max(0px, min(${anchor.x}px, 100% - ${(props.format ? 150 : 10) + (onChat ? 170 : 0) + (onNote ? 75 : 0)}px))`, minWidth: 0 }} onMouseDown={(event) => event.preventDefault()}>
       {props.format ? (
         <>
           {button("B", "Bold (⌘B)", editor.isActive("bold"), () => editor.chain().focus().toggleBold().run(), "font-bold")}
@@ -220,6 +220,66 @@ export function SelectionBar(props: { anchor: Anchor; measure(): Anchor | null; 
           </button>
         </>
       ) : null}
+      {onNote ? (
+        <button type="button" title="Leave a note here, and send all your notes at once later" className={chat} onClick={onNote}>
+          Add note
+        </button>
+      ) : null}
     </div>
+  );
+}
+
+/** Stays open, with what was typed, until the note is kept. */
+export function NoteForm(props: { anchor: Anchor; onSubmit(note: string): Promise<void>; onClose(): void }) {
+  const [note, setNote] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const input = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => input.current?.focus(), []);
+  const submit = async () => {
+    if (busy || !note.trim()) return;
+    setBusy(true);
+    try {
+      await props.onSubmit(note.trim());
+    } catch (cause) {
+      setError(`Couldn't keep the note: ${cause instanceof Error ? cause.message : String(cause)}`);
+      setBusy(false);
+    }
+  };
+  return (
+    <form
+      aria-label="New note"
+      className="bbmd-menu"
+      style={{ ...floating(props.anchor), left: `max(0px, min(${props.anchor.x}px, 100% - 300px))`, width: 300, maxWidth: "100%" }}
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit();
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") props.onClose();
+        else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void submit();
+        else return;
+        event.preventDefault();
+      }}
+    >
+      <textarea
+        ref={input}
+        rows={3}
+        aria-label="Note for the agent"
+        placeholder="What should change here?"
+        value={note}
+        onChange={(event) => setNote(event.target.value)}
+        className="block w-full resize-y rounded border font-sans border-border bg-transparent px-2 py-1 text-sm outline-none focus:border-ring"
+      />
+      {error ? <p role="alert" className="px-1 pt-1 text-xs text-destructive">{error}</p> : null}
+      <div className="flex justify-end gap-1 pt-1">
+        <button type="button" className="rounded px-2 py-0.5 text-sm hover:bg-state-hover" onClick={props.onClose}>
+          Cancel
+        </button>
+        <button type="submit" title="Add note (⌘Enter)" disabled={busy || !note.trim()} className="rounded border border-border px-2 py-0.5 text-sm hover:bg-state-hover disabled:opacity-50">
+          Add note
+        </button>
+      </div>
+    </form>
   );
 }

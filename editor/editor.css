@@ -203,6 +203,9 @@
 .bbmd-gutter[hidden] { display: none; }
 .bbmd-callout-marker { font-size: 0.78em; font-weight: 700; letter-spacing: 0.04em; color: var(--bbmd-callout); }
 
+/* The text a note of the user is on. */
+.bbmd-prose .bbmd-note { background: color-mix(in srgb, #d29922 16%, transparent); box-shadow: 0 2px 0 #d29922; }
+
 /* What another program changed or suggests (outside-changes.ts): green is new, faded red is old. A line
    beside it and struck-through text say the same without color. */
 .bbmd-prose .bbmd-new { background: color-mix(in srgb, #3fb950 12%, transparent); box-shadow: -4px 0 0 color-mix(in srgb, #3fb950 12%, transparent), -7px 0 0 #3fb950; }

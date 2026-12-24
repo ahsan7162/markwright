@@ -2,13 +2,14 @@ import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "rea
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import type { Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import { NodeSelection } from "@tiptap/pm/state";
+import { NodeSelection, SelectionRange } from "@tiptap/pm/state";
 import type { EditorProps } from "@tiptap/pm/view";
 import { adoptBaseline, createCodec, earlierThan, openDocument, readAgain, saveWithProof, saveWithRemoteProof, type Baseline, type Editable, type MarkdownCodec, type Saved } from "../fidelity/document";
 import { quoteOf, type Quote } from "../fidelity/quote";
 import { createProver, type Prover } from "../fidelity/proof-client";
 import { DOCUMENT_TEMPLATES, fillTemplate } from "../templates/documents";
 import type { Writer } from "../opener/document-session";
+import type { NewNote, Note } from "../notes/store";
 import type { Suggestion } from "../suggestions/store";
 import { filterCatalog, markdownNodes, type CatalogItem } from "./catalog";
 import { codeBlockView } from "./CodeBlockView";
@@ -16,12 +17,12 @@ import { createExtensions, isAllowedUri } from "./extensions";
 import { GutterTracker, type GutterSpot } from "./gutter";
 import { hideEditable } from "./hide-editable";
 import { CaretHold } from "./hold-caret";
-import { anchorAt, CatalogMenu, detectSlash, LinkBubble, SelectionBar, UrlPrompt, type Anchor } from "./menus";
+import { anchorAt, CatalogMenu, detectSlash, LinkBubble, NoteForm, SelectionBar, UrlPrompt, type Anchor } from "./menus";
+import { EXTERNAL, findSpot, NotePlaces, placeNotes, placesOf, setPlaces, spotOf, WRITING } from "./notes";
 import { CHOICES, clearChanges, currentChange, dropSettled, goToChange, keepChanges, kindOf, markChanges, markClashes, markSuggestions, OutsideChanges, outsideChanges, readBlocksAgain, replaceDifference, waiting, withoutChanges, type Kind } from "./outside-changes";
 import { applySteps, threeWay } from "./three-way";
 import { Toolbar } from "./Toolbar";
 
-const EXTERNAL = "bbmdExternal";
 /**
  * From this many blocks, the browser lays out only the ones near the screen (see editor.css).
  * Styles from bb and its plugins can make it restyle every block when anything is added to the page, a chat
@@ -56,6 +57,10 @@ export interface RichEditorProps {
    * exactly. False: it couldn't be put there.
    */
   onChat?(quote: Quote, text: string | null, ask: boolean): boolean;
+  /** The user's notes on this file. */
+  notes?: readonly Note[];
+  /** Keep a new one. Fails when that isn't possible. */
+  onNote?(note: NewNote): Promise<void>;
 }
 
 export type SuggestionEvent =
@@ -100,6 +105,8 @@ export function RichEditor(props: RichEditorProps) {
   const dismissedAt = useRef<number | null>(null);
   const [prompt, setPrompt] = useState<Prompt | null>(null);
   const pendingImage = useRef<CatalogItem | null>(null);
+  /** Where the form for a new note is. */
+  const [noting, setNoting] = useState<Anchor | null>(null);
   const [gutter, setGutter] = useState<GutterSpot | null>(null);
   const gutterTracker = useRef<GutterTracker | null>(null);
   const surface = useRef<HTMLDivElement>(null);
@@ -135,7 +142,7 @@ export function RichEditor(props: RichEditorProps) {
 
   // Built once per mount: the node view and image resolver never change the schema.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const extensions = useMemo(() => [...createExtensions({ codeBlockView, resolveImageSrc: props.resolveImageSrc }), OutsideChanges.configure({ readAgain: (doc) => reread.current(doc), onSettled: (...args) => onSettled.current(...args) })], []);
+  const extensions = useMemo(() => [...createExtensions({ codeBlockView, resolveImageSrc: props.resolveImageSrc }), OutsideChanges.configure({ readAgain: (doc) => reread.current(doc), onSettled: (...args) => onSettled.current(...args) }), NotePlaces], []);
 
   const itemsFor = (current: Menu) => filterCatalog(current.kind === "slash" ? current.query : "");
 
@@ -200,7 +207,9 @@ export function RichEditor(props: RichEditorProps) {
       updateSlash(updated);
     },
     // Each was settled, or edited away. Later, because the choice is noted after this.
-    onTransaction: ({ editor: updated }) => {
+    onTransaction: ({ editor: updated, transaction }) => {
+      // Text that came anew may have the words of a note that lost its place.
+      if (transaction.getMeta(EXTERNAL) && live.current.notes?.length) queueMicrotask(() => !updated.isDestroyed && placeNotes(updated.view, live.current.notes!));
       if (merging.current && !outsideChanges(updated.state).length) queueMicrotask(() => live.current.onMerge?.());
     },
     onSelectionUpdate: ({ editor: updated }) => updateSlash(updated),
@@ -323,6 +332,33 @@ export function RichEditor(props: RichEditorProps) {
     const text = saved.proven ? saved.text : null;
     const quote = quoteOf(doc, selected, text, baseline, codec);
     return quote !== null && live.current.onChat!(quote, text, ask);
+  }
+
+  function startNote() {
+    if (!editor) return;
+    // Cells of a table are a range each.
+    const { ranges } = editor.state.selection;
+    const [from, to] = [Math.min(...ranges.map(({ $from }) => $from.pos)), Math.max(...ranges.map(({ $to }) => $to.pos))];
+    const anchor = anchorAt(editor, to, container.current);
+    if (!anchor || !spotOf(editor.state.doc, from, to)) return;
+    // The text stays marked, and is followed, while the user writes.
+    setPlaces(editor.view, [...placesOf(editor.state).filter(({ id }) => id !== WRITING), { id: WRITING, from, to }]);
+    setNoting(anchor);
+  }
+
+  function closeNote() {
+    setNoting(null);
+    if (!editor) return;
+    setPlaces(editor.view, placesOf(editor.state).filter(({ id }) => id !== WRITING));
+    editor.commands.focus();
+  }
+
+  async function addNote(note: string) {
+    const place = placesOf(editor!.state).find(({ id }) => id === WRITING);
+    const spot = place && spotOf(editor!.state.doc, place.from, place.to);
+    if (!spot) throw new Error("the text it is on was removed. Copy it, and select another part.");
+    await live.current.onNote!({ note, ...spot });
+    closeNote();
   }
 
   function submitPrompt(url: string) {
@@ -453,6 +489,26 @@ export function RichEditor(props: RichEditorProps) {
         latest.current.suggest(editor);
         return "merged";
       },
+      quoteNotes: async (ids) => {
+        const own = fidelity.current;
+        if (!own) return { text: null, quotes: ids.map((id) => ({ id, quote: null })) };
+        placeNotes(editor.view, live.current.notes ?? []);
+        const { doc } = editor.state;
+        const { baseline, codec } = own; // those of this same document
+        const places = placesOf(editor.state).filter(({ id }) => ids.includes(id)).sort((a, b) => a.from - b.from);
+        const saved = await props.writer.current!.textForSave!();
+        const text = saved.proven ? saved.text : null;
+        const placed = places.map(({ id, from, to }) => ({ id, quote: quoteOf(doc, { ranges: [new SelectionRange(doc.resolve(from), doc.resolve(to))] }, text, baseline, codec) }));
+        return { text, quotes: [...placed, ...ids.filter((id) => !places.some((place) => place.id === id)).map((id) => ({ id, quote: null }))] };
+      },
+      goToNote: (id) => {
+        const note = live.current.notes?.find((one) => one.id === id);
+        const place = placesOf(editor.state).find((one) => one.id === id) ?? (note && findSpot(editor.state.doc, note));
+        if (!place) return false;
+        editor.commands.focus(null, { scrollIntoView: false });
+        editor.chain().setTextSelection(place).scrollIntoView().run();
+        return true;
+      },
       saved: (text) => {
         // Written over the other version: there is nothing to merge any more.
         merging.current = null;
@@ -530,6 +586,10 @@ export function RichEditor(props: RichEditorProps) {
     if (editor) latest.current.suggest(editor);
   }, [editor, props.suggestion, changes === 0]);
 
+  useEffect(() => {
+    if (editor && props.notes) placeNotes(editor.view, props.notes);
+  }, [editor, props.notes]);
+
   if (!editor) return null;
 
   // The "+" sits beside the text but outside the editor surface, so moving onto it
@@ -555,7 +615,7 @@ export function RichEditor(props: RichEditorProps) {
     goToChange(editor.view, Math.min(change, outsideChanges(editor.state).length - 1));
   };
 
-  const showSelectionBar = selection && !selection.empty && !selection.node && (!selection.inCode || props.onChat) && selection.focused && !menu && !prompt;
+  const showSelectionBar = selection && !selection.empty && !selection.node && (!selection.inCode || props.onChat) && selection.focused && !menu && !prompt && !noting;
   const showLinkBubble = selection && selection.empty && selection.href && selection.focused && !menu && !prompt;
 
   return (
@@ -679,7 +739,7 @@ export function RichEditor(props: RichEditorProps) {
       {showSelectionBar ? (() => {
         const measure = () => anchorAt(editor, selection.from!, container.current, false);
         const anchor = measure();
-        return anchor ? <SelectionBar anchor={anchor} measure={measure} editor={editor} format={!selection.inCode} onChat={props.onChat && toChat} onLink={() => openPrompt("link", String(editor.getAttributes("link").href ?? ""))} /> : null;
+        return anchor ? <SelectionBar anchor={anchor} measure={measure} editor={editor} format={!selection.inCode} onChat={props.onChat && toChat} onNote={props.onNote && startNote} onLink={() => openPrompt("link", String(editor.getAttributes("link").href ?? ""))} /> : null;
       })() : null}
 
       {showLinkBubble ? (() => {
@@ -694,6 +754,8 @@ export function RichEditor(props: RichEditorProps) {
           />
         ) : null;
       })() : null}
+
+      {noting ? <NoteForm anchor={noting} onSubmit={addNote} onClose={closeNote} /> : null}
 
       {prompt ? (
         <UrlPrompt

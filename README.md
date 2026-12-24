@@ -42,6 +42,11 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
   `docs/plan.md:12-14`. Quote as many parts as you like, then type your message.
   **Ask agent** does the same and puts the cursor in the chat box. Nothing is sent until you
   send it.
+- **Review a document with notes:** select text, press **Add note** in the bubble and say what
+  should change. Do that on as many parts as you like. **Notes** in the header lists them:
+  **Put notes in chat** writes one message with every new note, its text and its lines, and you
+  send it. Each note shows whether it is new, in the chat or done. The agent marks a note done
+  when it has dealt with it, and so can you. Notes are never written to the file.
 - **Rich | Source** toggle in the header switches to the raw text.
 
 <img width="3200" height="2000" alt="2-slash-menu" src="https://github.com/user-attachments/assets/3d32cbb8-e2bb-4108-a9bb-265fc9d54453" />
