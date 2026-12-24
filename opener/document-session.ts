@@ -20,6 +20,8 @@ export const POLL_MS = 3000;
  * it. (0.1.0 read every 3 s.)
  */
 export const MAX_POLL_MS = 10_000;
+/** The same, while the server tells of each change: then this is only a safety net. */
+export const LIVE_POLL_MS = 60_000;
 /** An agent's events, and the pointer moving onto the panel, check at most once per this. */
 export const NUDGE_MS = 1000;
 /** A missing file is read again after this: some programs save by deleting a file and writing it anew. */
@@ -29,6 +31,8 @@ export const MAX_WRITE_BYTES = 5 * 1024 * 1024;
 export interface WatchOptions {
   /** The panel tab is showing. While it isn't, nothing is read; it checks once when it shows again. */
   visible?: boolean;
+  /** The server watches the file, and `fileChanged` is called for each change. */
+  live?: boolean;
   /** The source view is open, so even a file rich editing refused is being edited. */
   editingSource?: boolean;
   /** The file's project, to ignore agents working elsewhere. */
@@ -203,7 +207,7 @@ const createArgs = (file: ResolvedFile) => ({
 
 /** `autosave` off: the file is written only by a call to save(). Unsaved text is still kept as a draft. */
 export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave: boolean, watch: WatchOptions = {}) {
-  const { visible = true, editingSource = false, projectId = null, keepVersion } = watch;
+  const { visible = true, live = false, editingSource = false, projectId = null, keepVersion } = watch;
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const [status, setStatus] = useState<SaveStatus>("saved");
   const [conflict, setConflictState] = useState<Conflict | null>(null);
@@ -573,15 +577,17 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     return run;
   }, [checkOnce]);
 
-  // When to check: on a timer that slows down while nothing changes, on window focus,
-  // when the pointer comes back onto the panel, and soon after an agent's thread
-  // reports a file change. Nothing while the tab is hidden; one check when it shows
+  // When to check: as soon as the server says the file changed, on a timer that slows down
+  // while nothing changes, on window focus, when the pointer comes back onto the panel, and,
+  // for a file nobody watches, soon after an agent's thread reports a file change. Nothing while the tab is hidden; one check when it shows
   // again. A file rich editing refused shows bb's own preview, so it gets no timer,
-  // only the focus, pointer and agent checks.
+  // only the other checks.
   const ready = phase.kind === "ready";
   const readOnly = phase.kind === "ready" && phase.gate !== null && !editingSource;
   const missed = useRef(false); // the tab was hidden, so a change may have gone unseen
   const onLook = useRef<(() => void) | null>(null);
+  const onChanged = useRef<(() => void) | null>(null);
+  const wasLive = useRef(false);
   useEffect(() => {
     if (!file || !ready) return;
     const { sessions } = sharedOf(file);
@@ -591,8 +597,12 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     return () => void sessions.delete(look);
   }, [file, ready, visible, check]);
   useEffect(() => {
+    // The watch began or ended: a change may have gone unseen between.
+    if (wasLive.current !== live) missed.current = true;
+    wasLive.current = live;
     if (!ready) return;
     const poll = visible && !readOnly;
+    const longest = live ? LIVE_POLL_MS : MAX_POLL_MS;
     let stopped = false;
     let wait = POLL_MS;
     let next: ReturnType<typeof setTimeout> | null = null;
@@ -607,7 +617,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
       next = null;
       const changed = await check();
       if (stopped || mine !== ticket) return;
-      wait = changed || fresh ? POLL_MS : Math.min(wait * 2, MAX_POLL_MS);
+      wait = changed || fresh ? POLL_MS : Math.min(wait * 2, longest);
       if (poll) next = setTimeout(() => void run(false), wait);
     };
 
@@ -631,6 +641,8 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
       void run(true);
     };
     onLook.current = visible ? look : null;
+    const onChange = () => void run(true);
+    onChanged.current = visible ? onChange : null;
 
     let unsubscribe: (() => void) | null = null;
     if (visible) {
@@ -641,7 +653,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
         next = setTimeout(() => void run(false), wait);
       }
       // Older hosts have no realtime events; the timer still catches every change.
-      if (typeof sdk.subscribe === "function") {
+      if (!live && typeof sdk.subscribe === "function") {
         try {
           unsubscribe = sdk.subscribe({ event: "thread:changed", callback: onAgentEvent });
         } catch {
@@ -656,7 +668,8 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
       if (visible) void run(true);
     };
     const onHide = () => {
-      if (document.visibilityState === "hidden" && dirty.current) void flush();
+      if (document.visibilityState === "visible") onFocus();
+      else if (dirty.current) void flush();
     };
     const onBlur = () => {
       if (dirty.current) void flush();
@@ -667,6 +680,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     return () => {
       stopped = true;
       if (onLook.current === look) onLook.current = null;
+      if (onChanged.current === onChange) onChanged.current = null;
       if (next) clearTimeout(next);
       if (nudge) clearTimeout(nudge);
       unsubscribe?.();
@@ -674,7 +688,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
       window.removeEventListener("blur", onBlur);
       document.removeEventListener("visibilitychange", onHide);
     };
-  }, [ready, readOnly, visible, projectId, sdk, check, flush]);
+  }, [ready, readOnly, visible, live, projectId, sdk, check, flush]);
 
   // Unmount: flush what's pending, and keep a draft in case the write fails. By hand, the
   // draft is all: the file isn't changed behind the user's back.
@@ -820,6 +834,8 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
 
   /** Call when the pointer moves onto the panel: checks the disk now (at most once a second). */
   const look = useCallback(() => onLook.current?.(), []);
+  /** The server says the file changed. */
+  const fileChanged = useCallback(() => onChanged.current?.(), []);
 
   return {
     phase,
@@ -831,6 +847,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     history,
     writer,
     look,
+    fileChanged,
     markDirty,
     save,
     flush,

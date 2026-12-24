@@ -81,8 +81,9 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
 - When it can't merge, a banner offers **Compare**, **Use theirs** or **Keep mine** for the
   whole file: in **Source**, when you changed the front matter, and for a draft you restore
   after the file has changed.
-- If the editor is clean, an agent's change appears in place within about 3 seconds,
-  without moving your cursor. What changed is marked, block by block (in a list, item by
+- If the editor is clean, an agent's change appears in place as soon as it is written,
+  without moving your cursor. (On a machine other than the one that runs bb, it can take up to
+  10 seconds.) What changed is marked, block by block (in a list, item by
   item): new text in green, and what it replaced above it in red. **Keep** or **Undo** each
   one there, or go through them with the arrows in the bar at the bottom, which also has
   **Keep all** and **Undo all**.
@@ -188,6 +189,7 @@ How it works, with file references:
   and the code/Mermaid node view.
 - `opener/`: source resolution, plus the document session (autosave, compare-and-swap,
   polling, conflicts, drafts) and the card in the chat (`PlanCard.tsx`).
+- `watch/`: the server part that tells open editors when their file changes.
 - `agents/`: the `check` command, and what the commands for agents share.
 - `mentions/provider.ts`: documents attached with `@` in the chat.
 - `templates/documents.ts`: the document templates.

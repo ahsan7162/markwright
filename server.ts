@@ -1,5 +1,5 @@
 // The settings, the store of earlier versions, the changes agents suggest, the user's notes, and documents
-// attached with "@" in the chat. The editor reads and writes files itself,
+// attached with "@" in the chat, and word of files that change. The editor reads and writes files itself,
 // from the frontend, through useSdk().files with compare-and-swap.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { registerCheck } from "./agents/check";
@@ -7,6 +7,7 @@ import { registerHistory } from "./history/store";
 import { registerMentions } from "./mentions/provider";
 import { registerNotes } from "./notes/store";
 import { registerSuggestions } from "./suggestions/store";
+import { registerWatch } from "./watch/server";
 
 export default async function plugin(bb: BbPluginApi) {
   bb.settings.define({
@@ -21,5 +22,6 @@ export default async function plugin(bb: BbPluginApi) {
   // A plugin has one command line, so the other commands go with it.
   registerSuggestions(bb, database, { check: registerCheck(bb), done: registerNotes(bb, database) });
   registerMentions(bb);
+  registerWatch(bb);
   bb.log.info("loaded");
 }

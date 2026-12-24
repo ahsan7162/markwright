@@ -5,7 +5,7 @@ import { act, fireEvent, renderHook, screen } from "@testing-library/react";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import type { PluginFileOpenerProps } from "@get-bb/plugin-sdk/app";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AUTOSAVE_MS, MAX_POLL_MS, NUDGE_MS, POLL_MS, useDocumentSession, type WatchOptions, type Writer } from "../opener/document-session";
+import { AUTOSAVE_MS, LIVE_POLL_MS, MAX_POLL_MS, NUDGE_MS, POLL_MS, useDocumentSession, type WatchOptions, type Writer } from "../opener/document-session";
 import type { ResolvedFile } from "../opener/resolve-file";
 
 const file: ResolvedFile = {
@@ -330,6 +330,105 @@ describe("checking the disk for outside edits", () => {
   });
 });
 
+describe("a file the server watches", () => {
+  const tell = async (s: ReturnType<typeof setup>) => {
+    act(() => s.hook.result.current.fileChanged());
+    await elapse(0);
+  };
+
+  it("shows each change at once, and is otherwise read once a minute", async () => {
+    const s = setup("# Doc\n", { live: true });
+    await ready(s);
+    await elapse(FIVE_MINUTES);
+    expect(s.reads.length).toBe(8); // 31 without the watch
+    expect(s.subscribe).not.toHaveBeenCalled(); // an agent's own reports add nothing
+
+    s.agentWrites("# Doc\n\nOne.\n");
+    await tell(s);
+    expect(s.writer.applyExternal).toHaveBeenLastCalledWith("# Doc\n\nOne.\n", true);
+    s.agentWrites("# Doc\n\nTwo.\n"); // no wait between two
+    await tell(s);
+    expect(s.writer.applyExternal).toHaveBeenLastCalledWith("# Doc\n\nTwo.\n", true);
+
+    // The server's word was lost: the timer finds it.
+    await elapse(FIVE_MINUTES);
+    s.agentWrites("# Doc\n\nThree.\n");
+    await elapse(LIVE_POLL_MS);
+    expect(s.writer.applyExternal).toHaveBeenLastCalledWith("# Doc\n\nThree.\n", true);
+  });
+
+  it("looks once when the watch begins or ends, and then checks as often as before", async () => {
+    const s = setup();
+    await ready(s);
+    s.agentWrites("# Doc\n\nBefore the watch.\n");
+    s.hook.rerender({ live: true });
+    await elapse(0);
+    expect(s.writer.applyExternal).toHaveBeenLastCalledWith("# Doc\n\nBefore the watch.\n", true);
+    await elapse(FIVE_MINUTES);
+
+    s.agentWrites("# Doc\n\nThe connection is gone.\n");
+    s.hook.rerender({ live: false });
+    await elapse(0);
+    expect(s.writer.applyExternal).toHaveBeenLastCalledWith("# Doc\n\nThe connection is gone.\n", true);
+    s.reads.length = 0;
+    await elapse(FIVE_MINUTES);
+    expect(s.reads.length).toBe(31);
+    expect(s.subscribe).toHaveBeenCalled();
+  });
+
+  it("finds a change told of during a save, soon after it", async () => {
+    const s = setup("# Doc\n", { live: true });
+    await ready(s);
+    await elapse(FIVE_MINUTES);
+    let resolve = () => {};
+    const promise = new Promise<void>((done) => (resolve = done));
+    s.write.mockImplementationOnce(async () => {
+      await promise;
+      return { outcome: "written", sha256: "sha_mine", sizeBytes: 1 };
+    });
+    s.type("# Doc\n\nMine.\n");
+    await elapse(AUTOSAVE_MS);
+    s.agentWrites("# Doc\n\nMine.\n\nAgent.\n"); // right after the write, before its answer
+    await tell(s);
+    resolve();
+    await elapse(POLL_MS);
+    expect(s.writer.applyExternal).toHaveBeenLastCalledWith("# Doc\n\nMine.\n\nAgent.\n", true);
+  });
+
+  it("waits while the tab or the window is hidden, and looks when it shows again", async () => {
+    const s = setup("# Doc\n", { live: true });
+    await ready(s);
+    await elapse(FIVE_MINUTES);
+    s.reads.length = 0;
+    const hidden = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    s.agentWrites("# Doc\n\nWindow hidden.\n");
+    await tell(s);
+    expect(s.reads).toEqual([]);
+    hidden.mockRestore();
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    await elapse(0);
+    expect(s.writer.applyExternal).toHaveBeenLastCalledWith("# Doc\n\nWindow hidden.\n", true);
+
+    s.hook.rerender({ visible: false, live: false });
+    await elapse(0);
+    s.reads.length = 0;
+    await tell(s);
+    expect(s.reads).toEqual([]);
+  });
+
+  it("updates a file rich editing refused, still without a timer", async () => {
+    const s = setup(GATED, { live: true });
+    await ready(s, false);
+    await elapse(POLL_MS);
+    s.reads.length = 0;
+    await elapse(FIVE_MINUTES);
+    expect(s.reads).toEqual([]);
+    s.agentWrites("# Now plain\n");
+    await tell(s);
+    expect(s.hook.result.current.phase).toMatchObject({ kind: "ready", text: "# Now plain\n", gate: null });
+  });
+});
+
 describe("a check that overlaps a save", () => {
   it("is dropped, so it can't put the old text back", async () => {
     const s = setup();
@@ -387,6 +486,39 @@ describe("the opener's watch settings", () => {
     expect(await openWith("# Hello\n", true)).toBe(31);
     expect(await openWith("# Hello\n", false)).toBe(0);
     expect(await openWith(GATED, true)).toBe(0);
+  });
+
+  it("hears of a change to its own file from the server", async () => {
+    let content = "# Hello\n";
+    const read = vi.fn(async () => ({ content, contentEncoding: "utf8" as const, sha256: content, sizeBytes: content.length, path: "/repo/README.md" }));
+    const sdk = {
+      environments: { get: async () => ({ id: "env_1", hostId: "host_1", path: "/repo" }) },
+      files: { read, write: vi.fn(), createPreview: async () => ({ baseUrl: "http://127.0.0.1/preview/abc/" }) },
+    };
+    const app = await loadPluginApp(() => import("../app"));
+    const registration = app.fileOpeners.find((entry) => entry.id === "rich-markdown")!;
+    const watched = vi.fn(() => ({ live: true }));
+    const view = renderSlot(registration, { path: "README.md", source, Original, experimental_lineRange: null }, { sdk: sdk as never, tabVisible: true, rpc: { file_watch: watched } as never });
+    await elapse(1000);
+    expect(watched).toHaveBeenCalledTimes(1);
+    expect(watched.mock.calls[0]).toEqual([{ host: "host_1", path: "/repo/README.md" }]);
+    await elapse(FIVE_MINUTES);
+    read.mockClear();
+    content = "# Hello\n\nFrom an agent.\n";
+    await view.behavior.emitRealtime("file-changed", { host: "host_2", path: "/repo/README.md" });
+    await elapse(0);
+    expect(read).not.toHaveBeenCalled();
+    await view.behavior.emitRealtime("file-changed", { host: "host_1", path: "/repo/README.md" });
+    await elapse(0);
+    expect(screen.getByText("From an agent.")).toBeTruthy();
+
+    // Without the connection nobody can tell: back to every 10 s.
+    await view.behavior.setRealtimeConnectionState("reconnecting");
+    await elapse(FIVE_MINUTES);
+    read.mockClear();
+    await elapse(60_000);
+    expect(read).toHaveBeenCalledTimes(6);
+    view.lifecycle.unmount();
   });
 
   it("checks the disk when the pointer moves onto the panel", async () => {

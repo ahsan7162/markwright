@@ -17,6 +17,7 @@ import { describeChange, patchOf } from "./changes";
 import type { HistoryContract } from "../history/store";
 import { useNotes } from "../notes/use-notes";
 import { useSuggestion } from "../suggestions/use-suggestion";
+import { useFileWatch } from "../watch/use-file-watch";
 import { useDocumentSession, type SaveStatus, type Writer } from "./document-session";
 import { EarlierVersions } from "./EarlierVersions";
 import { MAX_QUOTE, NoteList, notesMessage, placeText, quoted } from "./Notes";
@@ -234,12 +235,16 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
   const settings = useSettings();
   const autosave = !settings.isLoading && settings.values?.autosave !== false;
   const rpc = useRpc<HistoryContract>();
+  const fileChanged = useRef(() => {});
+  const live = useFileWatch(file, visible, () => fileChanged.current());
   const session = useDocumentSession(sdk, file, autosave, {
     visible,
+    live,
     editingSource: mode === "source",
     projectId: source.projectId,
     keepVersion: ({ hostId, absPath }, text, kind, before) => rpc.call("history_add", { host: hostId, path: absPath, kind, text, before }),
   });
+  fileChanged.current = session.fileChanged;
   const { phase, status, conflict, draft, held, history } = session;
   const { suggestion, settle, remove } = useSuggestion(card ? null : file);
   const { notes, ...noteStore } = useNotes(card ? null : file);
