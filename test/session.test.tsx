@@ -32,8 +32,8 @@ function setup(initial = "# Doc\n") {
       text = next;
       act(() => hook.result.current.markDirty());
     },
-    agentWrites: (content: string) => {
-      disk = { content, sha256: "sha_agent" };
+    agentWrites: (content: string, sha256 = "sha_agent") => {
+      disk = { content, sha256 };
     },
   };
 }
@@ -53,6 +53,28 @@ describe("document session", () => {
     expect(s.write.mock.calls[0]![0]).toMatchObject({ hostId: "host_1", path: "/repo/README.md", rootPath: "/repo", expectedSha256: "sha_1", content: "# Doc\n\nEdited.\n" });
     await waitFor(() => expect(s.hook.result.current.status).toBe("saved"));
     expect(s.writer.saved).toHaveBeenCalledWith("# Doc\n\nEdited.\n");
+  });
+
+  it("knows the text at opening and before the last save, whoever changes the file", async () => {
+    const s = setup();
+    await ready(s);
+    const history = () => s.hook.result.current.history;
+    expect(history()).toEqual({ opened: "# Doc\n", beforeSave: null, now: "# Doc\n" });
+    s.type("# Doc 1\n");
+    await act(async () => s.hook.result.current.save());
+    s.type("# Doc 2\n");
+    await act(async () => s.hook.result.current.save());
+    expect(history()).toEqual({ opened: "# Doc\n", beforeSave: "# Doc 1\n", now: "# Doc 2\n" });
+    s.agentWrites("# Agent\n");
+    act(() => void window.dispatchEvent(new Event("focus")));
+    await waitFor(() => expect(history()).toEqual({ opened: "# Doc\n", beforeSave: null, now: "# Agent\n" }));
+
+    // Kept over an agent's version: that is what the save changed.
+    s.agentWrites("# Agent 2\n", "sha_agent_2");
+    s.type("# Mine\n");
+    await act(async () => s.hook.result.current.save());
+    await act(async () => s.hook.result.current.keepMine());
+    await waitFor(() => expect(history()).toEqual({ opened: "# Doc\n", beforeSave: "# Agent 2\n", now: "# Mine\n" }));
   });
 
   it("never overwrites an agent's change: conflict pauses autosave until the user picks", async () => {

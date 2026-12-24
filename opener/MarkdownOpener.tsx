@@ -9,6 +9,7 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { RichEditor } from "../editor/RichEditor";
 import { GATE_MESSAGES, openDocument } from "../fidelity/document";
+import { describeChange, patchOf } from "./changes";
 import { useDocumentSession, type SaveStatus, type Writer } from "./document-session";
 import { dirname, MARKDOWN_FILE, resolveFile, type ResolvedFile } from "./resolve-file";
 
@@ -20,30 +21,6 @@ const STATUS_TEXT: Record<SaveStatus, string> = {
   failed: "Save failed",
   held: "Not saved",
 };
-
-/** One hunk spanning every changed line, with 3 lines of context. bb's diff viewer accepts a bare hunk. */
-export function singleHunkPatch(before: string, after: string, path: string): string {
-  const a = before.split("\n");
-  const b = after.split("\n");
-  let start = 0;
-  while (start < a.length && start < b.length && a[start] === b[start]) start += 1;
-  let endA = a.length;
-  let endB = b.length;
-  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) {
-    endA -= 1;
-    endB -= 1;
-  }
-  const from = Math.max(0, start - 3);
-  const toA = Math.min(a.length, endA + 3);
-  const toB = Math.min(b.length, endB + 3);
-  const lines = [
-    ...a.slice(from, start).map((line) => ` ${line}`),
-    ...a.slice(start, endA).map((line) => `-${line}`),
-    ...b.slice(start, endB).map((line) => `+${line}`),
-    ...a.slice(endA, toA).map((line) => ` ${line}`),
-  ];
-  return `--- a/${path}\n+++ b/${path}\n@@ -${from + 1},${toA - from} +${from + 1},${toB - from} @@\n${lines.join("\n")}\n`;
-}
 
 /** Resolve `./x/../y.md` against a folder, refusing to climb above the first segment. */
 function joinRelative(folder: string, relative: string): string | null {
@@ -116,11 +93,14 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
   const [sourceSeed, setSourceSeed] = useState("");
   const [comparing, setComparing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  /** Which changes are shown: those of the last save, or all since the file was opened. */
+  const [changes, setChanges] = useState<"save" | "opened" | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     setFile(null);
     setProblem(null);
+    setChanges(null);
     resolveFile(sdk, source, path).then(
       (resolved) => !cancelled && setFile(resolved),
       (cause: unknown) => !cancelled && setProblem(cause instanceof Error ? cause.message : String(cause)),
@@ -147,7 +127,10 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
 
   const visible = useTabVisible();
   const session = useDocumentSession(sdk, file, true, { visible, editingSource: mode === "source", projectId: source.projectId });
-  const { phase, status, conflict, draft, held } = session;
+  const { phase, status, conflict, draft, held, history } = session;
+  const lastSave = useMemo(() => (history.beforeSave === null ? null : describeChange(history.beforeSave, history.now)), [history]);
+  const shownFrom = changes === "save" ? history.beforeSave : history.opened;
+  const patch = useMemo(() => (changes && shownFrom !== null && shownFrom !== history.now ? patchOf(shownFrom, history.now, path) : null), [changes, shownFrom, history.now, path]);
 
   const previewRef = useRef(previewBase);
   previewRef.current = previewBase;
@@ -235,18 +218,25 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
       }}
     >
       <div className="flex items-center gap-3 border-b border-border px-4 py-2">
-        <div className="min-w-0 flex-1">{header}</div>
-        <span
-          className={`text-xs ${status === "conflict" || status === "failed" || status === "held" ? "text-destructive" : "text-muted-foreground"}`}
-          aria-live="polite"
-        >
-          {gated && mode === "rich" ? "Read-only preview" : STATUS_TEXT[status]}
+        <div className="min-w-20 flex-1">{header}</div>
+        {/* Always the same elements, for the same reason as Save below. */}
+        <span aria-live="polite" className="flex min-w-0">
+          <button
+            type="button"
+            disabled={history.beforeSave === null && history.opened === history.now}
+            aria-expanded={changes !== null}
+            title={status === "saved" && lastSave ? `Saved: ${lastSave.summary}\n${lastSave.example}\n\nClick to see what changed` : "See what changed"}
+            onClick={() => setChanges((shown) => (shown ? null : history.beforeSave === null ? "opened" : "save"))}
+            className={`truncate rounded text-xs enabled:hover:underline ${status === "conflict" || status === "failed" || status === "held" ? "text-destructive" : "text-muted-foreground"}`}
+          >
+            {gated && mode === "rich" ? "Read-only preview" : status === "saved" && lastSave ? `Saved: ${lastSave.summary}` : STATUS_TEXT[status]}
+          </button>
         </span>
         {/* Hidden, not removed, while saved: on a long page, every element added or removed makes bb restyle the whole page. */}
         <button type="button" className={action} onClick={saveNow} title="Save (⌘S)" hidden={status !== "unsaved" && status !== "failed"}>
           Save
         </button>
-        <div role="group" aria-label="View" className="flex overflow-hidden rounded border border-border text-xs">
+        <div role="group" aria-label="View" className="flex shrink-0 overflow-hidden rounded border border-border text-xs">
           <button type="button" aria-pressed={mode === "rich"} onClick={() => (mode === "source" ? toRich() : undefined)} className="px-2 py-0.5 aria-pressed:bg-state-active">
             Rich
           </button>
@@ -258,6 +248,26 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
           ↗
         </button>
       </div>
+
+      {changes ? (
+        <div className="max-h-[40vh] shrink-0 overflow-auto border-b border-border" role="region" aria-label="What changed">
+          <div className="flex items-center gap-2 px-4 py-2 text-xs">
+            <div role="group" aria-label="Changes" className="flex overflow-hidden rounded border border-border">
+              <button type="button" aria-pressed={changes === "save"} disabled={history.beforeSave === null} onClick={() => setChanges("save")} className="px-2 py-0.5 disabled:opacity-50 aria-pressed:bg-state-active">
+                Last save
+              </button>
+              <button type="button" aria-pressed={changes === "opened"} onClick={() => setChanges("opened")} className="px-2 py-0.5 aria-pressed:bg-state-active">
+                Since I opened this file
+              </button>
+            </div>
+            <span className="flex-1" />
+            <button type="button" className={action} onClick={() => setChanges(null)}>
+              Close
+            </button>
+          </div>
+          {patch ? <Diff patch={patch} path={path} /> : <p className="px-4 pb-2 text-xs text-muted-foreground">{shownFrom === null ? "The file was changed outside Markwright since the last save." : "Nothing has changed."}</p>}
+        </div>
+      ) : null}
 
       {conflict ? (
         <Banner tone="warning">
@@ -280,7 +290,7 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
       {conflict && comparing && conflict.diskText !== null ? (
         <div className="max-h-[40vh] overflow-auto border-b border-border">
           <p className="px-4 pt-2 text-xs text-muted-foreground">Lines marked + are your unsaved version; − is what's on disk now.</p>
-          <Diff patch={singleHunkPatch(conflict.diskText, conflict.mine, path)} path={path} />
+          <Diff patch={patchOf(conflict.diskText, conflict.mine, path)} path={path} />
         </div>
       ) : null}
       {held && mode === "rich" ? (
@@ -305,7 +315,7 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
       {held && !conflict && comparing && mode === "rich" ? (
         <div className="max-h-[40vh] overflow-auto border-b border-border">
           <p className="px-4 pt-2 text-xs text-muted-foreground">Lines marked + are what would be written; − is what's in the file now.</p>
-          <Diff patch={singleHunkPatch(held.before, held.text, path)} path={path} />
+          <Diff patch={patchOf(held.before, held.text, path)} path={path} />
         </div>
       ) : null}
       {draft && !conflict && !held ? (

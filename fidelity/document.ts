@@ -770,6 +770,12 @@ function dropEscapes(markdown: string, node: PMNode, codec: MarkdownCodec, conte
 /** The most cells an exact longest-common-subsequence table may have (256 KB, about 255 × 255 blocks). */
 export const MAX_LCS_CELLS = 1 << 16;
 
+/** A node, or anything else that can be compared like one (../opener/changes.ts). */
+export interface Matchable {
+  eq(other: Matchable): boolean;
+  toJSON(): unknown;
+}
+
 interface Gap {
   oLo: number;
   oHi: number;
@@ -790,7 +796,7 @@ interface Gap {
  * identity; a structural key is the fallback. Time and memory stay near linear: no
  * table is ever larger than MAX_LCS_CELLS.
  */
-export function matchNodes(original: readonly PMNode[], current: readonly PMNode[]): number[] {
+export function matchNodes(original: readonly Matchable[], current: readonly Matchable[]): number[] {
   const result = new Array<number>(current.length).fill(-1);
   const work: Gap[] = [{ oLo: 0, oHi: original.length, cLo: 0, cHi: current.length, byIdentity: true }];
   for (let gap = work.pop(); gap; gap = work.pop()) {
@@ -823,7 +829,7 @@ export function matchNodes(original: readonly PMNode[], current: readonly PMNode
 }
 
 /** Exact longest common subsequence of a gap small enough for a table. */
-function matchExactly(original: readonly PMNode[], current: readonly PMNode[], gap: Gap, result: number[]): void {
+function matchExactly(original: readonly Matchable[], current: readonly Matchable[], gap: Gap, result: number[]): void {
   const n = gap.oHi - gap.oLo;
   const m = gap.cHi - gap.cLo;
   const width = m + 1;
@@ -848,9 +854,9 @@ function matchExactly(original: readonly PMNode[], current: readonly PMNode[], g
 }
 
 // Nodes never change, so a node's key never does either.
-const structureKeys = new WeakMap<PMNode, string>();
+const structureKeys = new WeakMap<Matchable, string>();
 
-function structureKey(node: PMNode): string {
+function structureKey(node: Matchable): string {
   let key = structureKeys.get(node);
   if (key === undefined) {
     key = JSON.stringify(node.toJSON());
@@ -859,10 +865,10 @@ function structureKey(node: PMNode): string {
   return key;
 }
 
-const keyOf = (byIdentity: boolean): ((node: PMNode) => unknown) => (byIdentity ? (node) => node : structureKey);
+const keyOf = (byIdentity: boolean): ((node: Matchable) => unknown) => (byIdentity ? (node) => node : structureKey);
 
 /** Equal pairs [original, current] whose key occurs once on each side, longest run in order. */
-function uniquePairs(original: readonly PMNode[], current: readonly PMNode[], gap: Gap): Array<[number, number]> {
+function uniquePairs(original: readonly Matchable[], current: readonly Matchable[], gap: Gap): Array<[number, number]> {
   const key = keyOf(gap.byIdentity);
   const inOriginal = new Map<unknown, number>();
   for (let o = gap.oLo; o < gap.oHi; o += 1) {
@@ -904,7 +910,7 @@ function longestIncreasing(pairs: ReadonlyArray<[number, number]>): Array<[numbe
 }
 
 /** A large gap with no unique blocks: match each current block to the next equal original one. */
-function matchGreedily(original: readonly PMNode[], current: readonly PMNode[], gap: Gap, result: number[]): void {
+function matchGreedily(original: readonly Matchable[], current: readonly Matchable[], gap: Gap, result: number[]): void {
   const at = new Map<string, number[]>();
   for (let o = gap.oLo; o < gap.oHi; o += 1) {
     const k = structureKey(original[o]!);

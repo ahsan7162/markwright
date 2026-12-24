@@ -80,6 +80,15 @@ export interface Conflict {
   mine: string;
 }
 
+/** The file's text over time, to show what changed. */
+export interface History {
+  /** When it was opened. */
+  opened: string;
+  /** Before the last save. Null when there was none, or something else changed the file since. */
+  beforeSave: string | null;
+  now: string;
+}
+
 interface Draft {
   text: string;
   baseSha: string;
@@ -131,6 +140,8 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
   /** The unsaved text is in localStorage, too. */
   const [draftKept, setDraftKept] = useState(true);
 
+  const [history, setHistory] = useState<History>({ opened: "", beforeSave: null, now: "" });
+
   const writer = useRef<Writer | null>(null);
   const sha = useRef<string | null>(null); // the disk version our edits are based on
   const savedText = useRef(""); // the text known to be on disk at `sha`
@@ -169,6 +180,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
         if (cancelled || !result) return;
         sha.current = result.sha256;
         savedText.current = result.content;
+        setHistory({ opened: result.content, beforeSave: null, now: result.content });
         dirty.current = false;
         setStatus("saved");
         setHeld(null);
@@ -230,8 +242,10 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
             expectedSha256: overwrite ? overwrite.expectedSha256 : sha.current,
           });
           if (result.outcome === "written") {
+            const beforeSave = conflictRef.current?.diskText ?? savedText.current;
             sha.current = result.sha256;
             savedText.current = text;
+            setHistory(({ opened }) => ({ opened, beforeSave, now: text }));
             setConflict(null);
             setHeld(null);
             clearDraft(file);
@@ -315,6 +329,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     }
     sha.current = result.sha256;
     savedText.current = result.content;
+    setHistory(({ opened }) => ({ opened, beforeSave: null, now: result.content }));
     if (!writer.current?.applyExternal(result.content)) mount(result.content);
     return true;
   }, [file, read, mount]);
@@ -460,6 +475,8 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     epoch.current += 1;
     sha.current = disk.diskSha;
     savedText.current = disk.diskText;
+    const now = disk.diskText;
+    setHistory(({ opened }) => ({ opened, beforeSave: null, now }));
     dirty.current = false;
     setConflict(null);
     setHeld(null);
@@ -511,6 +528,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     draft,
     draftKept,
     held,
+    history,
     writer,
     look,
     markDirty,

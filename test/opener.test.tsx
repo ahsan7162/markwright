@@ -68,7 +68,7 @@ describe("file opener", () => {
     expect(await view.findByText("Unsaved")).toBeTruthy();
     expect(view.getByRole("button", { name: "Save" })).toBe(save);
     await waitFor(() => expect(write).toHaveBeenCalledTimes(1), { timeout: AUTOSAVE_MS + 2000 });
-    await waitFor(() => expect(view.getByText("Saved")).toBeTruthy());
+    await waitFor(() => expect(view.getByText("Saved: 1 line changed")).toBeTruthy());
     expect(write).toHaveBeenCalledWith(expect.objectContaining({ content: "# Hello\n\nSome text. More.\n" }));
     expect(view.queryByRole("button", { name: "Save" })).toBeNull();
     expect(save.isConnected && save.hidden).toBe(true);
@@ -101,8 +101,35 @@ describe("file opener", () => {
     await view.findByText(/can't be saved exactly/, undefined, { timeout: AUTOSAVE_MS + 2000 });
     act(() => view.getByRole("button", { name: "Save anyway" }).click());
     await waitFor(() => expect(write).toHaveBeenCalledWith(expect.objectContaining({ content: "1. one\n\n1. two\n" })));
-    await waitFor(() => expect(view.getByText("Saved")).toBeTruthy());
+    await waitFor(() => expect(view.getByText("Saved: 1 line removed")).toBeTruthy());
     expect(editor.state.doc.childCount).toBe(1); // one list now, as in the file
+    view.lifecycle.unmount();
+  });
+
+  it("shows what the last save changed, and all since the file was opened", async () => {
+    const { sdk } = fakes("# Hello\n\nSome text.\n");
+    const view = renderSlot(await opener(), { path: "README.md", source, Original, experimental_lineRange: null }, { sdk: sdk as never });
+    await view.findByText("Hello");
+    const { editor } = view.getByLabelText("Document") as HTMLElement & { editor: Editor };
+    const note = view.getByText("Saved").closest("button")!;
+    expect(note.disabled).toBe(true);
+    const type = (text: string, at: number) => act(() => editor.view.dispatch(editor.state.tr.insertText(text, at)));
+    type(" there", 6);
+    await view.findByText("Saved: 1 line changed", undefined, { timeout: AUTOSAVE_MS + 2000 });
+    expect(note.title).toContain("− # Hello\n+ # Hello there");
+    type(" More.", editor.state.doc.content.size - 1);
+    await waitFor(() => expect(note.title).toContain("− Some text.\n+ Some text. More."), { timeout: AUTOSAVE_MS + 2000 });
+
+    expect(view.queryByRole("region", { name: "What changed" })).toBeNull();
+    act(() => note.click());
+    const shown = () => view.getByRole("region", { name: "What changed" }).textContent;
+    expect(shown()).toContain("+Some text. More.");
+    expect(shown()).not.toContain("+# Hello there");
+    act(() => view.getByRole("button", { name: "Since I opened this file" }).click());
+    expect(shown()).toContain("+# Hello there");
+    expect(shown()).toContain("+Some text. More.");
+    act(() => view.getByRole("button", { name: "Close" }).click());
+    expect(view.queryByRole("region", { name: "What changed" })).toBeNull();
     view.lifecycle.unmount();
   });
 
