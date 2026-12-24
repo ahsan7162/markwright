@@ -16,7 +16,7 @@ const file: ResolvedFile = {
   target: { kind: "workspace", environmentId: "env_1", path: "README.md" },
 };
 
-const GATED = "Text.\n\n<Chart />\n"; // MDX turns rich editing off
+const GATED = "Text.\n\n<Chart data={rows} />\n"; // MDX turns rich editing off
 const FIVE_MINUTES = 5 * 60_000;
 
 type Listener = (event: unknown) => void;

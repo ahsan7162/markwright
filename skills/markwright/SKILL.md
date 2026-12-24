@@ -35,7 +35,8 @@ file on disk stays plain Markdown, and a save rewrites only the blocks they chan
 The editor opens these files read-only in bb's normal preview (the user can still
 edit the source):
 
-- MDX/JSX (`import`/`export` lines, `<Component />`).
+- MDX: `import`/`export` statements, or components with `{…}` attributes (`<Chart data={rows} />`).
+  A plain capitalised tag such as `<Note>` is fine: it is kept as raw HTML.
 - Files larger than 2 MB.
 
 Prefer the editable forms when you create or restructure a document the user will edit.

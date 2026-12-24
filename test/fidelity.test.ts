@@ -3,6 +3,7 @@ import { Fragment, type Node as PMNode } from "@tiptap/pm/model";
 import { describe, expect, it } from "vitest";
 import { contentNodes, MAX_RICH_BYTES, openDocument, saveDocument, sharedCodec, type Baseline } from "../fidelity/document";
 import { splitFile } from "../fidelity/text";
+import { typeAtEnd } from "./edit";
 
 const dir = `${process.cwd()}/test/corpus/`;
 const files = readdirSync(dir).filter((name) => name.endsWith(".md")).sort();
@@ -54,6 +55,47 @@ describe("eligibility gate", () => {
   it("names why a file is gated", () => {
     expect(openDocument("x".repeat(2 * 1024 * 1024 + 1))).toEqual({ ok: false, reason: "too-large" });
     expect(openDocument("import X from 'y'\n\n<X />\n")).toEqual({ ok: false, reason: "mdx" });
+  });
+
+  it.each([
+    'import "./styles.css"',
+    "import React, { useState as s } from 'react';\nimport X from 'y'",
+    "import {\n  Tabs,\n  Tab,\n} from '@/components'",
+    "import * as icons from 'icons'",
+    "import type { Props } from './types'",
+    "export const meta = { title: 'Hi' }",
+    "export default function Layout({ children }) {",
+    "export default ({ children }) => <div>{children}</div>",
+    "export { a, b } from './c'",
+    "export * from './c'",
+    "<Chart data={rows} />",
+    "- see <Chart title='x' {...props} />",
+  ])("reads as MDX: %s", (code) => {
+    expect(openDocument(`# Doc\n\n${code}\n\nText.\n`)).toEqual({ ok: false, reason: "mdx" });
+  });
+
+  it.each([
+    "import the data from 'Excel' first",
+    "import data from Excel, then check it.",
+    "To begin,\nimport X from 'y'",
+    "export const correctness matters.",
+    "export default settings to a file.",
+    "export function names, then class names (all of them).",
+    "important: read this",
+    "- export * from the menu",
+    "One.<Br>Two.",
+    "Returns a Promise<Foo>, or List<T> of Map<K, V>.",
+    "<Note>\n\nBe **careful**.\n\n</Note>",
+    '<Tabs value="a">\n<Tab />\n</Tabs>',
+    "<!-- <Chart data={rows} /> -->",
+    "Write `<Chart data={rows} />`.",
+    "```js\nimport X from 'y'\n```",
+  ])("doesn't read as MDX, and saves around it: %s", (markdown) => {
+    const text = `# Doc\n\n${markdown}\n\nText.\n`;
+    const opened = openDocument(text);
+    if (!opened.ok) throw new Error(opened.reason);
+    expect(saveDocument(opened.doc, opened.baseline)).toBe(text);
+    expect(typeAtEnd(`Text X\n\n${markdown}\n`, " edited")).toBe(`Text X edited\n\n${markdown}\n`);
   });
 });
 

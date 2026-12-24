@@ -261,15 +261,26 @@ function utf8Length(text: string): number {
   return text.length * 3 <= MAX_RICH_BYTES ? text.length : new TextEncoder().encode(text).length;
 }
 
+// A whole statement, so not a paragraph that only starts with the word: "import data from Excel".
+const IMPORT = /^import\s+(?:type\s+)?(?:(?:[\w$]+|\{[^{}]*\}|\*\s+as\s+[\w$]+)(?:\s*,\s*(?:\{[^{}]*\}|\*\s+as\s+[\w$]+))?\s*from\s*)?(?:"[^"\n]+"|'[^'\n]+')[ \t]*(?:;|$)/m;
+const EXPORT =
+  /^export\s+(?:(?:const|let|var)\s+[\w$]+\s*(?::[^=\n]+)?=|(?:default\s+)?(?:async\s+)?function\b[\s*]*(?:[\w$]+\s*)?\(|(?:default\s+)?class\b[^\n{]*\{|default\s+(?:[({[]|[\w$.]+[ \t]*(?:[;(]|=>))|\{[^{}]*\}[ \t]*(?:;|$|from\s*["'])|\*\s*(?:as\s+[\w$]+\s*)?from\s*["'])/m;
+/** `<Chart data={rows}` or `<Chart {...props}`: only JSX has these. */
+const JSX_ATTRIBUTE = /<[A-Z][\w.]*\s(?:[^<>]*\s)?(?:[\w:-]+=\{|\{\s*\.\.\.)/;
+
+/**
+ * Whether the file is really MDX, where editing the text around the code could break it. A
+ * capitalised tag alone doesn't make it so: `Promise<Foo>` and `<Note>` are kept as raw HTML.
+ */
 function unsupportedReason(tokens: LexToken[]): GateReason | null {
+  if (tokens.some(({ type, raw }) => type === "paragraph" && (raw.startsWith("import") ? IMPORT : EXPORT).exec(raw)?.index === 0)) return "mdx";
   const prose = withoutCodeSpans(
     tokens
       .filter((token) => token.type !== "code")
       .map((token) => token.raw)
       .join(""),
   );
-  if (/^(?:import|export)\s/m.test(prose) || /<[A-Z][A-Za-z0-9]*[\s/>]/.test(prose)) return "mdx";
-  return null;
+  return JSX_ATTRIBUTE.test(prose.replace(/<!--[\s\S]*?-->/g, "")) ? "mdx" : null;
 }
 
 /** Work already done for this text, so opening it again repeats none of it. */

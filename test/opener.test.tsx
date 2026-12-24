@@ -107,7 +107,7 @@ describe("file opener", () => {
   });
 
   it("falls back to bb's preview for a gated file and says why", async () => {
-    const { sdk, write } = fakes("Text.\n\n<Chart />\n");
+    const { sdk, write } = fakes("Text.\n\n<Chart data={rows} />\n");
     const view = renderSlot(await opener(), { path: "notes.md", source, Original, experimental_lineRange: null }, { sdk: sdk as never });
     expect(await view.findByText("BB PREVIEW")).toBeTruthy();
     expect(view.getByText(/this file contains MDX/)).toBeTruthy();

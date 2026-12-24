@@ -73,13 +73,14 @@ around them. To change one, switch to **Source**:
 - reference-style links (`[text][docs]`, `[docs]: https://…`)
 - footnotes (`[^1]`, `[^1]: …`)
 - `$$` math blocks (math inside a line, such as `$x_1$`, is plain text you can edit)
-- raw HTML (`<p align>`, `<img width>`, comments)
+- raw HTML (`<p align>`, `<img width>`, comments), and capitalised tags such as `<Note>`
 - any other block that doesn't read back the same after the editor writes it
 
 A few files still open read-only, in bb's normal preview with a one-line reason and an
 **Edit source** button:
 
-- MDX/JSX
+- MDX: `import`/`export` statements, or components with `{…}` attributes, such as
+  `<Chart data={rows} />`
 - files over 2 MB
 - the rare file whose blocks the editor can't match to their source
 
