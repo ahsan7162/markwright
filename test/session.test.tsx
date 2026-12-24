@@ -25,9 +25,12 @@ function setup(initial = "# Doc\n", autosave = true) {
   const sdk = { files: { read, write } } as never;
   let text = initial;
   const writer: Writer = { getText: () => text, applyExternal: vi.fn(() => true), saved: vi.fn() };
-  const hook = renderHook((props: { file: ResolvedFile; autosave: boolean }) => useDocumentSession(sdk, props.file, props.autosave), { initialProps: { file, autosave } });
+  const keepVersion = vi.fn(async (_file: ResolvedFile, _text: string, _kind: string, _before: boolean): Promise<unknown> => null);
+  const hook = renderHook((props: { file: ResolvedFile; autosave: boolean }) => useDocumentSession(sdk, props.file, props.autosave, { keepVersion }), { initialProps: { file, autosave } });
   return {
     hook,
+    keepVersion,
+    kept: () => keepVersion.mock.calls.map(([, text, kind]) => `${kind}: ${text.trim()}`),
     read,
     write,
     writer,
@@ -255,6 +258,81 @@ describe("document session", () => {
       s.type("# Doc\n\nMine.\n");
       await waitFor(() => expect(s.hook.result.current.conflict).toMatchObject(missing), { timeout: AUTOSAVE_MS + 1000 });
       expect(s.hook.result.current.status).toBe("conflict");
+    });
+  });
+
+  describe("earlier versions", () => {
+    const save = (s: ReturnType<typeof setup>) => act(async () => s.hook.result.current.save());
+
+    it("keeps nothing of a file that is only read, and the text before and after each save", async () => {
+      const s = setup();
+      await ready(s);
+      expect(s.kept()).toEqual([]);
+      s.type("# Doc 1\n");
+      await save(s);
+      s.type("# Doc 2\n");
+      await save(s);
+      await waitFor(() => expect(s.kept()).toEqual(["outside: # Doc", "you: # Doc 1", "you: # Doc 2"]));
+      s.type("# Doc 3\n");
+      s.hook.unmount();
+      await waitFor(() => expect(s.kept().at(-1)).toBe("you: # Doc 3"));
+      expect(s.keepVersion.mock.calls.every(([of]) => of === file)).toBe(true);
+    });
+
+    it("keeps an agent's version, also when the user picks a side", async () => {
+      const s = setup();
+      await ready(s);
+      s.agentWrites("# Agent 1\n", "sha_a1");
+      act(() => void window.dispatchEvent(new Event("focus")));
+      await waitFor(() => expect(s.kept()).toEqual(["outside: # Doc", "outside: # Agent 1"]));
+      s.agentWrites("# Agent 2\n", "sha_a2");
+      s.type("# Mine\n");
+      await save(s);
+      expect(s.hook.result.current.status).toBe("conflict");
+      await act(async () => s.hook.result.current.keepMine());
+      await waitFor(() => expect(s.kept().slice(2)).toEqual(["outside: # Agent 2", "you: # Mine"]));
+      // Every version an agent writes while the user decides, not just the last one.
+      s.agentWrites("# Agent 3\n", "sha_a3");
+      s.type("# Mine 2\n");
+      await save(s);
+      s.agentWrites("# Agent 4\n", "sha_a4");
+      act(() => void window.dispatchEvent(new Event("focus")));
+      await waitFor(() => expect(s.hook.result.current.conflict?.diskText).toBe("# Agent 4\n"));
+      act(() => s.hook.result.current.takeTheirs());
+      const last = s.keepVersion.mock.calls.slice(4).filter(([, , , before]) => !before);
+      await waitFor(() => expect(s.kept().slice(-2)).toEqual(["unsaved: # Mine 2", "outside: # Agent 4"]));
+      expect(last.map(([, text]) => text.trim())).toEqual(["# Agent 3", "# Agent 4"]);
+      expect(s.keepVersion.mock.calls.filter(([, , , before]) => before).map(([, text]) => text.trim())).toEqual(["# Doc", "# Mine"]);
+    });
+
+    it("goes back to a version, and keeps the unsaved text it replaces", async () => {
+      const s = setup();
+      await ready(s);
+      s.type("# Unsaved\n");
+      await act(async () => s.hook.result.current.restoreVersion("# Old\n"));
+      expect(s.hook.result.current).toMatchObject({ status: "unsaved", phase: { text: "# Old\n" } });
+      s.writer.getText = () => "# Old\n"; // what the new editor says
+      await save(s);
+      expect(s.write.mock.lastCall![0]).toMatchObject({ content: "# Old\n", expectedSha256: "sha_1" });
+      s.writer.getText = () => "# Next\n";
+      act(() => s.hook.result.current.markDirty());
+      await save(s);
+      await waitFor(() => expect(s.kept()).toEqual(["outside: # Doc", "unsaved: # Unsaved", "outside: # Doc", "restored: # Old", "you: # Next"]));
+    });
+
+    it("saves all the same when the history fails", async () => {
+      const s = setup();
+      await ready(s);
+      s.keepVersion.mockImplementation(() => {
+        throw new Error("no database");
+      });
+      s.type("# Doc 1\n");
+      await save(s);
+      expect(s.hook.result.current.status).toBe("saved");
+      s.keepVersion.mockReturnValue(new Promise(() => {})); // never answers
+      s.type("# Doc 2\n");
+      await save(s);
+      expect([s.hook.result.current.status, s.write.mock.lastCall![0].content]).toEqual(["saved", "# Doc 2\n"]);
     });
   });
 

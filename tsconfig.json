@@ -25,6 +25,7 @@
     "app.tsx",
     "editor",
     "fidelity",
+    "history",
     "opener",
     "templates",
     "test",

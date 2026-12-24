@@ -11,6 +11,7 @@
 - A save rewrites only the blocks you changed. Untouched blocks keep their exact bytes, including list markers, table padding, front matter, raw HTML and line endings, so git diffs stay small. What you edit or add follows the file's own style, such as `*` bullets or `_italic_`. Opening a file never writes to it.
 - Autosave runs 800 ms after you stop typing, and ⌘S saves at once. The header then says what changed ("Saved: 1 line changed"); click it to see the change, or all changes since you opened the file.
 - Prefer to save by hand? Turn **Save automatically** off in the plugin's settings. A file then changes only when you press **Save** or ⌘S, and **Discard** throws unsaved changes away.
+- **History** (the clock in the header) lists earlier versions of the file, yours and those agents wrote while it was open. Compare one with the file as it is now, and go back to it. Versions stay on the machine that runs bb, for up to 30 days.
 - Every save is read back first. A change Markdown can't hold exactly isn't written until you choose: **Undo**, **Edit source** or **Save anyway**.
 - Every write checks the file's hash first. If an agent changed the file while you had unsaved edits, autosave pauses and a banner offers **Compare** (a diff of both versions), **Use theirs** or **Keep mine**. If you have no unsaved edits, the agent's change appears in place without moving your cursor.
 - If the file is moved or deleted while it is open, saving stops and a banner offers **Save a copy** or **Put it back here**.
@@ -23,7 +24,7 @@ A file the editor can't save back exactly even so opens in bb's normal preview, 
 
 ## Requirements
 
-bb 0.49 or later. The editor reads and writes files on the machine they belong to through bb's own file API. It needs no account, API key or external service, and sends nothing off the machine.
+bb 0.49 or later. The editor reads and writes files on the machine they belong to through bb's own file API. It needs no account, API key or external service. The only copies it makes are your unsaved drafts and the earlier versions under **History**, which are kept on your own machines: a file on another machine has its versions on the one that runs bb.
 
 The bundled agent skill tells agents which Markdown stays editable, such as callouts, `mermaid` fences and pipe tables, and which turns rich editing off.
 

@@ -4,6 +4,7 @@ import {
   experimental_FileLink as FileLink,
   experimental_useTabVisible,
   useBbNavigate,
+  useRpc,
   useSettings,
   useSdk,
   type PluginFileOpenerProps,
@@ -11,7 +12,9 @@ import {
 import { RichEditor } from "../editor/RichEditor";
 import { GATE_MESSAGES, openDocument } from "../fidelity/document";
 import { describeChange, patchOf } from "./changes";
+import type { HistoryContract } from "../history/store";
 import { useDocumentSession, type SaveStatus, type Writer } from "./document-session";
+import { EarlierVersions } from "./EarlierVersions";
 import { dirname, fileAt, MARKDOWN_FILE, resolveFile, shownPath, type ResolvedFile } from "./resolve-file";
 
 const STATUS_TEXT: Record<SaveStatus, string> = {
@@ -172,8 +175,8 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
   const [sourceSeed, setSourceSeed] = useState({ mountId: -1, text: "" });
   const [comparing, setComparing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  /** Which changes are shown: those of the last save, or all since the file was opened. */
-  const [changes, setChanges] = useState<"save" | "opened" | null>(null);
+  /** Which changes are shown: those of the last save, all since the file was opened, or since an earlier version. */
+  const [changes, setChanges] = useState<"save" | "opened" | "earlier" | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -207,7 +210,13 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
   const visible = useTabVisible();
   const settings = useSettings();
   const autosave = !settings.isLoading && settings.values?.autosave !== false;
-  const session = useDocumentSession(sdk, file, autosave, { visible, editingSource: mode === "source", projectId: source.projectId });
+  const rpc = useRpc<HistoryContract>();
+  const session = useDocumentSession(sdk, file, autosave, {
+    visible,
+    editingSource: mode === "source",
+    projectId: source.projectId,
+    keepVersion: ({ hostId, absPath }, text, kind, before) => rpc.call("history_add", { host: hostId, path: absPath, kind, text, before }),
+  });
   const { phase, status, conflict, draft, held, history } = session;
   // By hand, a draft is simply the text not saved yet: go on with it, or new typing would replace it.
   const goOn = !settings.isLoading && !autosave && phase.kind === "ready" && status === "saved" && draft !== null && !draft.discarded;
@@ -215,9 +224,15 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
     if (goOn) session.restoreDraft();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [goOn]);
+  // Restored text that rich editing refuses: only the source view can edit it. The rich
+  // editor before it is gone, and a save would still take that one's text.
+  const sourceOnly = phase.kind === "ready" && phase.gate !== null && phase.startDirty;
+  useEffect(() => {
+    if (sourceOnly) setMode("source");
+  }, [sourceOnly]);
   const lastSave = useMemo(() => (history.beforeSave === null ? null : describeChange(history.beforeSave, history.now)), [history]);
   const shownFrom = changes === "save" ? history.beforeSave : history.opened;
-  const patch = useMemo(() => (changes && shownFrom !== null && shownFrom !== history.now ? patchOf(shownFrom, history.now, path) : null), [changes, shownFrom, history.now, path]);
+  const patch = useMemo(() => (changes && changes !== "earlier" && shownFrom !== null && shownFrom !== history.now ? patchOf(shownFrom, history.now, path) : null), [changes, shownFrom, history.now, path]);
 
   const previewRef = useRef(previewBase);
   previewRef.current = previewBase;
@@ -310,7 +325,7 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
         }
       }}
     >
-      <div className="flex items-center gap-3 border-b border-border px-4 py-2">
+      <div className="flex items-center gap-2 border-b border-border px-4 py-2">
         <div className="min-w-20 flex-1">{header}</div>
         {/* Always the same elements, for the same reason as Save below. */}
         <span aria-live="polite" className="flex min-w-0">
@@ -331,6 +346,12 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
         </button>
         <button type="button" className={action} onClick={session.discard} title="Throw away your unsaved changes" hidden={autosave || (status !== "unsaved" && status !== "failed" && status !== "held")}>
           Discard
+        </button>
+        <button type="button" className={action} aria-label="History" aria-expanded={changes === "earlier"} title="History: see earlier versions of this file" onClick={() => setChanges((shown) => (shown === "earlier" ? null : "earlier"))}>
+          <svg aria-hidden viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className="h-4 w-3">
+            <circle cx="8" cy="8" r="6.5" />
+            <path d="M8 4.5V8l2.5 1.5" />
+          </svg>
         </button>
         <div role="group" aria-label="View" className="flex shrink-0 overflow-hidden rounded border border-border text-xs">
           <button type="button" aria-pressed={mode === "rich"} onClick={() => (mode === "source" ? toRich() : undefined)} className="px-2 py-0.5 aria-pressed:bg-state-active">
@@ -355,13 +376,28 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
               <button type="button" aria-pressed={changes === "opened"} onClick={() => setChanges("opened")} className="px-2 py-0.5 aria-pressed:bg-state-active">
                 Since I opened this file
               </button>
+              <button type="button" aria-pressed={changes === "earlier"} onClick={() => setChanges("earlier")} className="px-2 py-0.5 aria-pressed:bg-state-active">
+                Earlier versions
+              </button>
             </div>
             <span className="flex-1" />
             <button type="button" className={action} onClick={() => setChanges(null)}>
               Close
             </button>
           </div>
-          {patch ? <Diff patch={patch} path={path} /> : <p className="px-4 pb-2 text-xs text-muted-foreground">{shownFrom === null ? "The file was changed outside Markwright since the last save." : "Nothing has changed."}</p>}
+          {changes === "earlier" ? (
+            <EarlierVersions
+              key={`${file.hostId}:${file.absPath}`}
+              file={file}
+              now={history.now}
+              blocked={conflict !== null}
+              onRestore={(text) => {
+                setChanges(null);
+                setComparing(false);
+                void session.restoreVersion(text);
+              }}
+            />
+          ) : patch ? <Diff patch={patch} path={path} /> : <p className="px-4 pb-2 text-xs text-muted-foreground">{shownFrom === null ? "The file was changed outside Markwright since the last save." : "Nothing has changed."}</p>}
         </div>
       ) : null}
 

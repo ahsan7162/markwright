@@ -72,6 +72,14 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
   Where Markdown can't read that style, such as `_` inside a word, it uses the usual one.
 - Bare links (`https://…`, `<https://…>`) stay bare, and in a file that mixes Windows and
   Unix line endings each line keeps its own.
+- **History** (the clock in the header) lists earlier versions of the file. Pick one to see what changed
+  since, and **Go back to this version** to bring it back; the text you had stays in the
+  list. Versions are kept from the first change Markwright saves, or sees an agent make while
+  the file is open. Your saves within 5 minutes count as one version.
+- Those versions are full copies of the text, in Markwright's own database in bb's data
+  folder, on the machine that runs bb. Text you delete from a file stays there until its
+  version goes: after 30 days (the next time any version is kept or listed), or once the file has 100 newer ones or 20 MB of them. A file
+  you rename or move starts a new history. Files over 2 MB have none.
 - If the file is moved or deleted while it is open, saving stops and a banner offers
   **Save a copy** (to a new file, never over an existing one) or **Put it back here**. If
   the file comes back, Markwright goes on by itself.

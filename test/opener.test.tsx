@@ -1,8 +1,10 @@
+import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { act, fireEvent, waitFor } from "@testing-library/react";
 import type { Editor } from "@tiptap/core";
 import { describe, expect, it, vi } from "vitest";
 import type { PluginFileOpenerProps } from "@get-bb/plugin-sdk/app";
+import plugin from "../server";
 import { AUTOSAVE_MS, MISSING_MS } from "../opener/document-session";
 
 const source: PluginFileOpenerProps["source"] = { kind: "workspace", environmentId: "env_1", threadId: null, projectId: null };
@@ -188,6 +190,93 @@ describe("file opener", () => {
     expect(text()).toBe("# Mine\n");
     expect(write).not.toHaveBeenCalled();
     view.lifecycle.unmount();
+  });
+
+  describe("earlier versions", () => {
+    /** The opener with the plugin's own store behind it. */
+    const open = async (versions: string[], autosave = true) => {
+      const host = createFakePluginHost({ pluginId: "markwright" });
+      await plugin(host.bb);
+      const method = (name: string) => (input: unknown) => host.harness.behavior.callRpc(name, input) as never;
+      const rpc = { history_add: vi.fn(method("history_add")), history_list: method("history_list"), history_get: method("history_get") };
+      for (const text of versions) await rpc.history_add({ host: "host_1", path: "/repo/README.md", kind: "outside", text });
+      const { sdk, write } = fakes("# Now\n");
+      const view = renderSlot(await opener(), { path: "README.md", source, Original, experimental_lineRange: null }, { sdk: sdk as never, settings: { autosave }, rpc });
+      await view.findByText("Now");
+      act(() => view.getByRole("button", { name: "History" }).click());
+      const rows = () => Array.from(view.getByRole("list", { name: "Earlier versions" }).querySelectorAll("button"));
+      return { host, rpc, view, write, rows };
+    };
+
+    it("says so when there are none, and shows the first ones as they come", async () => {
+      const { host, view, rows } = await open([]);
+      expect(await view.findByText(/No earlier versions yet/)).toBeTruthy();
+      const { editor } = view.getByLabelText("Document") as HTMLElement & { editor: Editor };
+      act(() => editor.view.dispatch(editor.state.tr.insertText("!", 4)));
+      await waitFor(() => expect(host.harness.inspection.realtimeSignals).toHaveLength(2), { timeout: AUTOSAVE_MS + 2000 });
+      await view.emitRealtime("history-changed", { host: "host_1", path: "/repo/README.md" });
+      await waitFor(() => expect(rows().map((row) => row.lastChild!.textContent)).toEqual(["Saved here", "Written outside Markwright"]));
+      view.lifecycle.unmount();
+    });
+
+    it("goes back to a version, which is saved like any edit", async () => {
+      const { view, write, rows, rpc } = await open(["# Old\n", "# Now\n"]);
+      await waitFor(() => expect(rows()).toHaveLength(2));
+      act(() => rows()[0]!.click());
+      expect(await view.findByText(/same as this version/)).toBeTruthy();
+      expect(view.queryByRole("button", { name: "Go back to this version" })).toBeNull();
+      act(() => rows()[1]!.click());
+      const back = await view.findByRole("button", { name: "Go back to this version" });
+      await act(async () => back.click());
+      expect(view.getByLabelText("Document").textContent).toBe("Old");
+      expect(view.queryByRole("list", { name: "Earlier versions" })).toBeNull();
+      await waitFor(() => expect(write).toHaveBeenCalledWith(expect.objectContaining({ content: "# Old\n", expectedSha256: "sha_1" })), { timeout: AUTOSAVE_MS + 2000 });
+      await waitFor(() => expect(rpc.history_add).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "restored", text: "# Old\n" })));
+      view.lifecycle.unmount();
+    });
+
+    it("waits for Save when saving by hand, and Discard returns to the file", async () => {
+      const { view, write, rows } = await open(["# Old\n"], false);
+      await waitFor(() => expect(rows()).toHaveLength(1));
+      act(() => rows()[0]!.click());
+      const back = await view.findByRole("button", { name: "Go back to this version" });
+      await act(async () => back.click());
+      await act(async () => void (await new Promise((resolve) => setTimeout(resolve, AUTOSAVE_MS + 200))));
+      expect(view.getByText("Unsaved")).toBeTruthy();
+      act(() => view.getByRole("button", { name: "Discard" }).click());
+      expect(view.getByLabelText("Document").textContent).toBe("Now");
+      expect(write).not.toHaveBeenCalled();
+      view.lifecycle.unmount();
+    });
+
+    it("opens a version rich editing refuses in the source view, and saves exactly that", async () => {
+      const mdx = 'import Chart from "./chart";\n\n# Old\n\n<Chart />\n';
+      const { view, write, rows } = await open([mdx]);
+      await waitFor(() => expect(rows()).toHaveLength(1));
+      act(() => rows()[0]!.click());
+      const back = await view.findByRole("button", { name: "Go back to this version" });
+      await act(async () => back.click());
+      expect((view.getByLabelText("Markdown source") as HTMLTextAreaElement).value).toBe(mdx);
+      await waitFor(() => expect(write).toHaveBeenCalledWith(expect.objectContaining({ content: mdx })), { timeout: AUTOSAVE_MS + 2000 });
+      view.lifecycle.unmount();
+    });
+  });
+
+  it("restores a draft that rich editing refuses in the source view", async () => {
+    const text = 'import Chart from "./chart";\n\n# Draft\n\n<Chart />\n';
+    const kept = JSON.stringify({ text, baseSha: "sha_1", at: Date.now() });
+    vi.stubGlobal("localStorage", { getItem: () => kept, setItem: () => {}, removeItem: () => {} });
+    try {
+      const { sdk, write } = fakes("# Hello\n");
+      const view = renderSlot(await opener(), { path: "README.md", source, Original, experimental_lineRange: null }, { sdk: sdk as never });
+      const restore = await view.findByRole("button", { name: "Restore" });
+      act(() => restore.click());
+      expect((view.getByLabelText("Markdown source") as HTMLTextAreaElement).value).toBe(text);
+      await waitFor(() => expect(write).toHaveBeenCalledWith(expect.objectContaining({ content: text })), { timeout: AUTOSAVE_MS + 2000 });
+      view.lifecycle.unmount();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("offers a copy when the file is gone, and opens it", async () => {

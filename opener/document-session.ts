@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { useSdk } from "@get-bb/plugin-sdk/app";
 import { MAX_RICH_BYTES, openDocument, type GateReason, type Opened } from "../fidelity/document";
+import type { VersionKind } from "../history/store";
 import type { ResolvedFile } from "./resolve-file";
 
 type Sdk = ReturnType<typeof useSdk>;
@@ -31,6 +32,8 @@ export interface WatchOptions {
   editingSource?: boolean;
   /** The file's project, to ignore agents working elsewhere. */
   projectId?: string | null;
+  /** Keep a version of the file's text in the history. `before`: only if it has no version with this text. */
+  keepVersion?: (file: ResolvedFile, text: string, kind: VersionKind, before: boolean) => Promise<unknown>;
 }
 
 // Thread events after which a file on disk may differ.
@@ -150,7 +153,7 @@ const createArgs = (file: ResolvedFile) => ({
 
 /** `autosave` off: the file is written only by a call to save(). Unsaved text is still kept as a draft. */
 export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave: boolean, watch: WatchOptions = {}) {
-  const { visible = true, editingSource = false, projectId = null } = watch;
+  const { visible = true, editingSource = false, projectId = null, keepVersion } = watch;
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const [status, setStatus] = useState<SaveStatus>("saved");
   const [conflict, setConflictState] = useState<Conflict | null>(null);
@@ -176,6 +179,18 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
   autosaves.current = autosave;
   const openFile = useRef(file);
   openFile.current = file;
+
+  const keeper = useRef(keepVersion);
+  keeper.current = keepVersion;
+  const keeping = useRef<Promise<unknown>>(Promise.resolve());
+  const lastKept = useRef<{ file: ResolvedFile; text: string } | null>(null);
+  const restoring = useRef(false); // the next save writes an earlier version
+  /** In the order of the calls, and never in the way of a save: without a history, all else works. */
+  const keep = useCallback((of: ResolvedFile, text: string, kind: VersionKind, before = false) => {
+    if (text.length > MAX_RICH_BYTES || (lastKept.current?.file === of && lastKept.current.text === text)) return;
+    lastKept.current = { file: of, text };
+    keeping.current = keeping.current.then(() => keeper.current?.(of, text, kind, before)).catch(() => {});
+  }, []);
 
   const setConflict = (next: Conflict | null) => {
     conflictRef.current = next;
@@ -215,6 +230,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
         savedText.current = result.content;
         setHistory({ opened: result.content, beforeSave: null, now: result.content });
         dirty.current = false;
+        restoring.current = false;
         setStatus("saved");
         setHeld(null);
         setConflict(null);
@@ -250,6 +266,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
         if (epoch.current !== at) return;
         if (!overwrite && proven && text === savedText.current) {
           dirty.current = false;
+          restoring.current = false;
           setStatus("saved");
           setHeld(null);
           clearDraft(file);
@@ -284,6 +301,9 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
           });
           if (result.outcome === "written") {
             const beforeSave = conflictRef.current?.diskText ?? savedText.current;
+            keep(file, beforeSave, "outside", true);
+            keep(file, text, restoring.current ? "restored" : "you");
+            restoring.current = false;
             sha.current = result.sha256;
             savedText.current = text;
             setHistory(({ opened }) => ({ opened, beforeSave, now: text }));
@@ -305,6 +325,8 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
           }
           if (result.currentSha256 === null) return missing();
           const disk = (await read())!;
+          keep(file, savedText.current, "outside", true);
+          keep(file, disk.content, "outside");
           setDraftKept(writeDraft(file, text, sha.current));
           setHeld(null);
           setConflict({ diskText: disk.content, diskSha: disk.sha256, mine: text });
@@ -326,7 +348,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
       if (dirty.current && !conflictRef.current) schedule();
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sdk, file, read, textToSave, mount],
+    [sdk, file, read, textToSave, mount, keep],
   );
 
   /** Put the unsaved text where it survives a crash. */
@@ -407,17 +429,23 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     }
     if (dirty.current) {
       const known = conflictRef.current?.diskSha === result.sha256; // "Keep mine" may be held: leave that up
+      if (!known) {
+        keep(file, savedText.current, "outside", true);
+        keep(file, result.content, "outside");
+      }
       setConflict({ diskText: result.content, diskSha: result.sha256, mine: writer.current?.getText() ?? "" });
       if (!known) setHeld(null);
       setStatus((current) => (known && current === "held" ? current : "conflict"));
       return true;
     }
+    keep(file, savedText.current, "outside", true);
+    keep(file, result.content, "outside");
     sha.current = result.sha256;
     savedText.current = result.content;
     setHistory(({ opened }) => ({ opened, beforeSave: null, now: result.content }));
     if (!writer.current?.applyExternal(result.content)) mount(result.content);
     return true;
-  }, [file, readDisk, mount, schedule]);
+  }, [file, readDisk, mount, schedule, keep]);
 
   // One check at a time, so a slow read can never land after a newer one.
   // A request during a check runs once more when it ends.
@@ -557,19 +585,22 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
 
   const takeTheirs = useCallback(() => {
     const disk = conflictRef.current;
-    if (!disk || disk.diskText === null) return;
+    if (!file || !disk || disk.diskText === null) return;
+    keep(file, writer.current?.getText() ?? disk.mine, "unsaved");
+    keep(file, disk.diskText, "outside");
     epoch.current += 1;
     sha.current = disk.diskSha;
     savedText.current = disk.diskText;
     const now = disk.diskText;
     setHistory(({ opened }) => ({ opened, beforeSave: null, now }));
     dirty.current = false;
+    restoring.current = false;
     setConflict(null);
     setHeld(null);
     setStatus("saved");
-    if (file) clearDraft(file);
+    clearDraft(file);
     mount(disk.diskText);
-  }, [file, mount]);
+  }, [file, mount, keep]);
 
   const keepMine = useCallback(() => {
     const disk = conflictRef.current;
@@ -619,6 +650,27 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     mount(draft.text, true);
   }, [draft, file, mount, schedule]);
 
+  /** Go back to an earlier version: it replaces the open text, and is saved like any edit. */
+  const restoreVersion = useCallback(
+    async (text: string) => {
+      while (saving.current) await saving.current; // it would tell the new editor that the old text is saved
+      if (!file || openFile.current !== file || conflictRef.current) return;
+      if (dirty.current) {
+        keep(file, savedText.current, "outside", true);
+        keep(file, writer.current?.getText() ?? savedText.current, "unsaved");
+      }
+      setDraft((kept) => (kept?.discarded ? null : kept));
+      setHeld(null);
+      dirty.current = true;
+      restoring.current = true;
+      version.current += 1;
+      setStatus("unsaved");
+      mount(text, true);
+      schedule();
+    },
+    [file, mount, schedule, keep],
+  );
+
   /** Throw the unsaved changes away and show the file as it is. restoreDraft brings them back. */
   const discard = useCallback(() => {
     if (!file || !dirty.current || conflictRef.current) return;
@@ -626,6 +678,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     epoch.current += 1; // a save that is still being checked is no longer wanted
     version.current += 1;
     dirty.current = false;
+    restoring.current = false;
     if (timer.current) clearTimeout(timer.current);
     clearDraft(file);
     setHeld(null);
@@ -659,6 +712,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     saveCopy,
     saveAnyway,
     restoreDraft,
+    restoreVersion,
     discard,
     discardDraft,
     remount: mount,
