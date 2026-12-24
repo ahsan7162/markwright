@@ -39,7 +39,7 @@ describe("line breaks", () => {
 
   it("are <br> in a table cell, and so is a second paragraph there", () => {
     const text = "| a |\n| --- |\n| b |\n";
-    const saved = "| a       |\n| ------- |\n| b<br>cd |\n";
+    const saved = "| a |\n| --- |\n| b<br>cd |\n";
     expect(edit(text, (tr, doc) => tr.insert(endOf(doc, "tableCell") - 1, [br(), schema.text("cd")]))).toBe(saved);
     expect(edit(text, (tr, doc) => tr.insert(endOf(doc, "tableCell"), schema.nodes.paragraph!.create(null, schema.text("cd"))))).toBe(saved);
   });
@@ -95,7 +95,7 @@ describe("text that looks like another block", () => {
     expect(doc.textContent).toContain("- c");
     const saved = typeAfter(text, "e", "!");
     expect(openText(saved).doc.firstChild!.childCount).toBe(2);
-    expect(saved).toContain("\\- c");
+    expect(saved).toBe(text.replace("e", "e!")); // the item above keeps its source
   });
 });
 

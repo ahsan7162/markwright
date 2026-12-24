@@ -2,8 +2,10 @@
 // edited. The approach follows Orca's rich-markdown editor (MIT, stablyai/orca):
 //   1. unchanged document  → write the original bytes;
 //   2. otherwise           → keep the original source of every untouched top-level
-//                            block, serialize only new or edited blocks, and accept
-//                            the result only if it re-parses to the same document;
+//                            block, serialize only new or edited blocks (of a list,
+//                            table or quote, only the edited parts: ./merge.ts), and accept
+//                            the result only if it re-parses to the same document. If not,
+//                            the same with whole lists and tables;
 //   3. if that proof fails → write the canonical serialization, if that one re-parses;
 //   4. if none does        → give 2 back marked as not proven: every untouched block keeps
 //                            its bytes, but the caller asks the user before writing it.
@@ -14,6 +16,7 @@ import { Fragment, type Node as PMNode, type Schema } from "@tiptap/pm/model";
 import { createExtensions } from "../editor/extensions";
 import { blockSource, LEADING_BLANK_LINES, parseIn, type ParseContext } from "../editor/marked";
 import { contextOf } from "./context";
+import { continuesList, mayContinue, mergeBlock, type LexToken, type MergeTools } from "./merge";
 import { joinFile, splitFile, type FileParts } from "./text";
 import { writable } from "./writable";
 
@@ -31,11 +34,6 @@ export const GATE_MESSAGES: Record<GateReason, string> = {
   mdx: "this file contains MDX/JSX",
   structure: "the editor couldn't map every block back to the source",
 };
-
-interface LexToken {
-  type: string;
-  raw: string;
-}
 
 export interface MarkdownCodec {
   schema: Schema;
@@ -445,9 +443,10 @@ export function saveWithProof(doc: PMNode, baseline: Baseline, codec: MarkdownCo
     const { doc: parsed, ok, same } = proveBody(body, current, codec);
     return ok ? { body, doc: parsed, same } : null;
   };
-  const reused = reusedBody(current, baseline, codec);
-  const spaced = reusedBody(current, baseline, codec, true);
-  const proven = prove(reused) ?? (spaced === reused ? null : prove(spaced)) ?? prove(withNewline(serializeBlocks(current, codec, contextOf(current).part), baseline.endsWithNewline));
+  const merged = reusedBody(current, baseline, codec);
+  const reused = reusedBody(current, baseline, codec, { wholeBlocks: true });
+  const spaced = reusedBody(current, baseline, codec, { wholeBlocks: true, blankLines: true });
+  const proven = prove(merged) ?? (reused === merged ? null : prove(reused)) ?? (spaced === reused ? null : prove(spaced)) ?? prove(withNewline(serializeBlocks(current, codec, contextOf(current).part), baseline.endsWithNewline));
   // Markdown has no way to write some edits, such as two numbered lists with nothing between them. The untouched blocks still keep their bytes, so only the edited one can come back different.
   if (!proven) return { text: joinFile(baseline.parts, spaced), proof: null, proven: false };
   // Equal nodes serialize to the same text, so the new baseline's canonical form is already known.
@@ -521,9 +520,9 @@ function baselineBlocks(current: readonly PMNode[], baseline: Baseline): boolean
 /**
  * The body that keeps every untouched block's original source; not yet proven. The space
  * around an edited block stays as it was, too, where that still keeps the blocks apart.
- * `blankLines`: always one blank line there.
+ * `blankLines`: always one blank line there. `wholeBlocks`: don't keep parts of edited blocks.
  */
-function reusedBody(current: PMNode[], baseline: Baseline, codec: MarkdownCodec, blankLines = false): string {
+function reusedBody(current: PMNode[], baseline: Baseline, codec: MarkdownCodec, { blankLines = false, wholeBlocks = false } = {}): string {
   const { segments } = baseline;
   const context = contextOf(current).part;
   const original = segments.flatMap((segment, si) => segment.nodes.map((node, ni) => ({ node, si, ni })));
@@ -545,25 +544,49 @@ function reusedBody(current: PMNode[], baseline: Baseline, codec: MarkdownCodec,
     offset += segment.nodes.length;
   }
 
-  type Piece = { seg: number } | { nodes: PMNode[] };
+  const tools: MergeTools = { lex: (src) => codec.lex(src).tokens, write: (node) => serializeBlocks([node], codec, context), match: matchNodes };
+  /** Edited nodes that are one block, from `c` to before `end`, with what's left of the list, table or quote they were. */
+  const write = (c: number, end: number): string => {
+    const nodes = current.slice(c, end);
+    if (!wholeBlocks && mayContinue(nodes, nodes)) {
+      let [from, to] = [c - 1, end];
+      while (from >= 0 && curToOrig[from]! < 0) from -= 1;
+      while (to < current.length && curToOrig[to]! < 0) to += 1;
+      const near = original.slice(from < 0 ? 0 : curToOrig[from]! + 1, to < current.length ? curToOrig[to]! : original.length);
+      const before = near.filter((entry) => entry.ni === 0).map((entry) => segments[entry.si]!).filter((segment) => mayContinue(segment.nodes, nodes));
+      const inside = nodes.flatMap((node) => node.children);
+      const kept = (segment: Segment) => matchNodes(segment.nodes.flatMap((node) => node.children), inside).filter((at) => at >= 0).length;
+      const best = before.length > 1 ? before.map((segment) => ({ segment, count: kept(segment) })).reduce((a, b) => (b.count > a.count ? b : a)).segment : before[0];
+      const text = best && mergeBlock(blockSource(best.raw), best.nodes, nodes, tools);
+      if (text) return text;
+    }
+    return serializeBlocks(nodes, codec, context);
+  };
+
+  type Piece = { seg: number } | { nodes: PMNode[]; text: string };
   const pieces: Piece[] = [];
-  let run: PMNode[] = [];
+  let run: number[] = [];
+  const endRun = () => {
+    const starts = run.filter((c, i) => i === 0 || !continuesList(current[c - 1], current[c]!));
+    const last = (run[run.length - 1] ?? 0) + 1;
+    if (run.length) pieces.push({ nodes: run.map((c) => current[c]!), text: starts.map((c, i) => write(c, starts[i + 1] ?? last)).join("\n\n") });
+    run = [];
+  };
   for (let c = 0; c < current.length; ) {
     const o = curToOrig[c]!;
     const entry = o >= 0 ? original[o] : undefined;
     if (entry && entry.ni === 0 && intact[entry.si]) {
-      if (run.length) pieces.push({ nodes: run });
-      run = [];
+      endRun();
       pieces.push({ seg: entry.si });
       c += segments[entry.si]!.nodes.length;
     } else {
-      run.push(current[c]!);
+      run.push(c);
       c += 1;
     }
   }
-  if (run.length) pieces.push({ nodes: run });
+  endRun();
 
-  const written = pieces.map((piece) => ("seg" in piece ? segments[piece.seg]!.raw + segments[piece.seg]!.trail : serializeBlocks(piece.nodes, codec, context)));
+  const written = pieces.map((piece) => ("seg" in piece ? segments[piece.seg]!.raw + segments[piece.seg]!.trail : piece.text));
   const end = segments.length - 1;
   const lineEnds = (seg: number) => (segments[seg] ? (LINE_ENDS.exec(segments[seg]!.raw + segments[seg]!.trail)?.[0] ?? "") : "");
   /** What goes between piece `i` and the next one, which wasn't below it before. */

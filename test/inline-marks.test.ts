@@ -63,7 +63,7 @@ describe("a letter right beside bold or italic that starts or ends with punctuat
     ["before italic", "# bl *(List)*\n", "bl ", "é", "# bl &#233;*(List)*\n"],
     ["after bold", "**Note:** X\n", "Note:", null, "**Note:**&#120; X\n"],
     ["before a bold link", "a **[b](c.md)** X\n", "a ", "x", "a x[**b**](c.md) X\n"],
-    ["in a table cell", "| a |\n| --- |\n| b **#1** |\n", "b ", "x", "| a              |\n| -------------- |\n| b &#120;**#1** |\n"],
+    ["in a table cell", "| a |\n| --- |\n| b **#1** |\n", "b ", "x", "| a |\n| --- |\n| b &#120;**#1** |\n"],
     ["but not where bold works without it", "The **most** X\n", "The ", "x", "The x**most** X\n"],
   ])("%s", (_, text, find, typed, want) => {
     const out = edit(text, (tr, doc) => tr.insert(after(doc, find), codec.schema.text(typed ?? "x")));

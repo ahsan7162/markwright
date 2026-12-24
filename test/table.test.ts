@@ -4,11 +4,11 @@ import { after, codec, edit, openText, typeAfter } from "./edit";
 
 describe("editing a table", () => {
   it("keeps two spaces in a row, and no-break spaces", () => {
-    expect(typeAfter("| a  b | c |\n| --- | --- |\n| 1\u00a0\u00a02 | 3 |\n", "3", "!")).toBe("| a  b | c   |\n| ---- | --- |\n| 1\u00a0\u00a02 | 3!  |\n");
+    expect(typeAfter("| a  b | c |\n| --- | --- |\n| 1\u00a0\u00a02 | 3 |\n", "3", "!")).toBe("| a  b | c |\n| --- | --- |\n| 1\u00a0\u00a02 | 3! |\n");
   });
 
   it("keeps a table without outer pipes a table, with its alignment", () => {
-    expect(typeAfter("a | b | c\n:-- | :-: | --:\n1 | 2 | 3\n", "2", "2")).toBe("| a   | b   | c   |\n| :--- | :---: | ---: |\n| 1   | 22  | 3   |\n");
+    expect(typeAfter("a | b | c\n:-- | :-: | --:\n1 | 2 | 3\n", "2", "2")).toBe("a | b | c\n:-- | :-: | --:\n1 | 22 | 3\n");
   });
 
   it("keeps HTML, links and bold in cells", () => {
@@ -20,13 +20,13 @@ describe("editing a table", () => {
   it("escapes a pipe typed in a cell, in code too", () => {
     expect(typeAfter("| a | b |\n| --- | --- |\n| x | `y` |\n", "x", "|")).toContain("| x\\| | `y` |");
     const code = codec.schema.marks.code!.create();
-    expect(edit("| a | b |\n| --- | --- |\n| x | `y` |\n", (tr, doc) => tr.insert(after(doc, "y"), codec.schema.text("|z", [code])))).toContain("| x   | `y\\|z` |");
+    expect(edit("| a | b |\n| --- | --- |\n| x | `y` |\n", (tr, doc) => tr.insert(after(doc, "y"), codec.schema.text("|z", [code])))).toContain("| x | `y\\|z` |");
   });
 
   it("keeps a table in a list item in the item", () => {
     const text = "- one\n\n  | a | b |\n  | --- | --- |\n  | 1 | 2 |\n- two\n";
     const saved = typeAfter(text, "two", "!");
-    expect(saved).toContain("  | 1   | 2   |");
+    expect(saved).toContain("  | 1 | 2 |");
     expect(openText(saved).doc.firstChild!.firstChild!.lastChild!.type.name).toBe("table");
   });
 

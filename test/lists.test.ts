@@ -29,11 +29,11 @@ describe("lists keep how they were written when an item is edited", () => {
     ["an empty checklist item", "- [ ] X\n- [ ]\n"],
     ["a box in a numbered list", "1. [ ] X\n2. [x] done\n"],
   ])("%s", (_, text) => {
-    expect(typeAfter(text, "X", "Y")).toBe(text.replace("X", "XY").replace("- [ ]\n", "- [ ] \n"));
+    expect(typeAfter(text, "X", "Y")).toBe(text.replace("X", "XY"));
   });
 
   it("writes an item that was indented by 4 spaces under its text", () => {
-    expect(typeAfter("-   one\n    -   X\n", "X", "Y")).toBe("- one\n  - XY\n");
+    expect(typeAfter("-   one\n    -   X\n", "X", "Y")).toBe("-   one\n    -   XY\n");
   });
 });
 
@@ -41,7 +41,7 @@ describe("list content that used to get lost", () => {
   it("shows a code block whose fence is indented by a space too many", () => {
     const text = "1. one\n\n    ```sh\n    npm i\n    ```\n2. X\n";
     expect(inner(text)).toContain('codeBlock("npm i")');
-    expect(typeAfter(text, "X", "Y")).toBe("1. one\n\n   ```sh\n   npm i\n   ```\n\n2. XY\n");
+    expect(typeAfter(text, "X", "Y")).toBe(text.replace("X", "XY"));
     expect(inner(" ```sh\n npm i\n ```\n")).toBe('codeBlock("npm i")');
   });
 
@@ -59,7 +59,7 @@ describe("list content that used to get lost", () => {
 
   it("keeps text after a code block in an item", () => {
     const text = "- one\n  ```\n  code\n  ```\n  X\n- two\n";
-    expect(typeAfter(text, "X", "Y")).toBe("- one\n  ```\n  code\n  ```\n\n  XY\n- two\n");
+    expect(typeAfter(text, "X", "Y")).toBe(text.replace("X", "XY"));
   });
 
   it("takes checklist items and others in one list apart, without a blank line", () => {

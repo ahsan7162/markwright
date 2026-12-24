@@ -59,6 +59,9 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
   **Show me**, **Undo**, **Edit source** or **Save anyway**. It saves by itself once a
   later edit makes it fine. (Closing the tab keeps your change as a local draft. If
   there is no room for one, the change is written after all rather than lost.)
+- Only what you edit changes in the file. In a list or table, that is the item or row:
+  the others keep their bullets, indents, numbers and column padding exactly. (Numbers
+  below an item you add or remove do move on.)
 - If a save fails or is held back, or a conflict is open, your text is also kept in a local draft and
   offered back the next time you open the file.
 
