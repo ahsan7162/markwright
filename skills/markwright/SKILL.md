@@ -1,6 +1,6 @@
 ---
 name: markwright
-description: The user's Markdown files may be open in the Markwright rich editor. Use when writing or editing .md files the user will read or edit in bb, so the file stays visually editable and your edits don't collide with theirs.
+description: The user's Markdown files may be open in the Markwright rich editor. Use when writing or editing .md files the user will read or edit in bb, so the file stays visually editable and your edits don't collide with theirs. After you write a plan or another .md file for the user, put ::markwright{path="docs/plan.md"} on a line of its own in your reply, and they can read, tick and edit it right in the chat.
 ---
 
 # Writing Markdown for the Markwright editor
@@ -59,6 +59,23 @@ Prefer the editable forms when you create or restructure a document the user wil
 - With "Save automatically" off, the user's edits reach the file only when they press Save.
 - Make small, targeted edits rather than rewriting the whole file, so untouched blocks
   (and the user's place in the document) stay put.
+
+## Showing a document in your reply
+
+After you wrote a plan, a checklist or another Markdown file the user should read, put this on a
+line of its own in your reply:
+
+```
+::markwright{path="docs/plan.md"}
+```
+
+- The user sees the document as a small card, can tick its checkboxes and edit it, and can open it
+  in a tab. So don't repeat its text in the reply.
+- Write the file first. `path` is from the workspace's top folder, or a full path inside the
+  workspace or the thread's storage. A file elsewhere shows only a button to open it.
+- The card always shows the file as it is now. One card for a document is enough; don't add one
+  after each small edit.
+- What the user ticks or changes there is saved to the file, so read it again before you go on.
 
 ## Suggesting changes instead of making them
 

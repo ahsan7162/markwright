@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import {
   experimental_Diff as Diff,
   experimental_FileLink as FileLink,
@@ -178,7 +178,15 @@ function useTabVisible(): boolean {
   }
 }
 
-export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps) {
+/** The document as a small card in the chat. */
+export interface CardOptions {
+  /** It is on the screen. */
+  visible: boolean;
+  loading: ReactNode;
+  problem(text: string): ReactNode;
+}
+
+export function MarkdownOpener({ path, source, Original, card }: PluginFileOpenerProps & { card?: CardOptions }) {
   const sdk = useSdk();
   const navigate = useBbNavigate();
   const [file, setFile] = useState<ResolvedFile | null>(null);
@@ -221,7 +229,8 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
     };
   }, [sdk, file]);
 
-  const visible = useTabVisible();
+  const tabVisible = useTabVisible();
+  const visible = card ? card.visible : tabVisible; // for bb, a card is in no tab
   const settings = useSettings();
   const autosave = !settings.isLoading && settings.values?.autosave !== false;
   const rpc = useRpc<HistoryContract>();
@@ -232,8 +241,8 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
     keepVersion: ({ hostId, absPath }, text, kind, before) => rpc.call("history_add", { host: hostId, path: absPath, kind, text, before }),
   });
   const { phase, status, conflict, draft, held, history } = session;
-  const { suggestion, settle, remove } = useSuggestion(file);
-  const { notes, ...noteStore } = useNotes(file);
+  const { suggestion, settle, remove } = useSuggestion(card ? null : file);
+  const { notes, ...noteStore } = useNotes(card ? null : file);
   const [showNotes, setShowNotes] = useState(false);
   /** The suggestion the editor couldn't read. */
   const [unreadable, setUnreadable] = useState<number | null>(null);
@@ -304,6 +313,11 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
 
   const saveNow = () => void session.save();
 
+  const openInTab = async () => {
+    await session.flush(); // the tab starts from the file, or from the draft
+    if (!navigate.experimental_openFilePreview({ target: file!.target, location: null, opener: "rich-markdown" })) setNotice("bb couldn't open this file in a tab here.");
+  };
+
   const chatBox = useRef<ReturnType<typeof useComposer> | null>(null);
   // Only a workspace is where the agent works. Elsewhere it needs the full path.
   const chatPath = file?.target.kind === "workspace" ? shownPath(file) : (file?.absPath ?? "");
@@ -355,6 +369,7 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
     [file, path],
   );
 
+  if (card && (problem || phase.kind === "error")) return card.problem(problem ?? (phase.kind === "error" ? phase.message : ""));
   if (problem || phase.kind === "error") {
     return (
       <div className="flex h-full min-h-0 flex-col">
@@ -366,6 +381,7 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
     );
   }
   if (!file || phase.kind === "loading" || previewBase === undefined) {
+    if (card) return card.loading;
     return <div className="p-6 text-sm text-muted-foreground" role="status">Loading…</div>;
   }
 
@@ -375,7 +391,7 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
 
   return (
     <div
-      className="flex h-full min-h-0 flex-col bg-background"
+      className={card ? "flex max-h-[28rem] flex-col" : "flex h-full min-h-0 flex-col bg-background"}
       onPointerEnter={session.look}
       onKeyDownCapture={(event) => {
         if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
@@ -384,7 +400,7 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
         }
       }}
     >
-      <div className="flex items-center gap-2 border-b border-border px-4 py-2">
+      <div className={`flex items-center gap-2 border-b border-border ${card ? "px-3 py-1.5" : "px-4 py-2"}`}>
         <div className="min-w-20 flex-1">{header}</div>
         {/* Always the same elements, for the same reason as Save below. */}
         <span aria-live="polite" className="flex min-w-0">
@@ -409,13 +425,13 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
         <button type="button" className={`${action} shrink-0`} aria-expanded={showNotes} title="Your notes for the agent" hidden={notes.length === 0} onClick={() => setShowNotes((shown) => !shown)}>
           Notes {notes.filter(({ state }) => state !== "done").length || "✓"}
         </button>
-        <button type="button" className={action} aria-label="History" aria-expanded={changes === "earlier"} title="History: see earlier versions of this file" onClick={() => setChanges((shown) => (shown === "earlier" ? null : "earlier"))}>
+        <button type="button" className={action} aria-label="History" hidden={!!card} aria-expanded={changes === "earlier"} title="History: see earlier versions of this file" onClick={() => setChanges((shown) => (shown === "earlier" ? null : "earlier"))}>
           <svg aria-hidden viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className="h-4 w-3">
             <circle cx="8" cy="8" r="6.5" />
             <path d="M8 4.5V8l2.5 1.5" />
           </svg>
         </button>
-        <div role="group" aria-label="View" className="flex shrink-0 overflow-hidden rounded border border-border text-xs">
+        <div role="group" aria-label="View" className={`${card && mode === "rich" ? "hidden" : "flex"} shrink-0 overflow-hidden rounded border border-border text-xs`}>
           <button type="button" aria-pressed={mode === "rich"} onClick={() => (mode === "source" ? toRich() : undefined)} className="px-2 py-0.5 aria-pressed:bg-state-active">
             Rich
           </button>
@@ -423,7 +439,12 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
             Source
           </button>
         </div>
-        <button type="button" className={action} title="Open in your editor" onClick={() => navigate.experimental_openFileExternally({ target: file.target, location: null })}>
+        {card ? (
+          <button type="button" className={`${action} shrink-0`} onClick={() => void openInTab()}>
+            Open in tab
+          </button>
+        ) : null}
+        <button type="button" className={action} hidden={!!card} title="Open in your editor" onClick={() => navigate.experimental_openFileExternally({ target: file.target, location: null })}>
           ↗
         </button>
       </div>
@@ -561,14 +582,14 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
         </Banner>
       ) : null}
 
-      <ChatBox box={chatBox} />
+      {card ? null : <ChatBox box={chatBox} />}
       <div className="min-h-0 flex-1 overflow-y-auto">
         {mode === "source" ? (
           <SourceEditor key={`s${phase.mountId}`} text={sourceSeed.mountId === phase.mountId ? sourceSeed.text : phase.text} writer={session.writer} onDirty={session.markDirty} />
         ) : !phase.opened.ok ? (
           <Original />
         ) : (
-          <RichEditor key={`r${phase.mountId}`} text={phase.text} opened={phase.opened} resolveImageSrc={resolveImageSrc} writer={session.writer} onDirty={session.markDirty} onOpenLink={openLink} suggestion={suggestion} unsaved={phase.startDirty} onSuggestion={onSuggestion} onMerge={session.mergeAgain} onChat={toChat} notes={notes} onNote={noteStore.add} />
+          <RichEditor key={`r${phase.mountId}`} text={phase.text} opened={phase.opened} resolveImageSrc={resolveImageSrc} writer={session.writer} onDirty={session.markDirty} onOpenLink={openLink} suggestion={suggestion} unsaved={phase.startDirty} onSuggestion={onSuggestion} onMerge={session.mergeAgain} compact={!!card} {...(card ? {} : { onChat: toChat, notes, onNote: noteStore.add })} />
         )}
       </div>
     </div>

@@ -37,6 +37,42 @@ export interface WatchOptions {
   keepVersion?: (file: ResolvedFile, text: string, kind: VersionKind, before: boolean) => Promise<unknown>;
 }
 
+/**
+ * The files Markwright has open in this window, by host and path. One can be open twice: in a tab, and as
+ * a card in the chat.
+ */
+interface Shared {
+  /** Each version written here, by its hash, with the hash of the one it replaced. */
+  written: Map<string, string | null>;
+  /** The newest of them. */
+  last: string | null;
+  /** The open sessions: each looks at the file when another has written it. */
+  sessions: Set<() => void>;
+  /** The last save of an editor that is gone already. */
+  closing: Promise<unknown> | null;
+}
+const shared = new Map<string, Shared>();
+function sharedOf(file: ResolvedFile): Shared {
+  const key = `${file.hostId}:${file.absPath}`;
+  let one = shared.get(key);
+  if (!one) shared.set(key, (one = { written: new Map(), last: null, sessions: new Set(), closing: null }));
+  return one;
+}
+
+/**
+ * Whether only Markwright changed the file between these two versions. `newest`: the last one written
+ * here when `to` was read. An agent can bring back an older one.
+ */
+function isOwn({ written, last }: Shared, from: string | null, to: string, newest: string | null): boolean {
+  if (to !== last && to !== newest) return false;
+  const seen = new Set<string>();
+  for (let at: string | null | undefined = to; at && !seen.has(at); at = written.get(at)) {
+    if (at === from) return true;
+    seen.add(at);
+  }
+  return false;
+}
+
 // Thread events after which a file on disk may differ.
 const WRITE_EVENTS = new Set(["item/fileChange/outputDelta", "turn/diff/updated", "item/completed", "turn/completed"]);
 
@@ -194,6 +230,9 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
   const openFile = useRef(file);
   openFile.current = file;
 
+  /** This session's own entry in `Shared.sessions`. */
+  const lookNow = useRef<(() => void) | null>(null);
+
   const keeper = useRef(keepVersion);
   keeper.current = keepVersion;
   const keeping = useRef<Promise<unknown>>(Promise.resolve());
@@ -235,6 +274,17 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     return true;
   }, [file]);
 
+  /** Keep a version something else wrote. True when it was Markwright, which has kept it already. */
+  const keepOutside = useCallback((disk: { content: string; sha256: string }, newest: string | null): boolean => {
+    if (!file) return false;
+    const known = sharedOf(file);
+    if (isOwn(known, sha.current, disk.sha256, newest)) return true;
+    known.written.clear();
+    keep(file, savedText.current, "outside", true);
+    keep(file, disk.content, "outside");
+    return false;
+  }, [file, keep]);
+
   const read = useCallback(async () => {
     if (!file) return null;
     const result = await sdk.files.read({ hostId: file.hostId, path: file.absPath, rootPath: file.rootPath });
@@ -261,7 +311,9 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     if (!file) return;
     let cancelled = false;
     setPhase({ kind: "loading" });
-    read()
+    // The same file, closed just now: its last save comes first.
+    Promise.resolve(sharedOf(file).closing)
+      .then(() => (cancelled ? null : read()))
       .then((result) => {
         if (cancelled || !result) return;
         sha.current = result.sha256;
@@ -279,7 +331,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
         mount(result.content);
       })
       .catch((cause: unknown) => {
-        if (!cancelled) setPhase({ kind: "error", message: cause instanceof Error ? cause.message : String(cause) });
+        if (!cancelled) setPhase({ kind: "error", message: isMissing(cause) ? "The file isn't there. It may have been moved or deleted." : cause instanceof Error ? cause.message : String(cause) });
       });
     return () => {
       cancelled = true;
@@ -342,6 +394,10 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
             keep(file, beforeSave, "outside", true);
             keep(file, text, restoring.current ? "restored" : "you");
             restoring.current = false;
+            const own = sharedOf(file);
+            if (result.sha256 !== expectedSha256) own.written.set(result.sha256, expectedSha256);
+            own.last = result.sha256;
+            own.sessions.forEach((look) => look !== lookNow.current && look());
             sha.current = result.sha256;
             savedText.current = text;
             setHistory(({ opened }) => ({ opened, beforeSave, now: text }));
@@ -362,9 +418,9 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
             return;
           }
           if (result.currentSha256 === null) return missing();
+          const newest = sharedOf(file).last;
           const disk = (await read())!;
-          keep(file, savedText.current, "outside", true);
-          keep(file, disk.content, "outside");
+          keepOutside(disk, newest);
           meet(disk);
         } catch (cause) {
           if (isMissing(cause)) return missing(); // its folder is gone, too
@@ -383,7 +439,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
       if (dirty.current && !conflictRef.current) schedule();
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sdk, file, read, textToSave, mount, keep, meet],
+    [sdk, file, read, textToSave, mount, keep, keepOutside, meet],
   );
 
   /** Put the unsaved text where it survives a crash. */
@@ -391,19 +447,21 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     const at = version.current;
     const base = draftBase();
     if (!file || !dirty.current) return;
-    const { text } = await textToSave(writer.current);
+    const { text, proven } = await textToSave(writer.current);
     // Saved, thrown away or changed again meanwhile.
-    if (version.current === at && dirty.current && draftBase() === base && openFile.current === file) setDraftKept(writeDraft(file, text, base));
-  }, [file, textToSave]);
+    if (version.current !== at || !dirty.current || draftBase() !== base || openFile.current !== file) return;
+    if (!conflictRef.current && proven && text === savedText.current) return save(); // nothing to write: it only says so
+    setDraftKept(writeDraft(file, text, base));
+  }, [file, textToSave, save]);
 
   /** Unsaved changes go to the file, or only to the draft when the user saves by hand or has yet to choose a version. */
-  const flush = useCallback(() => void (autosaves.current && !conflictRef.current ? save() : keepDraft()), [save, keepDraft]);
+  const flush = useCallback(() => (autosaves.current && !conflictRef.current ? save() : keepDraft()), [save, keepDraft]);
 
   const schedule = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       timer.current = null;
-      flush();
+      void flush();
     }, AUTOSAVE_MS);
   }, [flush]);
 
@@ -435,6 +493,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     if (!file || saving.current || document.visibilityState !== "visible") return false;
     const at = epoch.current;
     const wasMissing = conflictRef.current?.diskText === null;
+    const newest = sharedOf(file).last;
     let result = await readDisk();
     if (result === "missing" && !wasMissing) {
       await new Promise((resolve) => setTimeout(resolve, MISSING_MS));
@@ -477,19 +536,17 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
         setStatus((current) => (current === "held" ? current : "conflict"));
         return true;
       }
-      keep(file, savedText.current, "outside", true);
-      keep(file, result.content, "outside");
+      keepOutside(result, newest);
       if (meet(result)) schedule();
       return true;
     }
-    keep(file, savedText.current, "outside", true);
-    keep(file, result.content, "outside");
+    const own = keepOutside(result, newest);
     sha.current = result.sha256;
     savedText.current = result.content;
     setHistory(({ opened }) => ({ opened, beforeSave: null, now: result.content }));
-    if (!writer.current?.applyExternal(result.content, true)) mount(result.content);
+    if (!writer.current?.applyExternal(result.content, !own)) mount(result.content);
     return true;
-  }, [file, readDisk, mount, schedule, keep, meet]);
+  }, [file, readDisk, mount, schedule, keepOutside, meet]);
 
   // One check at a time, so a slow read can never land after a newer one.
   // A request during a check runs once more when it ends.
@@ -525,6 +582,14 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
   const readOnly = phase.kind === "ready" && phase.gate !== null && !editingSource;
   const missed = useRef(false); // the tab was hidden, so a change may have gone unseen
   const onLook = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (!file || !ready) return;
+    const { sessions } = sharedOf(file);
+    const look = () => void check();
+    lookNow.current = look;
+    if (visible) sessions.add(look);
+    return () => void sessions.delete(look);
+  }, [file, ready, visible, check]);
   useEffect(() => {
     if (!ready) return;
     const poll = visible && !readOnly;
@@ -591,10 +656,10 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
       if (visible) void run(true);
     };
     const onHide = () => {
-      if (document.visibilityState === "hidden" && dirty.current) flush();
+      if (document.visibilityState === "hidden" && dirty.current) void flush();
     };
     const onBlur = () => {
-      if (dirty.current) flush();
+      if (dirty.current) void flush();
     };
     window.addEventListener("focus", onFocus);
     window.addEventListener("blur", onBlur);
@@ -620,7 +685,13 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
         // A save that would be held leaves only the safety copy. Without one, writing the
         // edited block as well as Markdown can is better than losing it.
         const kept = writeDraft(file, writer.current.getText(), draftBase());
-        if (autosaves.current) void save(kept || conflictRef.current ? undefined : { expectedSha256: sha.current, unproven: true });
+        if (autosaves.current) {
+          const own = sharedOf(file);
+          const last = save(kept || conflictRef.current ? undefined : { expectedSha256: sha.current, unproven: true }).finally(() => {
+            if (own.closing === last) own.closing = null;
+          });
+          own.closing = last;
+        }
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -757,6 +828,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     look,
     markDirty,
     save,
+    flush,
     takeTheirs,
     mergeAgain,
     keepMine,

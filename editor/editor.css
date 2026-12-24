@@ -261,3 +261,9 @@
 .bbmd-changes-bar button { padding: 1px 8px; }
 .bbmd-changes-group { display: flex; gap: 4px; }
 .bbmd-changes-bar[hidden], .bbmd-changes-group[hidden] { display: none; }
+
+/* The document as a card in the chat (opener/PlanCard.tsx). */
+.bbmd-card .bbmd-prose { font-size: 14px; line-height: 1.6; padding-bottom: 1em; }
+.bbmd-card .bbmd-prose h1 { font-size: 1.4em; margin-top: 0; }
+.bbmd-card .bbmd-prose h2 { font-size: 1.2em; }
+.bbmd-card .bbmd-prose h3 { font-size: 1.1em; }

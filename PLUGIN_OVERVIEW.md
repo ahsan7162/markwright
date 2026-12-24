@@ -17,6 +17,7 @@
 - What an agent changed is marked block by block, new text in green and removed text in red, with **Keep** and **Undo** on each. An undone block gets its exact old source back.
 - Select text and press **Quote in chat** or **Ask agent**: its exact Markdown goes into the chat box with the file and line numbers.
 - Review a document with notes: select text, press **Add note**, and put all notes in the chat box as one message. The agent marks each one done, and you see it in the list. Notes are never written to the file.
+- A plan an agent wrote can show in its reply as a small card. Tick its checkboxes and edit it right in the chat, or open it in a tab.
 - An agent can suggest changes instead of making them. They show on the document, each with **Accept** and **Reject**, and the file changes only when you accept.
 - If the file is moved or deleted while it is open, saving stops and a banner offers **Save a copy** or **Put it back here**.
 

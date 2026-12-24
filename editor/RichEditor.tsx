@@ -57,6 +57,8 @@ export interface RichEditorProps {
    * exactly. False: it couldn't be put there.
    */
   onChat?(quote: Quote, text: string | null, ask: boolean): boolean;
+  /** A small editor in the chat: no toolbar, "+" or menu of blocks, and what others change isn't marked. */
+  compact?: boolean;
   /** The user's notes on this file. */
   notes?: readonly Note[];
   /** Keep a new one. Fails when that isn't possible. */
@@ -142,7 +144,7 @@ export function RichEditor(props: RichEditorProps) {
 
   // Built once per mount: the node view and image resolver never change the schema.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const extensions = useMemo(() => [...createExtensions({ codeBlockView, resolveImageSrc: props.resolveImageSrc }), OutsideChanges.configure({ readAgain: (doc) => reread.current(doc), onSettled: (...args) => onSettled.current(...args) }), NotePlaces], []);
+  const extensions = useMemo(() => [...createExtensions({ codeBlockView, resolveImageSrc: props.resolveImageSrc, placeholder: props.compact ? "Empty document" : undefined }), OutsideChanges.configure({ readAgain: (doc) => reread.current(doc), onSettled: (...args) => onSettled.current(...args) }), NotePlaces], []);
 
   const itemsFor = (current: Menu) => filterCatalog(current.kind === "slash" ? current.query : "");
 
@@ -246,7 +248,7 @@ export function RichEditor(props: RichEditorProps) {
   function updateSlash(current: Editor) {
     // An Insert menu (toolbar or +) belongs to the moment it opened; any edit or caret move closes it.
     if (menuRef.current?.kind === "insert") setMenu(null);
-    const found = detectSlash(current);
+    const found = live.current.compact ? null : detectSlash(current);
     const open = menuRef.current;
     if (!found) {
       if (open?.kind === "slash") setMenu(null);
@@ -447,7 +449,7 @@ export function RichEditor(props: RichEditorProps) {
         if (!reopened.ok) return false;
         const next = reopened.doc; // already parsed with this editor's codec
         const { doc } = editor.state;
-        const before = mark ? withoutChanges(editor.state) : null;
+        const before = mark && !live.current.compact ? withoutChanges(editor.state) : null;
         merging.current = null;
         own.baseline = { ...reopened.baseline, earlier: earlierThan(own.baseline, waiting(editor.state).length > 0), suggested: own.baseline.suggested };
         setFrontMatter(reopened.frontMatter);
@@ -484,7 +486,7 @@ export function RichEditor(props: RichEditorProps) {
         own.baseline = { ...to!.baseline, earlier: earlierThan(own.baseline, waiting(state).length > 0), suggested: own.baseline.suggested };
         readBlocksAgain(tr, reread.current(tr.doc));
         setFrontMatter(to!.frontMatter);
-        markChanges(tr, withoutChanges(state));
+        if (!live.current.compact) markChanges(tr, withoutChanges(state));
         editor.view.dispatch(tr);
         latest.current.suggest(editor);
         return "merged";
@@ -618,9 +620,10 @@ export function RichEditor(props: RichEditorProps) {
   const showSelectionBar = selection && !selection.empty && !selection.node && (!selection.inCode || props.onChat) && selection.focused && !menu && !prompt && !noting;
   const showLinkBubble = selection && selection.empty && selection.href && selection.focused && !menu && !prompt;
 
+  const { compact = false } = props;
   return (
     <div ref={container} className="relative min-h-full">
-      <div className="sticky top-0 z-20 bg-background" hidden={unsafe}>
+      <div className="sticky top-0 z-20 bg-background" hidden={unsafe || compact}>
         <Toolbar
           editor={editor}
           onLink={() => openPrompt("link", String(editor.getAttributes("link").href ?? ""))}
@@ -645,13 +648,13 @@ export function RichEditor(props: RichEditorProps) {
       ) : null}
 
       {frontMatter ? (
-        <details className="mx-auto mt-4 max-w-3xl px-12 text-sm">
+        <details className={compact ? "px-4 pt-3 text-xs" : "mx-auto mt-4 max-w-3xl px-12 text-sm"}>
           <summary className="cursor-pointer select-none text-muted-foreground">Properties (front matter, read-only)</summary>
           <pre className="mt-2 overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs">{frontMatter.trimEnd()}</pre>
         </details>
       ) : null}
 
-      {selection?.isEmpty && !unsafe ? (
+      {selection?.isEmpty && !unsafe && !compact ? (
         <div className="mx-auto mt-6 max-w-3xl px-12">
           <p className="text-sm text-muted-foreground">Start typing, press / for blocks, or begin from a template:</p>
           <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -676,7 +679,7 @@ export function RichEditor(props: RichEditorProps) {
 
       <div
         ref={surface}
-        className="relative mx-auto max-w-3xl px-12 pt-6"
+        className={compact ? "relative px-4 pt-3" : "relative mx-auto max-w-3xl px-12 pt-6"}
         onMouseLeave={(event) => leaveGutter(event.relatedTarget)}
         onMouseMove={(event) => gutterTracker.current?.move(event.clientY)}
       >
@@ -688,7 +691,7 @@ export function RichEditor(props: RichEditorProps) {
         ref={gutterButton}
         type="button"
         className="bbmd-gutter"
-        hidden={!gutter || !!menu || unsafe}
+        hidden={!gutter || !!menu || unsafe || compact}
         onMouseLeave={(event) => leaveGutter(event.relatedTarget)}
         style={gutter ? { top: gutter.top, left: gutter.left } : undefined}
         title="Insert a block below"
@@ -737,9 +740,12 @@ export function RichEditor(props: RichEditorProps) {
       {menu ? <CatalogMenu anchor={menu.anchor} items={itemsFor(menu)} index={menuIndex} query={menu.kind === "slash" ? menu.query : ""} onHover={setMenuIndex} onChoose={choose} /> : null}
 
       {showSelectionBar ? (() => {
-        const measure = () => anchorAt(editor, selection.from!, container.current, false);
+        const above = () => anchorAt(editor, selection.from!, container.current, false);
+        // Without the toolbar there may be no room above the first line.
+        const below = compact && (above()?.y ?? 0) < 36;
+        const measure = below ? () => anchorAt(editor, selection.from!, container.current) : above;
         const anchor = measure();
-        return anchor ? <SelectionBar anchor={anchor} measure={measure} editor={editor} format={!selection.inCode} onChat={props.onChat && toChat} onNote={props.onNote && startNote} onLink={() => openPrompt("link", String(editor.getAttributes("link").href ?? ""))} /> : null;
+        return anchor ? <SelectionBar anchor={anchor} measure={measure} below={below} editor={editor} format={!selection.inCode} onChat={props.onChat && toChat} onNote={props.onNote && startNote} onLink={() => openPrompt("link", String(editor.getAttributes("link").href ?? ""))} /> : null;
       })() : null}
 
       {showLinkBubble ? (() => {

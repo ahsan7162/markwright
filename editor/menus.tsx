@@ -175,7 +175,7 @@ export function LinkBubble(props: { anchor: Anchor; href: string; onOpen(): void
 }
 
 /** `format` off: only what is for agents. Without `onChat` and `onNote`: only what formats. */
-export function SelectionBar(props: { anchor: Anchor; measure(): Anchor | null; editor: Editor; format: boolean; onLink(): void; onChat?(ask: boolean): Promise<boolean>; onNote?(): void }) {
+export function SelectionBar(props: { anchor: Anchor; measure(): Anchor | null; editor: Editor; format: boolean; below?: boolean; onLink(): void; onChat?(ask: boolean): Promise<boolean>; onNote?(): void }) {
   const { editor, onChat, onNote } = props;
   const [quoted, setQuoted] = useState(false);
   useEffect(() => {
@@ -200,7 +200,7 @@ export function SelectionBar(props: { anchor: Anchor; measure(): Anchor | null; 
   );
   const chat = "rounded px-1.5 py-0.5 text-sm hover:bg-state-hover";
   return (
-    <div className="bbmd-menu flex flex-wrap items-center gap-0.5 whitespace-nowrap" style={{ ...floating(anchor, true), left: `max(0px, min(${anchor.x}px, 100% - ${(props.format ? 150 : 10) + (onChat ? 170 : 0) + (onNote ? 75 : 0)}px))`, minWidth: 0 }} onMouseDown={(event) => event.preventDefault()}>
+    <div className="bbmd-menu flex flex-wrap items-center gap-0.5 whitespace-nowrap" style={{ ...floating(anchor, !props.below), left: `max(0px, min(${anchor.x}px, 100% - ${(props.format ? 150 : 10) + (onChat ? 170 : 0) + (onNote ? 75 : 0)}px))`, minWidth: 0 }} onMouseDown={(event) => event.preventDefault()}>
       {props.format ? (
         <>
           {button("B", "Bold (⌘B)", editor.isActive("bold"), () => editor.chain().focus().toggleBold().run(), "font-bold")}

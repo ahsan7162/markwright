@@ -37,6 +37,10 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
   shows the source, and the diagram updates as you type.
 - **Links:** ⌘-click opens a link. Relative `.md` links open in this editor, and
   `#heading` links scroll to the heading.
+- **Edit a plan in the chat:** a plan an agent wrote can show in its reply as a small card.
+  Tick its checkboxes, edit its text, or press **Open in tab** for the full editor. It is the
+  file itself, saved the same way, and it always shows the file as it is now. The agent does
+  this by writing `::markwright{path="docs/plan.md"}` on a line of its own.
 - **Ask an agent about a part:** select text, then **Quote in chat** in the bubble. Its exact
   Markdown goes into the thread's chat box with the file and lines, such as
   `docs/plan.md:12-14`. Quote as many parts as you like, then type your message.
@@ -176,7 +180,7 @@ How it works, with file references:
 - `editor/`: the Tiptap 3 extension list, the block catalog, the menus and toolbar,
   and the code/Mermaid node view.
 - `opener/`: source resolution, plus the document session (autosave, compare-and-swap,
-  polling, conflicts, drafts).
+  polling, conflicts, drafts) and the card in the chat (`PlanCard.tsx`).
 - `templates/documents.ts`: the document templates.
 - `test/corpus/`: the golden files. Every eligible file must save byte-for-byte when
   unedited, and a one-block edit must change only that block.
