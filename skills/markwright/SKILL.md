@@ -46,9 +46,9 @@ Prefer the editable forms when you create or restructure a document the user wil
 - The editor checks the file every few seconds. If the user has no unsaved edits, your
   change appears in place, marked block by block. They can undo any single block, so read
   the file again before you edit it again, and don't put back what they undid.
-- If they do have unsaved edits, they get a "changed on disk" banner and choose
-  Compare / Use theirs / Keep mine. Their autosave pauses; nothing is overwritten
-  silently in either direction.
+- If they do have unsaved edits, yours and theirs are merged. Where you both changed the same
+  block, they choose, and nothing is saved until they do. So the file may soon differ from
+  what you wrote: read it again before you edit it again.
 - With "Save automatically" off, the user's edits reach the file only when they press Save.
 - Make small, targeted edits rather than rewriting the whole file, so untouched blocks
   (and the user's place in the document) stay put.

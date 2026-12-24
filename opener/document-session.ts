@@ -59,6 +59,11 @@ export interface Writer {
   undo?(): void;
   /** Show new disk text without remounting; false asks the session to remount instead. `mark`: show what changed. */
   applyExternal(text: string, mark?: boolean): boolean;
+  /**
+   * The file changed from `base` to `theirs` while the text here changed, too. "merged": the text has
+   * both now. "asks": both changed the same text, and the user is asked. "can't": nothing was done.
+   */
+  merge?(base: string, theirs: string): "merged" | "asks" | "can't";
   /** The text just written; the editor re-baselines on it. */
   saved(text: string): void;
 }
@@ -84,6 +89,10 @@ export interface Conflict {
   diskText: string | null;
   diskSha: string | null;
   mine: string;
+  /** What both versions come from. Null: not known, so they can't be merged. */
+  base: string | null;
+  /** The editor shows what both changed, and asks about each. */
+  asks: boolean;
 }
 
 /** The file's text over time, to show what changed. */
@@ -196,6 +205,30 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     conflictRef.current = next;
     setConflictState(next);
   };
+  const baseNow = () => (conflictRef.current ? conflictRef.current.base : savedText.current);
+  /** The version of the file a draft comes from. Null: not the one on disk, so a restore must ask. */
+  const draftBase = () => (conflictRef.current?.base === null ? null : sha.current);
+
+  /** The file changed under unsaved edits: go on with both, or let the user choose. True when merged. */
+  const meet = useCallback((disk: { content: string; sha256: string }): boolean => {
+    const base = baseNow();
+    const result = base === null ? "can't" : (writer.current?.merge?.(base, disk.content) ?? "can't");
+    setHeld(null);
+    if (result !== "merged") {
+      const mine = writer.current?.getText() ?? "";
+      setConflict({ diskText: disk.content, diskSha: disk.sha256, mine, base, asks: result === "asks" });
+      setStatus("conflict");
+      if (file) setDraftKept(writeDraft(file, mine, draftBase()));
+      return false;
+    }
+    epoch.current += 1;
+    sha.current = disk.sha256;
+    savedText.current = disk.content;
+    setHistory(({ opened }) => ({ opened, beforeSave: null, now: disk.content }));
+    setConflict(null);
+    setStatus("unsaved");
+    return true;
+  }, [file]);
 
   const read = useCallback(async () => {
     if (!file) return null;
@@ -275,22 +308,22 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
         if (!proven && !overwrite?.unproven) {
           if (writer.current !== source) return; // the source view took over: it saves what it shows
           holding = true;
-          setDraftKept(writeDraft(file, text, sha.current));
+          setDraftKept(writeDraft(file, text, draftBase()));
           setHeld({ text, before: savedText.current });
           setStatus("held");
           return;
         }
         if (text.length > MAX_WRITE_BYTES) {
-          setDraftKept(writeDraft(file, text, sha.current));
+          setDraftKept(writeDraft(file, text, draftBase()));
           setHeld(null);
           setStatus("failed");
           return;
         }
         setStatus("saving");
         const missing = () => {
-          setDraftKept(writeDraft(file, text, sha.current));
+          setDraftKept(writeDraft(file, text, draftBase()));
           setHeld(null);
-          setConflict({ diskText: null, diskSha: null, mine: text });
+          setConflict({ diskText: null, diskSha: null, mine: text, base: baseNow(), asks: false });
           setStatus("conflict");
         };
         try {
@@ -327,13 +360,10 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
           const disk = (await read())!;
           keep(file, savedText.current, "outside", true);
           keep(file, disk.content, "outside");
-          setDraftKept(writeDraft(file, text, sha.current));
-          setHeld(null);
-          setConflict({ diskText: disk.content, diskSha: disk.sha256, mine: text });
-          setStatus("conflict");
+          meet(disk);
         } catch (cause) {
           if (isMissing(cause)) return missing(); // its folder is gone, too
-          setDraftKept(writeDraft(file, text, sha.current));
+          setDraftKept(writeDraft(file, text, draftBase()));
           setHeld(null);
           setStatus("failed");
         }
@@ -348,21 +378,21 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
       if (dirty.current && !conflictRef.current) schedule();
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sdk, file, read, textToSave, mount, keep],
+    [sdk, file, read, textToSave, mount, keep, meet],
   );
 
   /** Put the unsaved text where it survives a crash. */
   const keepDraft = useCallback(async () => {
     const at = version.current;
-    const base = sha.current;
-    if (!file || !dirty.current || conflictRef.current) return;
+    const base = draftBase();
+    if (!file || !dirty.current) return;
     const { text } = await textToSave(writer.current);
     // Saved, thrown away or changed again meanwhile.
-    if (version.current === at && dirty.current && sha.current === base && openFile.current === file) setDraftKept(writeDraft(file, text, base));
+    if (version.current === at && dirty.current && draftBase() === base && openFile.current === file) setDraftKept(writeDraft(file, text, base));
   }, [file, textToSave]);
 
-  /** Unsaved changes go to the file, or only to the draft when the user saves by hand. */
-  const flush = useCallback(() => void (autosaves.current ? save() : keepDraft()), [save, keepDraft]);
+  /** Unsaved changes go to the file, or only to the draft when the user saves by hand or has yet to choose a version. */
+  const flush = useCallback(() => void (autosaves.current && !conflictRef.current ? save() : keepDraft()), [save, keepDraft]);
 
   const schedule = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
@@ -381,7 +411,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     dirty.current = true;
     version.current += 1;
     setDraft((kept) => (kept?.discarded ? null : kept));
-    if (conflictRef.current) return;
+    if (conflictRef.current) return schedule();
     // Held until a save passes. By hand, the user tries again when they like.
     if (!autosave) setHeld(null);
     setStatus((current) => (current === "saving" || (current === "held" && autosave) ? current : "unsaved"));
@@ -410,14 +440,21 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     if (result === "missing") {
       if (wasMissing) return false;
       const mine = writer.current?.getText() ?? savedText.current;
-      if (dirty.current) setDraftKept(writeDraft(file, mine, sha.current));
-      setConflict({ diskText: null, diskSha: null, mine });
+      if (dirty.current) setDraftKept(writeDraft(file, mine, draftBase()));
+      setConflict({ diskText: null, diskSha: null, mine, base: baseNow(), asks: false });
       setHeld(null);
       setStatus("conflict");
       return true;
     }
-    if (wasMissing && (!dirty.current || result.content === savedText.current)) {
-      // It is back: go on as before.
+    const waits = conflictRef.current;
+    if (wasMissing && dirty.current && waits?.base === null && result.sha256 === sha.current) {
+      // Back, under a draft of another version: that choice is still open.
+      setConflict({ ...waits, diskText: result.content, diskSha: result.sha256 });
+      return true;
+    }
+    if (waits && (waits.base === null ? wasMissing && !dirty.current : (wasMissing && !dirty.current) || result.content === savedText.current)) {
+      // It is back, or as it was: go on as before.
+      if (dirty.current) writer.current?.merge?.(savedText.current, result.content); // asks nothing any more
       setConflict(null);
       setStatus(dirty.current ? "unsaved" : "saved");
       if (dirty.current) schedule();
@@ -428,14 +465,16 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
       return true;
     }
     if (dirty.current) {
-      const known = conflictRef.current?.diskSha === result.sha256; // "Keep mine" may be held: leave that up
-      if (!known) {
-        keep(file, savedText.current, "outside", true);
-        keep(file, result.content, "outside");
+      const known = conflictRef.current;
+      if (known?.diskSha === result.sha256) {
+        // The user is still choosing. "Keep mine" may be held: leave that up.
+        setConflict({ ...known, mine: writer.current?.getText() ?? "" });
+        setStatus((current) => (current === "held" ? current : "conflict"));
+        return true;
       }
-      setConflict({ diskText: result.content, diskSha: result.sha256, mine: writer.current?.getText() ?? "" });
-      if (!known) setHeld(null);
-      setStatus((current) => (known && current === "held" ? current : "conflict"));
+      keep(file, savedText.current, "outside", true);
+      keep(file, result.content, "outside");
+      if (meet(result)) schedule();
       return true;
     }
     keep(file, savedText.current, "outside", true);
@@ -445,7 +484,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     setHistory(({ opened }) => ({ opened, beforeSave: null, now: result.content }));
     if (!writer.current?.applyExternal(result.content, true)) mount(result.content);
     return true;
-  }, [file, readDisk, mount, schedule, keep]);
+  }, [file, readDisk, mount, schedule, keep, meet]);
 
   // One check at a time, so a slow read can never land after a newer one.
   // A request during a check runs once more when it ends.
@@ -575,7 +614,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
       if (file && dirty.current && writer.current) {
         // A save that would be held leaves only the safety copy. Without one, writing the
         // edited block as well as Markdown can is better than losing it.
-        const kept = writeDraft(file, writer.current.getText(), sha.current);
+        const kept = writeDraft(file, writer.current.getText(), draftBase());
         if (autosaves.current) void save(kept || conflictRef.current ? undefined : { expectedSha256: sha.current, unproven: true });
       }
     },
@@ -601,6 +640,12 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     clearDraft(file);
     mount(disk.diskText);
   }, [file, mount, keep]);
+
+  /** Try the merge that waits again: the user has settled what both changed, or the editor is a new one. */
+  const mergeAgain = useCallback(() => {
+    const disk = conflictRef.current;
+    if (disk && disk.diskText !== null && disk.base !== null && !saving.current && meet({ content: disk.diskText, sha256: disk.diskSha! })) schedule();
+  }, [meet, schedule]);
 
   const keepMine = useCallback(() => {
     const disk = conflictRef.current;
@@ -641,7 +686,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     version.current += 1;
     if (draft.baseSha !== sha.current) {
       // The file changed since the draft was taken: let the user choose, never overwrite silently.
-      setConflict({ diskText: savedText.current, diskSha: sha.current, mine: draft.text });
+      setConflict({ diskText: savedText.current, diskSha: sha.current, mine: draft.text, base: null, asks: false });
       setStatus("conflict");
     } else {
       setStatus("unsaved");
@@ -708,6 +753,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     markDirty,
     save,
     takeTheirs,
+    mergeAgain,
     keepMine,
     saveCopy,
     saveAnyway,

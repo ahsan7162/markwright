@@ -15,34 +15,44 @@ import { withAddresses } from "../fidelity/addresses";
 import { blockKey, contentNodes, isContent, matchNodes, type Matchable } from "../fidelity/document";
 
 /** [from, to) in the document now stands where `old` was. Of a suggestion: where `old` would go. */
-interface Change {
+export interface Change {
   id: number;
   from: number;
   to: number;
   /** The type of the node both ends are in. */
   parent: string;
-  old: PMNode[];
-  /** Of a suggestion: its number among all of them. */
+  old: readonly PMNode[];
+  /** Of a suggestion or a clash: its number among all of them. */
   number?: number;
 }
 
+/**
+ * `outside`: what another program changed, in the document already. `clash`: what both it and the user
+ * changed, with the user's version in the document. `suggested`: what an agent suggests.
+ * One kind is shown at a time: clashes first, suggestions last.
+ */
+export type Kind = "outside" | "clash" | "suggested";
+
 interface State {
   changes: readonly Change[];
-  /** They are suggestions. Those wait until no change from outside does. */
-  suggested: boolean;
+  kind: Kind;
+  /** The changes from outside, while clashes are shown. */
+  aside: readonly Change[];
   /** The one the arrows went to. */
   current: number | null;
   marks: DecorationSet;
 }
 
-type Action = { changes: Change[]; suggested: boolean } | { done: readonly number[] } | { go: number };
+type Action = { changes: readonly Change[]; kind: Kind } | { done: readonly number[] } | { go: number };
 
-const NONE: State = { changes: [], suggested: false, current: null, marks: DecorationSet.empty };
+const NONE: State = { changes: [], kind: "outside", aside: [], current: null, marks: DecorationSet.empty };
 const pluginKey = new PluginKey<State>("bbmdOutsideChanges");
 const act = (tr: Transaction, action: Action) => tr.setMeta(pluginKey, action);
 
 export const outsideChanges = (state: EditorState): readonly Change[] => pluginKey.getState(state)?.changes ?? [];
-export const areSuggestions = (state: EditorState): boolean => pluginKey.getState(state)?.suggested ?? false;
+export const kindOf = (state: EditorState): Kind => pluginKey.getState(state)?.kind ?? "outside";
+/** What another program changed and the user has yet to keep or undo, shown now or not. */
+export const waiting = (state: EditorState): readonly Change[] => (kindOf(state) === "outside" ? outsideChanges(state) : (pluginKey.getState(state)?.aside ?? []));
 export const currentChange = (state: EditorState): number => outsideChanges(state).findIndex(({ id }) => id === pluginKey.getState(state)!.current);
 
 // ---- Finding them
@@ -59,11 +69,11 @@ function look(node: PMNode): string {
   return key;
 }
 type Same = (a: PMNode, b: PMNode) => boolean;
-const looksSame: Same = (a, b) => a === b || a.eq(b) || look(a) === look(b);
-const allLookSame = (a: readonly PMNode[], b: readonly PMNode[]) => a.length === b.length && a.every((node, i) => looksSame(node, b[i]!));
+export const looksSame: Same = (a, b) => a === b || a.eq(b) || look(a) === look(b);
+export const allLookSame = (a: readonly PMNode[], b: readonly PMNode[]) => a.length === b.length && a.every((node, i) => looksSame(node, b[i]!));
 
 const allWords = new WeakMap<PMNode, Set<string>>();
-function words(node: PMNode): Set<string> {
+export function words(node: PMNode): Set<string> {
   let set = allWords.get(node);
   if (!set) allWords.set(node, (set = new Set(node.textBetween(0, node.content.size, " ").toLowerCase().match(/[\p{L}\p{N}]+/gu))));
   return set;
@@ -80,11 +90,12 @@ function related(a: PMNode, b: PMNode, sure = false): boolean {
 const MAX_PAIRS = 2500;
 
 /** In these, only the items that changed are marked. Tables, for now, are marked whole. */
-const HAS_ITEMS = new Set(["bulletList", "orderedList", "taskList", "listItem", "taskItem", "blockquote"]);
+export const HAS_ITEMS = new Set(["bulletList", "orderedList", "taskList", "listItem", "taskItem", "blockquote"]);
 let lastId = 0;
+export const newId = () => ++lastId;
 
 function compare(before: readonly PMNode[], after: readonly Placed[], end: number, parent: string, changes: Change[], same = looksSame) {
-  const add = (from: number, to: number, old: PMNode[]) => void changes.push({ id: ++lastId, from, to, parent, old });
+  const add = (from: number, to: number, old: readonly PMNode[]) => void changes.push({ id: newId(), from, to, parent, old });
 
   /** One old block that became one new one: its changed items, or all of it. */
   const pair = (old: PMNode, { node, at }: Placed) => {
@@ -92,18 +103,34 @@ function compare(before: readonly PMNode[], after: readonly Placed[], end: numbe
       compare(old.children, positions(node, at + 1), at + node.nodeSize - 1, node.type.name, changes, same);
     } else add(at, at + node.nodeSize, [old]);
   };
-  /** Old blocks [i, iEnd) became new blocks [j, jEnd). */
-  const run = (i: number, iEnd: number, j: number, jEnd: number) => {
-    if (iEnd - i === jEnd - j) for (; i < iEnd; i += 1, j += 1) pair(before[i]!, after[j]!);
+  for (const { i, iEnd, j, jEnd } of hunksOf(before, after.map(({ node }) => node), same)) {
+    if (iEnd - i === 1 && jEnd - j === 1) pair(before[i]!, after[j]!);
     else if (jEnd > j) add(after[j]!.at, after[jEnd - 1]!.at + after[jEnd - 1]!.node.nodeSize, before.slice(i, iEnd));
     else add(after[j]?.at ?? end, after[j]?.at ?? end, before.slice(i, iEnd));
+  }
+}
+
+/** Old blocks [i, iEnd) became new blocks [j, jEnd). */
+export interface Hunk {
+  i: number;
+  iEnd: number;
+  j: number;
+  jEnd: number;
+}
+
+/** What differs, from the top, in pieces as small as they can be told apart. */
+export function hunksOf(before: readonly PMNode[], after: readonly PMNode[], same: Same): Hunk[] {
+  const hunks: Hunk[] = [];
+  const run = (i: number, iEnd: number, j: number, jEnd: number) => {
+    if (iEnd - i === jEnd - j) for (; i < iEnd; i += 1, j += 1) hunks.push({ i, iEnd: i + 1, j, jEnd: j + 1 });
+    else hunks.push({ i, iEnd, j, jEnd });
   };
-  const nodes = after.map(({ node }) => node);
-  between(match(before, nodes, same), before.length, (i, iEnd, j, jEnd) => {
+  between(match(before, after, same), before.length, (i, iEnd, j, jEnd) => {
     if ((iEnd - i) * (jEnd - j) > MAX_PAIRS) return run(i, iEnd, j, jEnd);
-    const pairs = match(before.slice(i, iEnd), nodes.slice(j, jEnd), (a, b) => related(a, b));
-    between(pairs, iEnd - i, (a, aEnd, b, bEnd) => run(i + a, i + aEnd, j + b, j + bEnd), (a, b) => pair(before[i + a]!, after[j + b]!));
+    const pairs = match(before.slice(i, iEnd), after.slice(j, jEnd), (a, b) => related(a, b));
+    between(pairs, iEnd - i, (a, aEnd, b, bEnd) => run(i + a, i + aEnd, j + b, j + bEnd), (a, b) => run(i + a, i + a + 1, j + b, j + b + 1));
   });
+  return hunks;
 }
 
 const match = (a: readonly PMNode[], b: readonly PMNode[], same: Same) => matchNodes(compared(a, same), compared(b, same));
@@ -121,19 +148,19 @@ function between(matched: readonly number[], length: number, unmatched: (a: numb
   upTo(length, matched.length);
 }
 
-interface Placed {
+export interface Placed {
   node: PMNode;
   at: number;
 }
 
-function positions(parent: PMNode, start: number): Placed[] {
+export function positions(parent: PMNode, start: number): Placed[] {
   const out: Placed[] = [];
   parent.forEach((node, offset) => void out.push({ node, at: start + offset }));
   return out;
 }
 
 /** Put the old blocks of `change` back. */
-function putBack(tr: Transform, { from, to, old }: Change) {
+export function putBack(tr: Transform, { from, to, old }: Pick<Change, "from" | "to" | "old">) {
   let $from = tr.doc.resolve(from);
   let content = Fragment.from(old);
   if (!old.length) {
@@ -152,9 +179,8 @@ function putBack(tr: Transform, { from, to, old }: Change) {
 
 /** The document without the changes that still wait: what the next ones are compared with. Suggestions aren't in it. */
 export function withoutChanges(state: EditorState): PMNode {
-  if (areSuggestions(state)) return state.doc;
   const tr = new Transform(state.doc);
-  for (const change of [...outsideChanges(state)].reverse()) putBack(tr, change);
+  for (const change of [...waiting(state)].reverse()) putBack(tr, change);
   return tr.doc;
 }
 
@@ -164,8 +190,11 @@ export function markChanges(tr: Transaction, before: PMNode) {
   // As the file has it, so what only the editor holds, such as an empty line, is no change.
   const after = positions(tr.doc, 0).filter(({ node }) => isContent(node));
   compare(contentNodes(before).map(withAddresses), after, tr.doc.content.size, tr.doc.type.name, changes);
-  act(tr, { changes, suggested: false });
+  act(tr, { changes, kind: "outside" });
 }
+
+/** Mark what both changed. The document has the user's version. */
+export const markClashes = (tr: Transaction, clashes: readonly Change[]) => act(tr, { changes: clashes.map((clash, number) => ({ ...clash, number })), kind: "clash" });
 
 /** Whether what `change` would put in is there already. */
 function isThere(doc: PMNode, { from, to, old }: Change): boolean {
@@ -217,11 +246,12 @@ export function markSuggestions(tr: Transaction, suggested: PMNode, base: PMNode
     else if (!placed || hasMine(placed)) lost += 1;
     else changes.push(placed);
   }
-  act(tr, { changes, suggested: true });
+  act(tr, { changes, kind: "suggested" });
   return { there, lost };
 }
 
-export const clearChanges = (tr: Transaction) => act(tr, { changes: [], suggested: false });
+/** Take the clashes or suggestions away, and show what waited behind them. */
+export const clearChanges = (tr: Transaction, state: EditorState) => act(tr, { changes: waiting(state), kind: "outside" });
 
 // ---- Keeping track
 
@@ -246,42 +276,49 @@ function isTyping(tr: Transaction): boolean {
   return $from.parent.inlineContent && $from.sameParent(tr.before.resolve(step.to));
 }
 
-function draw(changes: readonly Change[], suggested: boolean, current: number | null, doc: PMNode): DecorationSet {
+/** The class of the blocks in the document. */
+const IN_DOCUMENT: Record<Kind, string> = { outside: "bbmd-new", clash: "bbmd-mine", suggested: "bbmd-old" };
+/** What the other version is called, and what it is called when there is none. */
+const TITLES: Record<Kind, [string, string]> = { outside: ["Removed", "Added"], clash: ["Theirs", "Removed by them"], suggested: ["Suggested", "Suggested: remove this"] };
+
+function draw(changes: readonly Change[], kind: Kind, current: number | null, doc: PMNode): DecorationSet {
   const marks: Decoration[] = [];
   for (const change of changes) {
     const now = change.id === current;
     // Old above new, both ways.
-    marks.push(Decoration.widget(suggested ? change.to : change.from, (view) => widget(view, change, suggested, now), { side: -1, key: `${change.id}${now}`, stopEvent: () => true, ignoreSelection: true }));
+    marks.push(Decoration.widget(kind === "outside" ? change.from : change.to, (view) => widget(view, change, kind, now), { side: -1, key: `${change.id}${now}`, stopEvent: () => true, ignoreSelection: true }));
     for (let at = change.from; at < change.to; ) {
       const node = doc.nodeAt(at)!;
-      marks.push(Decoration.node(at, at + node.nodeSize, { class: `${suggested ? "bbmd-old" : "bbmd-new"}${now ? " bbmd-now" : ""}` }));
+      marks.push(Decoration.node(at, at + node.nodeSize, { class: `${IN_DOCUMENT[kind]}${now ? " bbmd-now" : ""}` }));
       at += node.nodeSize;
     }
   }
   return DecorationSet.create(doc, marks);
 }
 
-function widget(view: EditorView, change: Change, suggested: boolean, now: boolean): HTMLElement {
+function widget(view: EditorView, change: Change, kind: Kind, now: boolean): HTMLElement {
   const box = document.createElement("div");
   box.className = now ? "bbmd-change bbmd-now" : "bbmd-change";
   box.setAttribute("contenteditable", "false");
   box.dataset.change = String(change.id);
   if (change.old.length) {
     const other = document.createElement("div");
-    other.className = suggested ? "bbmd-other bbmd-new" : "bbmd-other bbmd-old";
+    other.className = kind === "outside" ? "bbmd-other bbmd-old" : "bbmd-other bbmd-new";
     // Only to look at: no link, checkbox or text in it can be used.
     other.setAttribute("inert", "");
     other.append(DOMSerializer.fromSchema(view.state.schema).serializeFragment(Fragment.from(change.old)));
     box.append(other);
-    box.setAttribute("aria-label", `${suggested ? "Suggested" : "Removed"}: ${other.textContent!.trim().slice(0, 200)}`);
-  } else box.setAttribute("aria-label", suggested ? "Suggested: remove this" : "Added");
+    box.setAttribute("aria-label", `${TITLES[kind][0]}: ${other.textContent!.trim().slice(0, 200)}`);
+  } else box.setAttribute("aria-label", TITLES[kind][1]);
   box.setAttribute("role", "group");
   const buttons = document.createElement("div");
   buttons.className = "bbmd-change-buttons";
-  const choices = suggested
-    ? ([["Accept", "Put this in the document", undoChanges], ["Reject", "Leave the document as it is", keepChanges]] as const)
-    : ([["Keep", "Keep this change", keepChanges], ["Undo", "Put back what was here before", undoChanges]] as const);
-  for (const [text, title, run] of choices) {
+  if (kind === "clash") {
+    const label = document.createElement("span");
+    label.textContent = !change.old.length ? "They removed this" : change.to > change.from ? "Theirs" : "You removed this";
+    buttons.append(label);
+  }
+  for (const { label: text, title, run } of CHOICES[kind]) {
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = text;
@@ -297,8 +334,8 @@ function widget(view: EditorView, change: Change, suggested: boolean, now: boole
 interface Options {
   /** The document as its sources read after an undo, when that differs. */
   readAgain(doc: PMNode): PMNode | null;
-  /** The user accepted or rejected these suggestions. */
-  onSettled(numbers: number[], accepted: boolean): void;
+  /** The user accepted or rejected these suggestions, or settled these clashes. */
+  onSettled(numbers: number[], accepted: boolean, kind: Kind): void;
 }
 const optionsOf = new WeakMap<Plugin, Options>();
 
@@ -322,18 +359,22 @@ export const OutsideChanges = Extension.create<Options>({
         init: () => NONE,
         apply(tr, state) {
           const action = tr.getMeta(pluginKey) as Action | undefined;
-          if (!action && (!tr.docChanged || !state.changes.length)) return state;
-          let { changes, suggested, current } = state;
-          if (action && "changes" in action) [changes, suggested, current] = [action.changes, action.suggested, null];
+          if (!action && (!tr.docChanged || !(state.changes.length || state.aside.length))) return state;
+          let { changes, kind, aside, current } = state;
+          const followed = (all: readonly Change[]) => all.map((change) => follow(change, tr)).filter((change) => change !== null);
+          if (action && "changes" in action) {
+            aside = action.kind !== "clash" ? [] : kind === "clash" ? followed(aside) : kind === "outside" ? followed(changes) : [];
+            [changes, kind, current] = [action.changes, action.kind, null];
+          }
           else {
             if (action && "done" in action) changes = changes.filter(({ id }) => !action.done.includes(id));
-            if (tr.docChanged) changes = changes.map((change) => follow(change, tr)).filter((change) => change !== null);
+            if (tr.docChanged) [changes, aside] = [followed(changes), followed(aside)];
             // An undo can bring another block back, too.
             if (action && "done" in action) changes = changes.filter((change) => change.to === change.from || !isThere(tr.doc, change));
             if (action && "go" in action) current = action.go;
           }
-          if (!changes.length) return NONE;
-          return { changes, suggested, current, marks: !action && isTyping(tr) ? state.marks.map(tr.mapping, tr.doc) : draw(changes, suggested, current, tr.doc) };
+          if (!changes.length) return aside.length ? { ...NONE, kind, aside } : NONE;
+          return { changes, kind, aside, current, marks: !action && isTyping(tr) ? state.marks.map(tr.mapping, tr.doc) : draw(changes, kind, current, tr.doc) };
         },
       },
       props: { decorations: (state) => pluginKey.getState(state)?.marks },
@@ -351,20 +392,26 @@ const options = (view: EditorView) => optionsOf.get(pluginKey.get(view.state)!)!
 
 function finish(view: EditorView, tr: Transaction, which: readonly number[], accepted: boolean) {
   const numbers = outsideChanges(view.state).flatMap(({ id, number }) => (number !== undefined && which.includes(id) ? [number] : []));
+  const kind = kindOf(view.state);
   view.dispatch(act(tr, { done: which }));
-  if (numbers.length) options(view).onSettled(numbers, accepted);
+  if (numbers.length) options(view).onSettled(numbers, accepted, kind);
 }
 
-/** Leave the document as it is: keep what was changed, or reject what is suggested. */
+/** Leave the document as it is: keep what was changed, keep mine in a clash, or reject what is suggested. */
 export function keepChanges(view: EditorView, which: readonly number[] = ids(view)) {
   finish(view, view.state.tr, which, false);
 }
 
-/** Undo what was changed, or accept what is suggested. */
+/** Put the other version in: undo what was changed, use theirs in a clash, or accept what is suggested. */
 export function undoChanges(view: EditorView, which: readonly number[] = ids(view)) {
   const tr = closeHistory(view.state.tr); // one ⌘Z brings back just this
   for (const change of [...outsideChanges(view.state)].reverse()) if (which.includes(change.id)) putBack(tr, change);
-  const again = options(view).readAgain(tr.doc);
+  readBlocksAgain(tr, options(view).readAgain(tr.doc));
+  finish(view, tr, which, true);
+}
+
+/** Where `again`, the document as its sources read now, differs: take that. */
+export function readBlocksAgain(tr: Transaction, again: PMNode | null) {
   if (again) {
     // Block by block, from the end. Empty lines are only in the editor.
     const [now, next] = [positions(tr.doc, 0), positions(again, 0)].map((blocks) => blocks.filter(({ node }) => isContent(node))) as [Placed[], Placed[]];
@@ -377,11 +424,26 @@ export function undoChanges(view: EditorView, which: readonly number[] = ids(vie
       }
     }
   }
-  finish(view, tr, which, true);
 }
+
+export const CHOICES = {
+  outside: [
+    { label: "Keep", all: "Keep all", title: "Keep this change", run: keepChanges },
+    { label: "Undo", all: "Undo all", title: "Put back what was here before", run: undoChanges },
+  ],
+  clash: [
+    { label: "Keep mine", all: "Keep all mine", title: "Keep what you wrote", run: keepChanges },
+    { label: "Use theirs", all: "Use all theirs", title: "Put the other version in place of yours", run: undoChanges },
+  ],
+  suggested: [
+    { label: "Accept", all: "Accept all", title: "Put this in the document", run: undoChanges },
+    { label: "Reject", all: "Reject all", title: "Leave the document as it is", run: keepChanges },
+  ],
+} as const satisfies Record<Kind, unknown>;
 
 /** Drop the marks of the suggestions with these numbers: they were settled in another panel. */
 export function dropSettled(view: EditorView, settled: ReadonlySet<number>) {
+  if (kindOf(view.state) !== "suggested") return;
   const done = outsideChanges(view.state).filter(({ number }) => number !== undefined && settled.has(number)).map(({ id }) => id);
   if (done.length) view.dispatch(act(view.state.tr, { done }));
 }

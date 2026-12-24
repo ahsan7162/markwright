@@ -326,6 +326,8 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
   }
 
   const gated = phase.gate;
+  /** The editor asks about each place both changed. The source view can only take a whole version. */
+  const asks = mode === "rich" && conflict !== null && conflict.asks;
 
   return (
     <div
@@ -416,21 +418,26 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
 
       {conflict ? (
         <Banner tone="warning">
-          <span className="font-medium">{conflict.diskText === null ? "This file was moved or deleted, so nothing is being saved." : "This file changed on disk while you were editing."}</span>
+          <span className="font-medium">{conflict.diskText === null ? "This file was moved or deleted, so nothing is being saved." : asks ? "You and another program changed the same text." : "This file changed on disk while you were editing."}</span>
+          {asks ? "Choose for each place: yours is blue, theirs is green. Nothing is saved until then." : null}
           {conflict.diskText !== null ? (
             <>
               <button type="button" className={action} onClick={() => setComparing((value) => !value)}>
                 {comparing ? "Hide changes" : "Compare"}
               </button>
-              <button type="button" className={action} onClick={() => { setComparing(false); session.takeTheirs(); }}>
-                Use theirs
-              </button>
+              {asks ? null : (
+                <button type="button" className={action} onClick={() => { setComparing(false); session.takeTheirs(); }}>
+                  Use theirs
+                </button>
+              )}
             </>
           ) : null}
           {conflict.diskText === null ? <SaveCopy file={file} save={session.saveCopy} onOpen={openCopy} /> : null}
-          <button type="button" className={action} onClick={() => { setComparing(false); session.keepMine(); }}>
-            {conflict.diskText === null ? "Put it back here" : "Keep mine"}
-          </button>
+          {asks ? null : (
+            <button type="button" className={action} onClick={() => { setComparing(false); session.keepMine(); }}>
+              {conflict.diskText === null ? "Put it back here" : "Keep mine"}
+            </button>
+          )}
         </Banner>
       ) : null}
       {conflict && comparing && conflict.diskText !== null ? (
@@ -501,7 +508,7 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
         ) : !phase.opened.ok ? (
           <Original />
         ) : (
-          <RichEditor key={`r${phase.mountId}`} text={phase.text} opened={phase.opened} resolveImageSrc={resolveImageSrc} writer={session.writer} onDirty={session.markDirty} onOpenLink={openLink} suggestion={suggestion} unsaved={phase.startDirty} onSuggestion={onSuggestion} />
+          <RichEditor key={`r${phase.mountId}`} text={phase.text} opened={phase.opened} resolveImageSrc={resolveImageSrc} writer={session.writer} onDirty={session.markDirty} onOpenLink={openLink} suggestion={suggestion} unsaved={phase.startDirty} onSuggestion={onSuggestion} onMerge={session.mergeAgain} />
         )}
       </div>
     </div>

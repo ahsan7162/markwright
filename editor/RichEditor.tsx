@@ -16,7 +16,8 @@ import { GutterTracker, type GutterSpot } from "./gutter";
 import { hideEditable } from "./hide-editable";
 import { CaretHold } from "./hold-caret";
 import { anchorAt, CatalogMenu, detectSlash, LinkBubble, SelectionBar, UrlPrompt, type Anchor } from "./menus";
-import { areSuggestions, clearChanges, currentChange, dropSettled, goToChange, keepChanges, markChanges, markSuggestions, OutsideChanges, outsideChanges, replaceDifference, undoChanges, withoutChanges } from "./outside-changes";
+import { CHOICES, clearChanges, currentChange, dropSettled, goToChange, keepChanges, kindOf, markChanges, markClashes, markSuggestions, OutsideChanges, outsideChanges, readBlocksAgain, replaceDifference, waiting, withoutChanges, type Kind } from "./outside-changes";
+import { applySteps, threeWay } from "./three-way";
 import { Toolbar } from "./Toolbar";
 
 const EXTERNAL = "bbmdExternal";
@@ -47,6 +48,8 @@ export interface RichEditorProps {
   /** `text` is not in the file yet. */
   unsaved?: boolean;
   onSuggestion?(event: SuggestionEvent): void;
+  /** If a merge waits, try it again: the editor is ready, or the user has settled what both changed. */
+  onMerge?(): void;
 }
 
 export type SuggestionEvent =
@@ -97,7 +100,11 @@ export function RichEditor(props: RichEditorProps) {
   const gutterButton = useRef<HTMLButtonElement>(null);
   const [unsafe, setUnsafe] = useState(false);
 
+  /** The merge that waits for the user: the two files, what tells its clashes apart, and those settled. */
+  const merging = useRef<{ base: string; theirs: string; keys: string[]; decided: Set<string> } | null>(null);
+
   const reread = useRef((doc: PMNode): PMNode | null => {
+    if (merging.current) return null; // the rest of the other version isn't in yet: read then
     const own = fidelity.current;
     const again = own && readAgain(doc, own.baseline, own.codec);
     if (!again) return null;
@@ -108,7 +115,11 @@ export function RichEditor(props: RichEditorProps) {
 
   /** The suggestion on show, the numbers settled here, and those accepted but not saved yet. */
   const review = useRef({ id: -1, settled: new Set<number>(), unsaved: new Set<number>() });
-  const onSettled = useRef((numbers: number[], accepted: boolean) => {
+  const onSettled = useRef((numbers: number[], accepted: boolean, kind: Kind = "suggested") => {
+    if (kind === "clash") {
+      for (const number of numbers) merging.current?.decided.add(merging.current.keys[number]!);
+      return;
+    }
     for (const number of numbers) {
       review.current.settled.add(number);
       if (accepted) review.current.unsaved.add(number);
@@ -170,6 +181,7 @@ export function RichEditor(props: RichEditorProps) {
       if (baseline) {
         fidelity.current = { codec, baseline };
         latest.current.suggest(created);
+        live.current.onMerge?.();
       } else {
         created.setEditable(false);
         setUnsafe(true);
@@ -180,6 +192,10 @@ export function RichEditor(props: RichEditorProps) {
       // The first edit starts copying the document to the proof worker, in idle time.
       if (fidelity.current) prover.current?.warm(updated.state.doc);
       updateSlash(updated);
+    },
+    // Each was settled, or edited away. Later, because the choice is noted after this.
+    onTransaction: ({ editor: updated }) => {
+      if (merging.current && !outsideChanges(updated.state).length) queueMicrotask(() => live.current.onMerge?.());
     },
     onSelectionUpdate: ({ editor: updated }) => updateSlash(updated),
     onBlur: () => {
@@ -193,13 +209,12 @@ export function RichEditor(props: RichEditorProps) {
     const file = fidelity.current;
     if (!file || current.isDestroyed) return;
     const { view } = current;
-    const shown = areSuggestions(view.state);
-    if (shown && suggestion?.id !== review.current.id) view.dispatch(clearChanges(view.state.tr));
+    if (kindOf(view.state) === "suggested" && suggestion?.id !== review.current.id) view.dispatch(clearChanges(view.state.tr, view.state));
     if (!suggestion) return;
     if (suggestion.id !== review.current.id) review.current = { id: suggestion.id, settled: new Set(), unsaved: new Set() };
     for (const number of suggestion.settled) review.current.settled.add(number);
     dropSettled(view, review.current.settled);
-    if (outsideChanges(view.state).length) return;
+    if (merging.current || outsideChanges(view.state).length) return;
 
     const [text, base] = [suggestion.text, suggestion.base].map((version) => openDocument(version, file.codec, { previous: file.baseline }));
     if (!text!.ok || !base!.ok) return live.current.onSuggestion?.({ kind: "unreadable" });
@@ -380,17 +395,51 @@ export function RichEditor(props: RichEditorProps) {
         const next = reopened.doc; // already parsed with this editor's codec
         const { doc } = editor.state;
         const before = mark ? withoutChanges(editor.state) : null;
-        const suggested = areSuggestions(editor.state);
-        own.baseline = { ...reopened.baseline, earlier: earlierThan(own.baseline, !suggested && outsideChanges(editor.state).length > 0), suggested: own.baseline.suggested };
+        merging.current = null;
+        own.baseline = { ...reopened.baseline, earlier: earlierThan(own.baseline, waiting(editor.state).length > 0), suggested: own.baseline.suggested };
         setFrontMatter(reopened.frontMatter);
         const tr = editor.state.tr.setMeta("addToHistory", false).setMeta(EXTERNAL, true);
         if (!replaceDifference(tr, 0, doc, next)) return true;
         if (before) markChanges(tr, before);
-        else if (suggested) clearChanges(tr); // to be placed again
+        else if (kindOf(editor.state) !== "outside") clearChanges(tr, editor.state); // to be placed again
         editor.view.dispatch(tr);
         return true;
       },
+      merge: (base, theirs) => {
+        const own = fidelity.current;
+        if (!own || editor.isDestroyed) return "can't";
+        const { state } = editor;
+        const [from, to] = [base, theirs].map((text) => openDocument(text, own.codec, { previous: own.baseline }));
+        // Front matter isn't in the document, so what the user changed in it can't be merged.
+        const front = own.baseline.parts.frontMatter;
+        if (!from!.ok || !to!.ok || (front !== from!.baseline.parts.frontMatter && front !== to!.baseline.parts.frontMatter)) {
+          merging.current = null;
+          if (kindOf(state) === "clash") editor.view.dispatch(clearChanges(state.tr, state));
+          return "can't";
+        }
+        const same = merging.current?.base === base && merging.current.theirs === theirs;
+        const decided = same ? merging.current!.decided : new Set<string>();
+        const { steps, clashes, keys } = threeWay(from!.doc, state.doc, to!.doc, decided);
+        if (clashes.length) {
+          merging.current = { base, theirs, keys, decided };
+          editor.view.dispatch(markClashes(state.tr, clashes));
+          return "asks";
+        }
+        merging.current = null;
+        const tr = state.tr.setMeta("addToHistory", false).setMeta(EXTERNAL, true);
+        applySteps(tr, steps);
+        own.baseline = { ...to!.baseline, earlier: earlierThan(own.baseline, waiting(state).length > 0), suggested: own.baseline.suggested };
+        readBlocksAgain(tr, reread.current(tr.doc));
+        setFrontMatter(to!.frontMatter);
+        markChanges(tr, withoutChanges(state));
+        editor.view.dispatch(tr);
+        latest.current.suggest(editor);
+        return "merged";
+      },
       saved: (text) => {
+        // Written over the other version: there is nothing to merge any more.
+        merging.current = null;
+        if (kindOf(editor.state) === "clash") editor.view.dispatch(clearChanges(editor.state.tr, editor.state));
         const own = fidelity.current;
         const last = lastSave.current;
         lastSave.current = null;
@@ -453,7 +502,7 @@ export function RichEditor(props: RichEditorProps) {
         isEmpty: e.isEmpty,
         changes: outsideChanges(e.state).length,
         change: currentChange(e.state),
-        suggested: areSuggestions(e.state),
+        kind: kindOf(e.state),
       };
     },
   });
@@ -474,12 +523,15 @@ export function RichEditor(props: RichEditorProps) {
     setGutter(null);
   };
 
-  const suggested = selection?.suggested ?? false;
+  const kind = selection?.kind ?? "outside";
   const change = selection?.change ?? -1;
   const step = (by: number) => goToChange(editor.view, change < 0 ? (by > 0 ? 0 : changes - 1) : (change + by + changes) % changes);
-  const [first, second] = suggested
-    ? [{ label: "Accept", run: undoChanges }, { label: "Reject", run: keepChanges }]
-    : [{ label: "Keep", run: keepChanges }, { label: "Undo", run: undoChanges }];
+  const [first, second] = CHOICES[kind];
+  const [region, one, all] = {
+    outside: ["Changes from outside", "Change", `${changes} ${changes === 1 ? "block" : "blocks"} changed outside Markwright${props.suggestion ? ". Suggestions come next." : ""}`],
+    clash: ["Changed by both", "Choice", `${changes} ${changes === 1 ? "place" : "places"} changed by both`],
+    suggested: ["Suggested changes", "Suggestion", `${changes} suggested ${changes === 1 ? "change" : "changes"}`],
+  }[kind];
   /** Decide about the one the arrows went to, and go on to the next. */
   const settle = (run: typeof keepChanges) => {
     run(editor.view, [outsideChanges(editor.state)[change]!.id]);
@@ -575,13 +627,9 @@ export function RichEditor(props: RichEditorProps) {
       </button>
 
       {/* Below the text, so the page doesn't move when it comes. Hidden, not removed, for the same reason as "+". */}
-      <div role="region" aria-label={suggested ? "Suggested changes" : "Changes from outside"} className="bbmd-changes-bar" hidden={changes === 0} onMouseDown={(event) => event.preventDefault()}>
+      <div role="region" aria-label={region} className="bbmd-changes-bar" hidden={changes === 0} onMouseDown={(event) => event.preventDefault()}>
         <span aria-live="polite">
-          {change >= 0
-            ? `${suggested ? "Suggestion" : "Change"} ${change + 1} of ${changes}`
-            : suggested
-              ? `${changes} suggested ${changes === 1 ? "change" : "changes"}`
-              : `${changes} ${changes === 1 ? "block" : "blocks"} changed outside Markwright${props.suggestion ? ". Suggestions come next." : ""}`}
+          {change >= 0 ? `${one} ${change + 1} of ${changes}` : all}
         </span>
         <span className="bbmd-changes-group">
           <button type="button" aria-label="Previous change" title="Previous change" onClick={() => step(-1)}>
@@ -601,10 +649,10 @@ export function RichEditor(props: RichEditorProps) {
         </span>
         <span className="bbmd-changes-group">
           <button type="button" onClick={() => first.run(editor.view)}>
-            {first.label} all
+            {first.all}
           </button>
           <button type="button" onClick={() => second.run(editor.view)}>
-            {second.label} all
+            {second.all}
           </button>
         </span>
       </div>

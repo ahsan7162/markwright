@@ -54,9 +54,14 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
   **Save** or ⌘S, so an agent watching it never sees half-typed text. **Discard** throws your
   unsaved changes away. Until you save, they are kept in a local draft: close the tab, and
   they are there, still unsaved, when you open the file again.
-- Every write is compare-and-swap on the file's SHA-256. If an agent changed the file
-  while you had unsaved edits, autosave pauses and a banner offers **Compare**,
-  **Use theirs** or **Keep mine**. Nothing is overwritten silently.
+- Every write is compare-and-swap on the file's SHA-256, so nothing is overwritten silently.
+  If an agent changed the file while you had unsaved edits, Markwright keeps both and goes on.
+- Where you both changed the same paragraph, list item or table, it asks: your version is blue,
+  theirs is green below it, each with **Keep mine** and **Use theirs**. Nothing is saved until
+  you have chosen for all of them.
+- When it can't merge, a banner offers **Compare**, **Use theirs** or **Keep mine** for the
+  whole file: in **Source**, when you changed the front matter, and for a draft you restore
+  after the file has changed.
 - If the editor is clean, an agent's change appears in place within about 3 seconds,
   without moving your cursor. What changed is marked, block by block (in a list, item by
   item): new text in green, and what it replaced above it in red. **Keep** or **Undo** each

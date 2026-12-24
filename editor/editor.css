@@ -206,6 +206,8 @@
 /* What another program changed or suggests (outside-changes.ts): green is new, faded red is old. A line
    beside it and struck-through text say the same without color. */
 .bbmd-prose .bbmd-new { background: color-mix(in srgb, #3fb950 12%, transparent); box-shadow: -4px 0 0 color-mix(in srgb, #3fb950 12%, transparent), -7px 0 0 #3fb950; }
+.bbmd-prose .bbmd-mine { background: color-mix(in srgb, #388bfd 12%, transparent); box-shadow: -4px 0 0 color-mix(in srgb, #388bfd 12%, transparent), -7px 0 0 #388bfd; }
+.bbmd-prose .bbmd-mine.bbmd-now { background: color-mix(in srgb, #388bfd 24%, transparent); }
 .bbmd-prose .bbmd-new.bbmd-now { background: color-mix(in srgb, #3fb950 24%, transparent); }
 .bbmd-change { position: relative; user-select: none; }
 .bbmd-long > .bbmd-change { content-visibility: visible; }
@@ -222,7 +224,7 @@
 .bbmd-other > li { list-style: none; }
 .bbmd-other + .bbmd-change-buttons { top: -0.9em; }
 .bbmd-change-buttons { position: absolute; z-index: 5; top: -0.6em; right: 0; display: flex; gap: 2px; }
-.bbmd-change-buttons button, .bbmd-changes-bar button {
+.bbmd-change-buttons button, .bbmd-change-buttons span, .bbmd-changes-bar button {
   font: 500 11px/1.5 var(--font-sans, system-ui, sans-serif);
   color: var(--foreground);
   background: var(--background);
@@ -231,6 +233,7 @@
   padding: 0 6px;
   cursor: pointer;
 }
+.bbmd-change-buttons span { color: var(--muted-foreground); border-color: transparent; cursor: default; }
 .bbmd-change-buttons button:hover, .bbmd-changes-bar button:hover { background: var(--state-hover, var(--muted)); }
 .bbmd-changes-bar {
   position: sticky;
