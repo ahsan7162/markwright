@@ -8,6 +8,7 @@ import { afterEach, expect, it } from "vitest";
 import { outsideChanges, undoChanges } from "../editor/outside-changes";
 import { RichEditor } from "../editor/RichEditor";
 import { openDocument } from "../fidelity/document";
+import { joinFile } from "../fidelity/text";
 import type { Writer } from "../opener/document-session";
 
 afterEach(cleanup);
@@ -49,7 +50,7 @@ it("gives every file back exactly when all is undone, in one go or one by one", 
             blocks[at] = lines.join("\n");
           } else blocks[at] = (blocks[at] ?? "a\n\n").replace(/[a-z]{4,}/, "changed");
         }
-        agent = text.slice(0, text.length - opened.body.length) + blocks.join("");
+        agent = joinFile(opened.baseline.parts, blocks.join(""), text);
         if (!openDocument(agent).ok) break;
         writer.current!.applyExternal(agent, true);
       }

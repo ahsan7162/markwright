@@ -9,10 +9,11 @@ import {
   useSdk,
   type PluginFileOpenerProps,
 } from "@get-bb/plugin-sdk/app";
-import { RichEditor } from "../editor/RichEditor";
+import { RichEditor, type SuggestionEvent } from "../editor/RichEditor";
 import { GATE_MESSAGES, openDocument } from "../fidelity/document";
 import { describeChange, patchOf } from "./changes";
 import type { HistoryContract } from "../history/store";
+import { useSuggestion } from "../suggestions/use-suggestion";
 import { useDocumentSession, type SaveStatus, type Writer } from "./document-session";
 import { EarlierVersions } from "./EarlierVersions";
 import { dirname, fileAt, MARKDOWN_FILE, resolveFile, shownPath, type ResolvedFile } from "./resolve-file";
@@ -218,6 +219,18 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
     keepVersion: ({ hostId, absPath }, text, kind, before) => rpc.call("history_add", { host: hostId, path: absPath, kind, text, before }),
   });
   const { phase, status, conflict, draft, held, history } = session;
+  const { suggestion, settle, remove } = useSuggestion(file);
+  /** The suggestion the editor couldn't read. */
+  const [unreadable, setUnreadable] = useState<number | null>(null);
+  const onSuggestion = (event: SuggestionEvent) => {
+    if (!suggestion) return;
+    if (event.kind === "settled") settle(suggestion.id, event.settled);
+    else if (event.kind === "unreadable") setUnreadable(suggestion.id);
+    else {
+      remove(suggestion.id);
+      if (event.lost) setNotice(`${event.lost} suggested ${event.lost === 1 ? "change was" : "changes were"} left out: you have changed that part of the file since.`);
+    }
+  };
   // By hand, a draft is simply the text not saved yet: go on with it, or new typing would replace it.
   const goOn = !settings.isLoading && !autosave && phase.kind === "ready" && status === "saved" && draft !== null && !draft.discarded;
   useEffect(() => {
@@ -465,6 +478,14 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
       {status === "failed" ? <Banner tone="error">Couldn't save. {keptIn} <button type="button" className={action} onClick={saveNow}>Retry</button></Banner> : null}
       {!autosave && status === "unsaved" && !session.draftKept ? <Banner tone="warning">{keptIn} Save to keep it.</Banner> : null}
       {notice ? <Banner tone="info">{notice}</Banner> : null}
+      {suggestion && (mode === "source" || gated || unreadable === suggestion.id) ? (
+        <Banner tone="info">
+          An agent suggested changes to this file. {mode === "source" && !gated ? "Switch to Rich to see them." : "They can't be shown, because rich editing doesn't open one of the versions."}
+          <button type="button" className={action} onClick={() => remove(suggestion.id)}>
+            Dismiss
+          </button>
+        </Banner>
+      ) : null}
       {gated && mode === "rich" ? (
         <Banner tone="info">
           Rich editing is off because {GATE_MESSAGES[gated]}.
@@ -480,7 +501,7 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
         ) : !phase.opened.ok ? (
           <Original />
         ) : (
-          <RichEditor key={`r${phase.mountId}`} text={phase.text} opened={phase.opened} resolveImageSrc={resolveImageSrc} writer={session.writer} onDirty={session.markDirty} onOpenLink={openLink} />
+          <RichEditor key={`r${phase.mountId}`} text={phase.text} opened={phase.opened} resolveImageSrc={resolveImageSrc} writer={session.writer} onDirty={session.markDirty} onOpenLink={openLink} suggestion={suggestion} unsaved={phase.startDirty} onSuggestion={onSuggestion} />
         )}
       </div>
     </div>

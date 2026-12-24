@@ -8,6 +8,7 @@ import { adoptBaseline, createCodec, earlierThan, openDocument, readAgain, saveW
 import { createProver, type Prover } from "../fidelity/proof-client";
 import { DOCUMENT_TEMPLATES, fillTemplate } from "../templates/documents";
 import type { Writer } from "../opener/document-session";
+import type { Suggestion } from "../suggestions/store";
 import { filterCatalog, markdownNodes, type CatalogItem } from "./catalog";
 import { codeBlockView } from "./CodeBlockView";
 import { createExtensions, isAllowedUri } from "./extensions";
@@ -15,7 +16,7 @@ import { GutterTracker, type GutterSpot } from "./gutter";
 import { hideEditable } from "./hide-editable";
 import { CaretHold } from "./hold-caret";
 import { anchorAt, CatalogMenu, detectSlash, LinkBubble, SelectionBar, UrlPrompt, type Anchor } from "./menus";
-import { currentChange, goToChange, keepChanges, markChanges, OutsideChanges, outsideChanges, replaceDifference, undoChanges, withoutChanges } from "./outside-changes";
+import { areSuggestions, clearChanges, currentChange, dropSettled, goToChange, keepChanges, markChanges, markSuggestions, OutsideChanges, outsideChanges, replaceDifference, undoChanges, withoutChanges } from "./outside-changes";
 import { Toolbar } from "./Toolbar";
 
 const EXTERNAL = "bbmdExternal";
@@ -41,7 +42,20 @@ export interface RichEditorProps {
   writer: MutableRefObject<Writer | null>;
   onDirty(): void;
   onOpenLink(href: string): void;
+  /** What an agent suggests for this file. */
+  suggestion?: Suggestion | null;
+  /** `text` is not in the file yet. */
+  unsaved?: boolean;
+  onSuggestion?(event: SuggestionEvent): void;
 }
+
+export type SuggestionEvent =
+  /** The user rejected these, or accepted them and the file has them now. */
+  | { kind: "settled"; settled: number[] }
+  /** None is left. `lost`: this many had no place in the document any more. */
+  | { kind: "done"; lost: number }
+  /** They can't be shown. */
+  | { kind: "unreadable" };
 
 const slug = (text: string) =>
   text
@@ -92,9 +106,19 @@ export function RichEditor(props: RichEditorProps) {
     return again.doc;
   });
 
+  /** The suggestion on show, the numbers settled here, and those accepted but not saved yet. */
+  const review = useRef({ id: -1, settled: new Set<number>(), unsaved: new Set<number>() });
+  const onSettled = useRef((numbers: number[], accepted: boolean) => {
+    for (const number of numbers) {
+      review.current.settled.add(number);
+      if (accepted) review.current.unsaved.add(number);
+    }
+    if (!accepted) live.current.onSuggestion?.({ kind: "settled", settled: numbers });
+  });
+
   // Built once per mount: the node view and image resolver never change the schema.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const extensions = useMemo(() => [...createExtensions({ codeBlockView, resolveImageSrc: props.resolveImageSrc }), OutsideChanges.configure({ readAgain: (doc) => reread.current(doc) })], []);
+  const extensions = useMemo(() => [...createExtensions({ codeBlockView, resolveImageSrc: props.resolveImageSrc }), OutsideChanges.configure({ readAgain: (doc) => reread.current(doc), onSettled: (...args) => onSettled.current(...args) })], []);
 
   const itemsFor = (current: Menu) => filterCatalog(current.kind === "slash" ? current.query : "");
 
@@ -103,8 +127,8 @@ export function RichEditor(props: RichEditorProps) {
   // through `latest`.
   // Load the exact document the fidelity layer parsed, not a second parse by Tiptap.
   const content = useMemo(() => opened.doc.toJSON(), [opened]);
-  const latest = useRef({ handleKeys, openHref, setMenu });
-  latest.current = { handleKeys, openHref, setMenu };
+  const latest = useRef({ handleKeys, openHref, setMenu, suggest });
+  latest.current = { handleKeys, openHref, setMenu, suggest };
   const long = opened.doc.childCount >= LONG_BLOCKS;
   const caretHold = useRef<CaretHold | null>(null);
   const editorProps = useMemo<EditorProps>(
@@ -143,8 +167,10 @@ export function RichEditor(props: RichEditorProps) {
       // Safety net: never save from an editor whose document differs from what was parsed,
       // or the first autosave could rewrite (or empty) the file.
       const baseline = adoptBaseline(live.current.opened, created.state.doc);
-      if (baseline) fidelity.current = { codec, baseline };
-      else {
+      if (baseline) {
+        fidelity.current = { codec, baseline };
+        latest.current.suggest(created);
+      } else {
         created.setEditable(false);
         setUnsafe(true);
       }
@@ -160,6 +186,32 @@ export function RichEditor(props: RichEditorProps) {
       if (menuRef.current) setMenu(null);
     },
   });
+
+  /** Show what is suggested, once no change from outside waits. Safe to call at any time. */
+  function suggest(current: Editor) {
+    const suggestion = live.current.suggestion;
+    const file = fidelity.current;
+    if (!file || current.isDestroyed) return;
+    const { view } = current;
+    const shown = areSuggestions(view.state);
+    if (shown && suggestion?.id !== review.current.id) view.dispatch(clearChanges(view.state.tr));
+    if (!suggestion) return;
+    if (suggestion.id !== review.current.id) review.current = { id: suggestion.id, settled: new Set(), unsaved: new Set() };
+    for (const number of suggestion.settled) review.current.settled.add(number);
+    dropSettled(view, review.current.settled);
+    if (outsideChanges(view.state).length) return;
+
+    const [text, base] = [suggestion.text, suggestion.base].map((version) => openDocument(version, file.codec, { previous: file.baseline }));
+    if (!text!.ok || !base!.ok) return live.current.onSuggestion?.({ kind: "unreadable" });
+    file.baseline = { ...file.baseline, suggested: text!.baseline };
+    const tr = view.state.tr;
+    const { there, lost } = markSuggestions(tr, text!.doc, base!.doc, review.current.settled);
+    view.dispatch(tr);
+    // Accepted before the user looked at the source, say: the file doesn't have them yet.
+    if (live.current.unsaved) onSettled.current(there, true);
+    // Until the file has what was accepted, a crash or Discard must not lose it.
+    if (!outsideChanges(view.state).length && !review.current.unsaved.size) live.current.onSuggestion?.({ kind: "done", lost });
+  }
 
   function updateSlash(current: Editor) {
     // An Insert menu (toolbar or +) belongs to the moment it opened; any edit or caret move closes it.
@@ -287,6 +339,13 @@ export function RichEditor(props: RichEditorProps) {
       const last = lastSave.current;
       return last && last.doc === doc && last.baseline === baseline ? last : null;
     };
+    const acceptedAreSaved = () => {
+      const { unsaved } = review.current;
+      if (!unsaved.size) return;
+      live.current.onSuggestion?.({ kind: "settled", settled: [...unsaved] });
+      unsaved.clear();
+      latest.current.suggest(editor);
+    };
     props.writer.current = {
       getText: () => {
         const own = fidelity.current;
@@ -321,11 +380,13 @@ export function RichEditor(props: RichEditorProps) {
         const next = reopened.doc; // already parsed with this editor's codec
         const { doc } = editor.state;
         const before = mark ? withoutChanges(editor.state) : null;
-        own.baseline = { ...reopened.baseline, earlier: earlierThan(own.baseline, outsideChanges(editor.state).length > 0) };
+        const suggested = areSuggestions(editor.state);
+        own.baseline = { ...reopened.baseline, earlier: earlierThan(own.baseline, !suggested && outsideChanges(editor.state).length > 0), suggested: own.baseline.suggested };
         setFrontMatter(reopened.frontMatter);
         const tr = editor.state.tr.setMeta("addToHistory", false).setMeta(EXTERNAL, true);
         if (!replaceDifference(tr, 0, doc, next)) return true;
         if (before) markChanges(tr, before);
+        else if (suggested) clearChanges(tr); // to be placed again
         editor.view.dispatch(tr);
         return true;
       },
@@ -333,11 +394,13 @@ export function RichEditor(props: RichEditorProps) {
         const own = fidelity.current;
         const last = lastSave.current;
         lastSave.current = null;
+        // Only if nothing was accepted since that text was made.
+        if (last?.text === text && last.doc === editor.state.doc) acceptedAreSaved();
         if (!own || text === own.baseline.original) return; // unchanged bytes: same baseline
         // Re-baseline on the written text. Only new or edited blocks are parsed and
         // checked again; the whole-body parse is the one the save's proof just made.
         const reopened = openDocument(text, own.codec, { previous: own.baseline, parsed: last?.text === text ? last.proof : null, doc: last?.doc });
-        if (reopened.ok) own.baseline = { ...reopened.baseline, earlier: own.baseline.earlier };
+        if (reopened.ok) own.baseline = { ...reopened.baseline, earlier: own.baseline.earlier, suggested: own.baseline.suggested };
       },
     };
     // The writer stays registered after unmount so a closing tab can still flush its text.
@@ -390,9 +453,16 @@ export function RichEditor(props: RichEditorProps) {
         isEmpty: e.isEmpty,
         changes: outsideChanges(e.state).length,
         change: currentChange(e.state),
+        suggested: areSuggestions(e.state),
       };
     },
   });
+
+  const changes = selection?.changes ?? 0;
+  // When one comes, when it is settled in another panel, and when the marks before it are gone.
+  useEffect(() => {
+    if (editor) latest.current.suggest(editor);
+  }, [editor, props.suggestion, changes === 0]);
 
   if (!editor) return null;
 
@@ -404,10 +474,13 @@ export function RichEditor(props: RichEditorProps) {
     setGutter(null);
   };
 
-  const changes = selection?.changes ?? 0;
+  const suggested = selection?.suggested ?? false;
   const change = selection?.change ?? -1;
   const step = (by: number) => goToChange(editor.view, change < 0 ? (by > 0 ? 0 : changes - 1) : (change + by + changes) % changes);
-  /** Keep or undo the one the arrows went to, and go on to the next. */
+  const [first, second] = suggested
+    ? [{ label: "Accept", run: undoChanges }, { label: "Reject", run: keepChanges }]
+    : [{ label: "Keep", run: keepChanges }, { label: "Undo", run: undoChanges }];
+  /** Decide about the one the arrows went to, and go on to the next. */
   const settle = (run: typeof keepChanges) => {
     run(editor.view, [outsideChanges(editor.state)[change]!.id]);
     goToChange(editor.view, Math.min(change, outsideChanges(editor.state).length - 1));
@@ -502,8 +575,14 @@ export function RichEditor(props: RichEditorProps) {
       </button>
 
       {/* Below the text, so the page doesn't move when it comes. Hidden, not removed, for the same reason as "+". */}
-      <div role="region" aria-label="Changes from outside" className="bbmd-changes-bar" hidden={changes === 0} onMouseDown={(event) => event.preventDefault()}>
-        <span aria-live="polite">{change < 0 ? `${changes} ${changes === 1 ? "block" : "blocks"} changed outside Markwright` : `Change ${change + 1} of ${changes}`}</span>
+      <div role="region" aria-label={suggested ? "Suggested changes" : "Changes from outside"} className="bbmd-changes-bar" hidden={changes === 0} onMouseDown={(event) => event.preventDefault()}>
+        <span aria-live="polite">
+          {change >= 0
+            ? `${suggested ? "Suggestion" : "Change"} ${change + 1} of ${changes}`
+            : suggested
+              ? `${changes} suggested ${changes === 1 ? "change" : "changes"}`
+              : `${changes} ${changes === 1 ? "block" : "blocks"} changed outside Markwright${props.suggestion ? ". Suggestions come next." : ""}`}
+        </span>
         <span className="bbmd-changes-group">
           <button type="button" aria-label="Previous change" title="Previous change" onClick={() => step(-1)}>
             ↑
@@ -513,19 +592,19 @@ export function RichEditor(props: RichEditorProps) {
           </button>
         </span>
         <span className="bbmd-changes-group" hidden={change < 0}>
-          <button type="button" onClick={() => settle(keepChanges)}>
-            Keep
+          <button type="button" onClick={() => settle(first.run)}>
+            {first.label}
           </button>
-          <button type="button" onClick={() => settle(undoChanges)}>
-            Undo
+          <button type="button" onClick={() => settle(second.run)}>
+            {second.label}
           </button>
         </span>
         <span className="bbmd-changes-group">
-          <button type="button" onClick={() => keepChanges(editor.view)}>
-            Keep all
+          <button type="button" onClick={() => first.run(editor.view)}>
+            {first.label} all
           </button>
-          <button type="button" onClick={() => undoChanges(editor.view)}>
-            Undo all
+          <button type="button" onClick={() => second.run(editor.view)}>
+            {second.label} all
           </button>
         </span>
       </div>

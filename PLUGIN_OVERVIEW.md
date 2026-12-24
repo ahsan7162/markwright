@@ -15,6 +15,7 @@
 - Every save is read back first. A change Markdown can't hold exactly isn't written until you choose: **Undo**, **Edit source** or **Save anyway**.
 - Every write checks the file's hash first. If an agent changed the file while you had unsaved edits, autosave pauses and a banner offers **Compare** (a diff of both versions), **Use theirs** or **Keep mine**. If you have no unsaved edits, the agent's change appears in place without moving your cursor.
 - What an agent changed is marked block by block, new text in green and removed text in red, with **Keep** and **Undo** on each. An undone block gets its exact old source back.
+- An agent can suggest changes instead of making them. They show on the document, each with **Accept** and **Reject**, and the file changes only when you accept.
 - If the file is moved or deleted while it is open, saving stops and a banner offers **Save a copy** or **Put it back here**.
 
 ## What it can't edit visually
@@ -25,7 +26,7 @@ A file the editor can't save back exactly even so opens in bb's normal preview, 
 
 ## Requirements
 
-bb 0.49 or later. The editor reads and writes files on the machine they belong to through bb's own file API. It needs no account, API key or external service. The only copies it makes are your unsaved drafts and the earlier versions under **History**, which are kept on your own machines: a file on another machine has its versions on the one that runs bb.
+bb 0.49 or later. The editor reads and writes files on the machine they belong to through bb's own file API. It needs no account, API key or external service. The only copies it makes are your unsaved drafts, the earlier versions under **History** and suggestions that wait for you. They are kept on your own machines: for a file on another machine, versions and suggestions are on the one that runs bb.
 
 The bundled agent skill tells agents which Markdown stays editable, such as callouts, `mermaid` fences and pipe tables, and which turns rich editing off.
 

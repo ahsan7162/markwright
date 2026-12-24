@@ -68,6 +68,12 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
 - The marks are only on screen, never in the file. They go when you close the file or switch
   to **Source**, and changes made while the file was closed aren't marked. **History** has
   the versions that were seen. Changed front matter shows, but isn't marked.
+- An agent can also **suggest** changes and leave the file alone (`bb markwright propose`).
+  Tell it to suggest rather than edit. Each suggestion shows below the text it is for, with
+  **Accept** and **Reject**. Only what you accept goes into the document, and it is saved like
+  any edit. What you wrote since the agent started stays, with one exception: if you edited
+  the very text a suggestion is for, **Accept** replaces your version, the one struck out.
+  Suggestions wait until you decide, for up to 30 days, in the plugin's own database.
 - Every save is read back before it is written. If Markdown would read your change
   differently from what you see, Markwright doesn't write it: a banner offers
   **Show me**, **Undo**, **Edit source** or **Save anyway**. It saves by itself once a

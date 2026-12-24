@@ -35,6 +35,7 @@ export const historyContract = defineRpcContract({
 });
 export type HistoryContract = typeof historyContract;
 
+/** Returns the plugin's database, for its other tables. */
 export function registerHistory(bb: BbPluginApi) {
   let opened: ReturnType<typeof bb.storage.database> | null = null;
   // Opened when first needed: if it can't be, only the history fails.
@@ -45,6 +46,8 @@ export function registerHistory(bb: BbPluginApi) {
       "CREATE TABLE versions (id INTEGER PRIMARY KEY AUTOINCREMENT, host TEXT NOT NULL, path TEXT NOT NULL, kind TEXT NOT NULL, started INTEGER NOT NULL, at INTEGER NOT NULL, text TEXT NOT NULL)",
       "CREATE INDEX versions_file ON versions (host, path, id)",
       "CREATE INDEX versions_at ON versions (at)",
+      // suggestions/store.ts
+      "CREATE TABLE suggestions (id INTEGER PRIMARY KEY AUTOINCREMENT, host TEXT NOT NULL, path TEXT NOT NULL, at INTEGER NOT NULL, base TEXT NOT NULL, text TEXT NOT NULL, settled TEXT NOT NULL DEFAULT '[]', UNIQUE (host, path))",
     ]);
     return (opened = db);
   };
@@ -86,4 +89,5 @@ export function registerHistory(bb: BbPluginApi) {
     },
     history_get: ({ id }) => ({ text: (database().prepare("SELECT text FROM versions WHERE id = ?").pluck().get(id) as string | undefined) ?? null }),
   });
+  return database;
 }

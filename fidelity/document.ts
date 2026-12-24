@@ -143,6 +143,8 @@ export interface Baseline {
   labels: string;
   /** The file before other programs changed it, so a change that is undone gets its own source back. Oldest first. */
   earlier?: Baseline[];
+  /** What an agent suggests for the file, so a block the user accepts is written as the agent wrote it. */
+  suggested?: Baseline;
 }
 
 export type Opened =
@@ -442,7 +444,7 @@ export function adoptBaseline(opened: Editable, doc: PMNode): Baseline | null {
 const MAX_EARLIER = 5;
 
 /** The files to remember when another program replaces `baseline`. `waiting`: changes from before wait to be kept or undone. */
-export function earlierThan({ earlier = [], ...baseline }: Baseline, waiting: boolean): Baseline[] {
+export function earlierThan({ earlier = [], suggested: _suggested, ...baseline }: Baseline, waiting: boolean): Baseline[] {
   const files = waiting ? [...earlier, baseline] : [baseline];
   return files.length > MAX_EARLIER ? [files[0]!, ...files.slice(1 - MAX_EARLIER)] : files;
 }
@@ -583,7 +585,7 @@ function baselineBlocks(current: readonly PMNode[], baseline: Baseline): boolean
  * `blankLines`: always one blank line there. `wholeBlocks`: don't keep parts of edited blocks.
  */
 function reusedBody(current: PMNode[], baseline: Baseline, codec: MarkdownCodec, { blankLines = false, wholeBlocks = false } = {}): string {
-  const { segments, earlier = [] } = baseline;
+  const { segments, earlier = [], suggested } = baseline;
   const context = contextOf(current).part;
   const original = segments.flatMap((segment, si) => segment.nodes.map((node, ni) => ({ node, si, ni })));
   const curToOrig = matchNodes(
@@ -609,7 +611,7 @@ function reusedBody(current: PMNode[], baseline: Baseline, codec: MarkdownCodec,
   const write = (c: number, end: number): string => {
     const nodes = current.slice(c, end);
     if (!wholeBlocks && nodes.length === 1) {
-      for (const file of earlier) {
+      for (const file of suggested ? [suggested, ...earlier] : earlier) {
         const same = file.segments.find((segment) => segment.nodes.length === 1 && segment.nodes[0]!.eq(nodes[0]!));
         if (same) return same.raw.replace(LINE_ENDS, "");
       }

@@ -53,4 +53,25 @@ Prefer the editable forms when you create or restructure a document the user wil
 - Make small, targeted edits rather than rewriting the whole file, so untouched blocks
   (and the user's place in the document) stay put.
 
+## Suggesting changes instead of making them
+
+When the user asks for suggestions, or wants to approve changes before they happen, don't
+edit the file. Make two copies, edit one, and propose it:
+
+```bash
+cp plan.md /tmp/plan.base.md
+cp plan.md /tmp/plan.new.md
+# edit /tmp/plan.new.md, then:
+bb markwright propose plan.md --from /tmp/plan.new.md --base /tmp/plan.base.md
+```
+
+- Each changed block shows in the document with Accept and Reject. The file changes only
+  when the user accepts, so read it again before you rely on it or edit it.
+- The user sees nothing until the file is open in Markwright: open it for them with
+  `bb thread open plan.md` if it may not be.
+- `--base` is how Markwright tells your changes from what the user typed meanwhile.
+- Leave the front matter as it is; a change there can't be suggested.
+- A new proposal replaces the one that still waits for the same file.
+- Otherwise, edit files directly as usual.
+
 To show the user a file, open it in the thread's side panel with `bb thread open <path>`.
