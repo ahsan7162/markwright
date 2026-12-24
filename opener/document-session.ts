@@ -682,15 +682,20 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     () => () => {
       if (timer.current) clearTimeout(timer.current);
       if (file && dirty.current && writer.current) {
+        // The editor goes away, too, before the save ends: what it needs of it is taken now.
+        const text = writer.current.getText();
+        const last = writer.current.textForSave?.() ?? Promise.resolve({ text, proven: true });
+        last.catch(() => {}); // a save that needs it says so itself
+        writer.current = { getText: () => text, textForSave: () => last, applyExternal: () => true, saved: () => {} };
         // A save that would be held leaves only the safety copy. Without one, writing the
         // edited block as well as Markdown can is better than losing it.
-        const kept = writeDraft(file, writer.current.getText(), draftBase());
+        const kept = writeDraft(file, text, draftBase());
         if (autosaves.current) {
           const own = sharedOf(file);
-          const last = save(kept || conflictRef.current ? undefined : { expectedSha256: sha.current, unproven: true }).finally(() => {
-            if (own.closing === last) own.closing = null;
+          const closing = save(kept || conflictRef.current ? undefined : { expectedSha256: sha.current, unproven: true }).finally(() => {
+            if (own.closing === closing) own.closing = null;
           });
-          own.closing = last;
+          own.closing = closing;
         }
       }
     },

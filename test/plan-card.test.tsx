@@ -209,6 +209,21 @@ describe("the plan card", () => {
     expect(s.disk.content).toContain("[x] one");
   });
 
+  it("leaves no draft behind when it is closed right after a tick", async () => {
+    const s = await start();
+    const card = await s.card();
+    const go = s.hold();
+    card.tick(0);
+    card.view.lifecycle.unmount();
+    expect(drafts.size).toBe(1); // until the save is done
+    await s.settle(); // the editor is gone before the save ends
+    go();
+    await waitFor(() => expect(s.disk.content).toContain("[x] one"));
+    await new Promise((resolve) => setTimeout(resolve, AUTOSAVE_MS + 100)); // nor a second save
+    expect(drafts.size).toBe(0);
+    expect(s.write).toHaveBeenCalledTimes(1);
+  });
+
   it("writes nothing by itself when the user saves by hand, and the tab goes on with the edit", async () => {
     const s = await start({ autosave: false });
     const card = await s.card();
