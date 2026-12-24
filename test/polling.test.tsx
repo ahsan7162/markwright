@@ -138,7 +138,7 @@ describe("checking the disk for outside edits", () => {
       s.agentWrites(content);
       const at = Date.now();
       await elapse(10_000);
-      expect(s.writer.applyExternal).toHaveBeenLastCalledWith(content);
+      expect(s.writer.applyExternal).toHaveBeenLastCalledWith(content, true);
       expect(s.reads.at(-1)! - at).toBeLessThanOrEqual(10_000);
       await elapse(FIVE_MINUTES); // idle again
     }
@@ -152,7 +152,7 @@ describe("checking the disk for outside edits", () => {
     const before = s.reads.length;
     await elapse(MAX_POLL_MS);
     expect(s.reads.length).toBe(before + 1);
-    expect(s.writer.applyExternal).toHaveBeenCalledWith("# Doc\n\nFrom an agent.\n");
+    expect(s.writer.applyExternal).toHaveBeenCalledWith("# Doc\n\nFrom an agent.\n", true);
     const found = s.reads.at(-1)!;
     await elapse(POLL_MS);
     expect(s.reads.length).toBe(before + 2);
@@ -188,7 +188,7 @@ describe("checking the disk for outside edits", () => {
     s.hook.rerender({ visible: true });
     await elapse(0);
     expect(s.reads.length).toBe(1);
-    expect(s.writer.applyExternal).toHaveBeenCalledWith("# Doc\n\nWhile hidden.\n");
+    expect(s.writer.applyExternal).toHaveBeenCalledWith("# Doc\n\nWhile hidden.\n", true);
     await elapse(POLL_MS);
     expect(s.reads.length).toBe(2);
   });
@@ -230,7 +230,7 @@ describe("checking the disk for outside edits", () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(s.reads).toEqual([back]);
-    expect(s.writer.applyExternal).toHaveBeenCalledWith("# Doc\n\nEdited in another app.\n");
+    expect(s.writer.applyExternal).toHaveBeenCalledWith("# Doc\n\nEdited in another app.\n", true);
 
     for (let index = 0; index < 10; index += 1) {
       act(() => s.hook.result.current.look()); // the pointer going in and out
@@ -281,7 +281,7 @@ describe("checking the disk for outside edits", () => {
     s.emit(threadEvent(["item/fileChange/outputDelta"], { projectId: "project_1" }));
     await elapse(0);
     expect(s.reads).toEqual([first]);
-    expect(s.writer.applyExternal).toHaveBeenCalledWith("# Doc\n\nAgent.\n");
+    expect(s.writer.applyExternal).toHaveBeenCalledWith("# Doc\n\nAgent.\n", true);
 
     for (let index = 0; index < 20; index += 1) {
       s.emit(threadEvent(["item/fileChange/outputDelta"]));
@@ -291,7 +291,7 @@ describe("checking the disk for outside edits", () => {
     s.emit(threadEvent(["turn/diff/updated", "item/completed"]));
     await elapse(NUDGE_MS);
     expect(s.reads).toEqual([first, first + NUDGE_MS]); // the burst became one trailing check
-    expect(s.writer.applyExternal).toHaveBeenLastCalledWith("# Doc\n\nAgent, done.\n");
+    expect(s.writer.applyExternal).toHaveBeenLastCalledWith("# Doc\n\nAgent, done.\n", true);
 
     s.emit(threadEvent(undefined, { changes: ["storage-changed"] }));
     await elapse(NUDGE_MS);
@@ -326,7 +326,7 @@ describe("checking the disk for outside edits", () => {
     expect(s.reads.length).toBe(2);
     await elapse(2000);
     expect(s.mostOpen()).toBe(1);
-    expect(s.writer.applyExternal).toHaveBeenLastCalledWith("# Doc\n\nNewer.\n");
+    expect(s.writer.applyExternal).toHaveBeenLastCalledWith("# Doc\n\nNewer.\n", true);
   });
 });
 

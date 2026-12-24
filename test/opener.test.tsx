@@ -192,6 +192,32 @@ describe("file opener", () => {
     view.lifecycle.unmount();
   });
 
+  it("marks an agent's change, and saves an undo like any edit: by itself, or on Save", async () => {
+    for (const autosave of [true, false]) {
+      const { sdk, write } = fakes("# Hello\n\nText.\n");
+      const view = renderSlot(await opener(), { path: "README.md", source, Original, experimental_lineRange: null }, { sdk: sdk as never, settings: { autosave } });
+      await view.findByText("Hello");
+      const bar = view.container.querySelector<HTMLElement>('[aria-label="Changes from outside"]')!;
+      expect(bar.hidden).toBe(true);
+      const read = sdk.files.read;
+      sdk.files.read = async () => ({ ...(await read()), content: "# Hello\n\nAgent text.\n", sha256: "sha_agent" });
+      act(() => void window.dispatchEvent(new Event("focus")));
+      await waitFor(() => expect(bar.hidden).toBe(false));
+      expect(view.getByText("1 block changed outside Markwright")).toBeTruthy();
+      await new Promise((resolve) => setTimeout(resolve, AUTOSAVE_MS + 200));
+      expect(write).not.toHaveBeenCalled(); // showing it writes nothing
+      act(() => view.getByRole("button", { name: "Undo all" }).click());
+      expect(bar.hidden).toBe(true);
+      if (!autosave) {
+        await act(async () => void (await new Promise((resolve) => setTimeout(resolve, AUTOSAVE_MS + 200))));
+        expect(write).not.toHaveBeenCalled();
+        act(() => view.getByRole("button", { name: "Save" }).click());
+      }
+      await waitFor(() => expect(write).toHaveBeenCalledWith(expect.objectContaining({ content: "# Hello\n\nText.\n", expectedSha256: "sha_agent" })), { timeout: AUTOSAVE_MS + 2000 });
+      view.lifecycle.unmount();
+    }
+  });
+
   describe("earlier versions", () => {
     /** The opener with the plugin's own store behind it. */
     const open = async (versions: string[], autosave = true) => {

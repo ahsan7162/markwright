@@ -141,6 +141,8 @@ export interface Baseline {
   endsWithNewline: boolean;
   /** The references a block of this file can use. A block with a `[` may read differently with others. */
   labels: string;
+  /** The file before other programs changed it, so a change that is undone gets its own source back. Oldest first. */
+  earlier?: Baseline[];
 }
 
 export type Opened =
@@ -158,7 +160,7 @@ const MEANINGFUL_WHEN_EMPTY = new Set(["horizontalRule", "table", "codeBlock", "
  * Markdown (they'd be written as `&nbsp;`, `>` or `1. `). The user sees them while
  * typing; the file never gets them.
  */
-function isContent(node: PMNode): boolean {
+export function isContent(node: PMNode): boolean {
   if (node.isAtom || MEANINGFUL_WHEN_EMPTY.has(node.type.name) || node.textContent.length > 0) return true;
   let hasAtom = false;
   node.descendants((child) => {
@@ -227,10 +229,20 @@ function normalizedJson(json: Json): Json {
   return copy;
 }
 
+// Nodes never change, so a node's key never does either.
+const blockKeys = new WeakMap<PMNode, string>();
+
+/** The same for two blocks that show and mean the same. */
+export function blockKey(node: PMNode): string {
+  let key = blockKeys.get(node);
+  if (key === undefined) blockKeys.set(node, (key = JSON.stringify(normalizedJson(node.toJSON()))));
+  return key;
+}
+
 function equivalent(a: readonly PMNode[], b: readonly PMNode[]): boolean {
   return (
     a.length === b.length &&
-    a.every((node, index) => node.eq(b[index]!) || JSON.stringify(normalizedJson(node.toJSON())) === JSON.stringify(normalizedJson(b[index]!.toJSON())))
+    a.every((node, index) => node.eq(b[index]!) || blockKey(node) === blockKey(b[index]!))
   );
 }
 
@@ -426,6 +438,33 @@ export function adoptBaseline(opened: Editable, doc: PMNode): Baseline | null {
   return at === nodes.length ? { ...opened.baseline, segments } : null;
 }
 
+/** Each is the whole file; the first, from before all the changes that still wait, always stays. */
+const MAX_EARLIER = 5;
+
+/** The files to remember when another program replaces `baseline`. `waiting`: changes from before wait to be kept or undone. */
+export function earlierThan({ earlier = [], ...baseline }: Baseline, waiting: boolean): Baseline[] {
+  const files = waiting ? [...earlier, baseline] : [baseline];
+  return files.length > MAX_EARLIER ? [files[0]!, ...files.slice(1 - MAX_EARLIER)] : files;
+}
+
+/** When everything other programs changed was undone: the file as it was before, line ends included. Front matter isn't in the document, so it stays as it is now. */
+function undoneFile(current: readonly PMNode[], { earlier = [], parts }: Baseline): { body: string; text: string } | null {
+  const before = earlier.find((file) => sameNodes(file.segments.flatMap((segment) => segment.nodes), current));
+  if (!before) return null;
+  const body = before.lead + before.segments.map(({ raw, trail }) => raw + trail).join("");
+  return { body, text: joinFile({ ...before.parts, frontMatter: parts.frontMatter }, body, before.original) };
+}
+
+/**
+ * `doc` as its own sources read now, when that differs. A block that uses `[name]` reads differently
+ * once the line that says where it goes comes back, though its source is the same.
+ */
+export function readAgain(doc: PMNode, baseline: Baseline, codec: MarkdownCodec): Editable | null {
+  const body = reusedBody(contentNodes(doc).map(withAddresses), baseline, codec);
+  const opened = openDocument(joinFile(baseline.parts, body, baseline.original), codec, { previous: baseline, doc });
+  return opened.ok && !equivalent(contentNodes(opened.doc), contentNodes(doc)) ? opened : null;
+}
+
 /** The full file text for `doc`. Untouched blocks keep their original bytes. */
 export function saveDocument(doc: PMNode, baseline: Baseline, codec: MarkdownCodec = sharedCodec()): string {
   return saveWithProof(doc, baseline, codec).text;
@@ -456,7 +495,8 @@ function saveNodes(current: PMNode[], baseline: Baseline, codec: MarkdownCodec):
     const { doc: parsed, ok, same } = proveBody(body, current, codec);
     return ok ? { body, doc: parsed, same } : null;
   };
-  const merged = reusedBody(current, baseline, codec);
+  const undone = undoneFile(current, baseline);
+  const merged = undone?.body ?? reusedBody(current, baseline, codec);
   let proven = prove(merged);
   if (!proven) {
     const reused = reusedBody(current, baseline, codec, { wholeBlocks: true });
@@ -469,7 +509,7 @@ function saveNodes(current: PMNode[], baseline: Baseline, codec: MarkdownCodec):
     if (!proven) return { text: sameText ? baseline.original : joinFile(baseline.parts, spaced, baseline.original), proof: null, proven: false };
   }
   // Equal nodes serialize to the same text, so the new baseline's canonical form is already known.
-  return { text: joinFile(baseline.parts, proven.body, baseline.original), proof: { body: proven.body, doc: proven.doc, canonical: proven.same ? serialized : undefined }, proven: true };
+  return { text: undone?.body === proven.body ? undone.text : joinFile(baseline.parts, proven.body, baseline.original), proof: { body: proven.body, doc: proven.doc, canonical: proven.same ? serialized : undefined }, proven: true };
 }
 
 function withNewline(text: string, endsWithNewline: boolean): string {
@@ -514,13 +554,14 @@ export async function saveWithRemoteProof(doc: PMNode, baseline: Baseline, codec
   // The baseline's own blocks, untouched: they serialize to its canonical form, so this is
   // the "unchanged" case of saveWithProof, found without serializing anything.
   if (baselineBlocks(current, baseline)) return { text: baseline.original, proof: null, proven: true };
-  const body = reusedBody(current, baseline, codec);
+  const undone = undoneFile(current, baseline);
+  const body = undone?.body ?? reusedBody(current, baseline, codec);
   const answer = await remote(doc, body).catch(() => null);
   if (!answer) return saveWithProof(doc, baseline, codec);
   // Not proven: the fallbacks (and their own proofs) run here, exactly as in saveWithProof.
   if (!answer.ok) return saveWithProof(doc, baseline, codec);
   if (answer.serialized === baseline.canonical) return { text: baseline.original, proof: null, proven: true };
-  const text = joinFile(baseline.parts, body, baseline.original);
+  const text = undone?.text ?? joinFile(baseline.parts, body, baseline.original);
   // The proof's parse is equal to `current`, so `current` stands in for it when re-baselining.
   // An equivalent but unequal parse isn't here; re-baselining then parses the body itself.
   if (!answer.same) return { text, proof: null, proven: true };
@@ -542,7 +583,7 @@ function baselineBlocks(current: readonly PMNode[], baseline: Baseline): boolean
  * `blankLines`: always one blank line there. `wholeBlocks`: don't keep parts of edited blocks.
  */
 function reusedBody(current: PMNode[], baseline: Baseline, codec: MarkdownCodec, { blankLines = false, wholeBlocks = false } = {}): string {
-  const { segments } = baseline;
+  const { segments, earlier = [] } = baseline;
   const context = contextOf(current).part;
   const original = segments.flatMap((segment, si) => segment.nodes.map((node, ni) => ({ node, si, ni })));
   const curToOrig = matchNodes(
@@ -567,6 +608,12 @@ function reusedBody(current: PMNode[], baseline: Baseline, codec: MarkdownCodec,
   /** Edited nodes that are one block, from `c` to before `end`, with what's left of the list, table or quote they were. */
   const write = (c: number, end: number): string => {
     const nodes = current.slice(c, end);
+    if (!wholeBlocks && nodes.length === 1) {
+      for (const file of earlier) {
+        const same = file.segments.find((segment) => segment.nodes.length === 1 && segment.nodes[0]!.eq(nodes[0]!));
+        if (same) return same.raw.replace(LINE_ENDS, "");
+      }
+    }
     if (!wholeBlocks && mayContinue(nodes, nodes)) {
       let [from, to] = [c - 1, end];
       while (from >= 0 && curToOrig[from]! < 0) from -= 1;

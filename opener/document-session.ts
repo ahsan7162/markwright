@@ -57,8 +57,8 @@ export interface Writer {
   textForSave?(): Promise<{ text: string; proven: boolean }>;
   /** Take the last change back. */
   undo?(): void;
-  /** Show new disk text without remounting; false asks the session to remount instead. */
-  applyExternal(text: string): boolean;
+  /** Show new disk text without remounting; false asks the session to remount instead. `mark`: show what changed. */
+  applyExternal(text: string, mark?: boolean): boolean;
   /** The text just written; the editor re-baselines on it. */
   saved(text: string): void;
 }
@@ -443,7 +443,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     sha.current = result.sha256;
     savedText.current = result.content;
     setHistory(({ opened }) => ({ opened, beforeSave: null, now: result.content }));
-    if (!writer.current?.applyExternal(result.content)) mount(result.content);
+    if (!writer.current?.applyExternal(result.content, true)) mount(result.content);
     return true;
   }, [file, readDisk, mount, schedule, keep]);
 

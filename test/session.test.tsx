@@ -188,7 +188,7 @@ describe("document session", () => {
       look();
       await wait(MISSING_MS / 2);
       s.agentWrites("# New\n");
-      await waitFor(() => expect(s.writer.applyExternal).toHaveBeenCalledWith("# New\n"), { timeout: MISSING_MS + 1000 });
+      await waitFor(() => expect(s.writer.applyExternal).toHaveBeenCalledWith("# New\n", true), { timeout: MISSING_MS + 1000 });
       expect(s.hook.result.current.conflict).toBeNull();
       s.read.mockRejectedValue(new Error("Failed to fetch"));
       look();
@@ -502,7 +502,7 @@ describe("document session", () => {
       window.dispatchEvent(new Event("focus"));
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
-    await waitFor(() => expect(s.writer.applyExternal).toHaveBeenCalledWith("# Doc\n\nAdded by agent.\n"));
+    await waitFor(() => expect(s.writer.applyExternal).toHaveBeenCalledWith("# Doc\n\nAdded by agent.\n", true));
     expect(s.write).not.toHaveBeenCalled();
   });
 });

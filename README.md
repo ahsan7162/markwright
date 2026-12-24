@@ -58,7 +58,16 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
   while you had unsaved edits, autosave pauses and a banner offers **Compare**,
   **Use theirs** or **Keep mine**. Nothing is overwritten silently.
 - If the editor is clean, an agent's change appears in place within about 3 seconds,
-  without moving your cursor.
+  without moving your cursor. What changed is marked, block by block (in a list, item by
+  item): new text in green, and what it replaced above it in red. **Keep** or **Undo** each
+  one there, or go through them with the arrows in the bar at the bottom, which also has
+  **Keep all** and **Undo all**.
+- An undo gives a block its old source back exactly, and is saved like any edit: ⌘Z takes it
+  back. If an agent writes again before you decide, **Undo** still goes back to before its
+  first change. If you typed in a changed block yourself, that goes, too.
+- The marks are only on screen, never in the file. They go when you close the file or switch
+  to **Source**, and changes made while the file was closed aren't marked. **History** has
+  the versions that were seen. Changed front matter shows, but isn't marked.
 - Every save is read back before it is written. If Markdown would read your change
   differently from what you see, Markwright doesn't write it: a banner offers
   **Show me**, **Undo**, **Edit source** or **Save anyway**. It saves by itself once a

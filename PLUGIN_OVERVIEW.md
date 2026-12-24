@@ -14,6 +14,7 @@
 - **History** (the clock in the header) lists earlier versions of the file, yours and those agents wrote while it was open. Compare one with the file as it is now, and go back to it. Versions stay on the machine that runs bb, for up to 30 days.
 - Every save is read back first. A change Markdown can't hold exactly isn't written until you choose: **Undo**, **Edit source** or **Save anyway**.
 - Every write checks the file's hash first. If an agent changed the file while you had unsaved edits, autosave pauses and a banner offers **Compare** (a diff of both versions), **Use theirs** or **Keep mine**. If you have no unsaved edits, the agent's change appears in place without moving your cursor.
+- What an agent changed is marked block by block, new text in green and removed text in red, with **Keep** and **Undo** on each. An undone block gets its exact old source back.
 - If the file is moved or deleted while it is open, saving stops and a banner offers **Save a copy** or **Put it back here**.
 
 ## What it can't edit visually

@@ -202,3 +202,55 @@
 .bbmd-gutter:hover { background: var(--muted); color: var(--foreground); }
 .bbmd-gutter[hidden] { display: none; }
 .bbmd-callout-marker { font-size: 0.78em; font-weight: 700; letter-spacing: 0.04em; color: var(--bbmd-callout); }
+
+/* What another program changed (outside-changes.ts): green is new, faded red was removed. A line
+   beside it and struck-through text say the same without color. */
+.bbmd-prose .bbmd-new { background: color-mix(in srgb, #3fb950 12%, transparent); box-shadow: -4px 0 0 color-mix(in srgb, #3fb950 12%, transparent), -7px 0 0 #3fb950; }
+.bbmd-prose .bbmd-new.bbmd-now { background: color-mix(in srgb, #3fb950 24%, transparent); }
+.bbmd-change { position: relative; user-select: none; }
+.bbmd-long > .bbmd-change { content-visibility: visible; }
+.bbmd-old {
+  contain: style; /* its list numbers don't count for the list around it */
+  opacity: 0.65;
+  text-decoration: line-through;
+  background: color-mix(in srgb, #f85149 12%, transparent);
+  box-shadow: -4px 0 0 color-mix(in srgb, #f85149 12%, transparent), -7px 0 0 #f85149;
+}
+.bbmd-now > .bbmd-old { opacity: 0.85; background: color-mix(in srgb, #f85149 24%, transparent); }
+.bbmd-old > * { margin: 0; }
+.bbmd-old > li { list-style: none; }
+.bbmd-old + .bbmd-change-buttons { top: -0.9em; }
+.bbmd-change-buttons { position: absolute; z-index: 5; top: -0.6em; right: 0; display: flex; gap: 2px; }
+.bbmd-change-buttons button, .bbmd-changes-bar button {
+  font: 500 11px/1.5 var(--font-sans, system-ui, sans-serif);
+  color: var(--foreground);
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0 6px;
+  cursor: pointer;
+}
+.bbmd-change-buttons button:hover, .bbmd-changes-bar button:hover { background: var(--state-hover, var(--muted)); }
+.bbmd-changes-bar {
+  position: sticky;
+  bottom: 12px;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 10px;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  margin: 0 auto;
+  padding: 6px 12px;
+  font-size: 12px;
+  color: var(--foreground);
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 15%);
+}
+.bbmd-changes-bar button { padding: 1px 8px; }
+.bbmd-changes-group { display: flex; gap: 4px; }
+.bbmd-changes-bar[hidden], .bbmd-changes-group[hidden] { display: none; }

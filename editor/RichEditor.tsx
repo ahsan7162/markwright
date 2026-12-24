@@ -4,7 +4,7 @@ import type { Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { NodeSelection } from "@tiptap/pm/state";
 import type { EditorProps } from "@tiptap/pm/view";
-import { adoptBaseline, createCodec, openDocument, saveWithProof, saveWithRemoteProof, type Baseline, type Editable, type MarkdownCodec, type Saved } from "../fidelity/document";
+import { adoptBaseline, createCodec, earlierThan, openDocument, readAgain, saveWithProof, saveWithRemoteProof, type Baseline, type Editable, type MarkdownCodec, type Saved } from "../fidelity/document";
 import { createProver, type Prover } from "../fidelity/proof-client";
 import { DOCUMENT_TEMPLATES, fillTemplate } from "../templates/documents";
 import type { Writer } from "../opener/document-session";
@@ -15,6 +15,7 @@ import { GutterTracker, type GutterSpot } from "./gutter";
 import { hideEditable } from "./hide-editable";
 import { CaretHold } from "./hold-caret";
 import { anchorAt, CatalogMenu, detectSlash, LinkBubble, SelectionBar, UrlPrompt, type Anchor } from "./menus";
+import { currentChange, goToChange, keepChanges, markChanges, OutsideChanges, outsideChanges, replaceDifference, undoChanges, withoutChanges } from "./outside-changes";
 import { Toolbar } from "./Toolbar";
 
 const EXTERNAL = "bbmdExternal";
@@ -82,9 +83,18 @@ export function RichEditor(props: RichEditorProps) {
   const gutterButton = useRef<HTMLButtonElement>(null);
   const [unsafe, setUnsafe] = useState(false);
 
+  const reread = useRef((doc: PMNode): PMNode | null => {
+    const own = fidelity.current;
+    const again = own && readAgain(doc, own.baseline, own.codec);
+    if (!again) return null;
+    // Its blocks have a source already, so they are saved as that.
+    own.baseline = { ...own.baseline, earlier: [...(own.baseline.earlier ?? []), again.baseline] };
+    return again.doc;
+  });
+
   // Built once per mount: the node view and image resolver never change the schema.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const extensions = useMemo(() => createExtensions({ codeBlockView, resolveImageSrc: props.resolveImageSrc }), []);
+  const extensions = useMemo(() => [...createExtensions({ codeBlockView, resolveImageSrc: props.resolveImageSrc }), OutsideChanges.configure({ readAgain: (doc) => reread.current(doc) })], []);
 
   const itemsFor = (current: Menu) => filterCatalog(current.kind === "slash" ? current.query : "");
 
@@ -303,27 +313,20 @@ export function RichEditor(props: RichEditorProps) {
         return { text: last.text, proven: last.proven };
       },
       undo: () => void editor.chain().focus().undo().run(),
-      applyExternal: (text) => {
+      applyExternal: (text, mark = false) => {
         const own = fidelity.current;
         if (!own) return false;
         const reopened = openDocument(text, own.codec, { previous: own.baseline });
         if (!reopened.ok) return false;
         const next = reopened.doc; // already parsed with this editor's codec
         const { doc } = editor.state;
-        own.baseline = reopened.baseline;
+        const before = mark ? withoutChanges(editor.state) : null;
+        own.baseline = { ...reopened.baseline, earlier: earlierThan(own.baseline, outsideChanges(editor.state).length > 0) };
         setFrontMatter(reopened.frontMatter);
-        const start = doc.content.findDiffStart(next.content);
-        if (start === null || start === undefined) return true;
-        const end = doc.content.findDiffEnd(next.content);
-        if (!end) return true;
-        let { a, b } = end;
-        const overlap = start - Math.min(a, b);
-        if (overlap > 0) {
-          a += overlap;
-          b += overlap;
-        }
-        // Replace only the changed range, so the cursor and scroll stay where they were.
-        editor.view.dispatch(editor.state.tr.replace(start, a, next.slice(start, b)).setMeta("addToHistory", false).setMeta(EXTERNAL, true));
+        const tr = editor.state.tr.setMeta("addToHistory", false).setMeta(EXTERNAL, true);
+        if (!replaceDifference(tr, 0, doc, next)) return true;
+        if (before) markChanges(tr, before);
+        editor.view.dispatch(tr);
         return true;
       },
       saved: (text) => {
@@ -334,7 +337,7 @@ export function RichEditor(props: RichEditorProps) {
         // Re-baseline on the written text. Only new or edited blocks are parsed and
         // checked again; the whole-body parse is the one the save's proof just made.
         const reopened = openDocument(text, own.codec, { previous: own.baseline, parsed: last?.text === text ? last.proof : null, doc: last?.doc });
-        if (reopened.ok) own.baseline = reopened.baseline;
+        if (reopened.ok) own.baseline = { ...reopened.baseline, earlier: own.baseline.earlier };
       },
     };
     // The writer stays registered after unmount so a closing tab can still flush its text.
@@ -385,6 +388,8 @@ export function RichEditor(props: RichEditorProps) {
         href,
         focused: e.isFocused,
         isEmpty: e.isEmpty,
+        changes: outsideChanges(e.state).length,
+        change: currentChange(e.state),
       };
     },
   });
@@ -397,6 +402,15 @@ export function RichEditor(props: RichEditorProps) {
     if (to instanceof Node && (surface.current?.contains(to) || gutterButton.current?.contains(to))) return;
     gutterTracker.current?.leave();
     setGutter(null);
+  };
+
+  const changes = selection?.changes ?? 0;
+  const change = selection?.change ?? -1;
+  const step = (by: number) => goToChange(editor.view, change < 0 ? (by > 0 ? 0 : changes - 1) : (change + by + changes) % changes);
+  /** Keep or undo the one the arrows went to, and go on to the next. */
+  const settle = (run: typeof keepChanges) => {
+    run(editor.view, [outsideChanges(editor.state)[change]!.id]);
+    goToChange(editor.view, Math.min(change, outsideChanges(editor.state).length - 1));
   };
 
   const showSelectionBar = selection && !selection.empty && !selection.node && !selection.inCode && selection.focused && !menu && !prompt;
@@ -486,6 +500,35 @@ export function RichEditor(props: RichEditorProps) {
       >
         +
       </button>
+
+      {/* Below the text, so the page doesn't move when it comes. Hidden, not removed, for the same reason as "+". */}
+      <div role="region" aria-label="Changes from outside" className="bbmd-changes-bar" hidden={changes === 0} onMouseDown={(event) => event.preventDefault()}>
+        <span aria-live="polite">{change < 0 ? `${changes} ${changes === 1 ? "block" : "blocks"} changed outside Markwright` : `Change ${change + 1} of ${changes}`}</span>
+        <span className="bbmd-changes-group">
+          <button type="button" aria-label="Previous change" title="Previous change" onClick={() => step(-1)}>
+            ↑
+          </button>
+          <button type="button" aria-label="Next change" title="Next change" onClick={() => step(1)}>
+            ↓
+          </button>
+        </span>
+        <span className="bbmd-changes-group" hidden={change < 0}>
+          <button type="button" onClick={() => settle(keepChanges)}>
+            Keep
+          </button>
+          <button type="button" onClick={() => settle(undoChanges)}>
+            Undo
+          </button>
+        </span>
+        <span className="bbmd-changes-group">
+          <button type="button" onClick={() => keepChanges(editor.view)}>
+            Keep all
+          </button>
+          <button type="button" onClick={() => undoChanges(editor.view)}>
+            Undo all
+          </button>
+        </span>
+      </div>
 
       {menu ? <CatalogMenu anchor={menu.anchor} items={itemsFor(menu)} index={menuIndex} query={menu.kind === "slash" ? menu.query : ""} onHover={setMenuIndex} onChoose={choose} /> : null}
 
