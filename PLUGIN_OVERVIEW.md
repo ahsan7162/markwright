@@ -19,6 +19,7 @@
 - Review a document with notes: select text, press **Add note**, and put all notes in the chat box as one message. The agent marks each one done, and you see it in the list. Notes are never written to the file.
 - Type `@` in the chat box to attach a Markdown document. The agent gets its text as saved when you send the message.
 - A plan an agent wrote can show in its reply as a small card. Tick its checkboxes and edit it right in the chat, or open it in a tab.
+- An agent can check that a document it wrote opens for visual editing, and learns why not (`bb markwright check`).
 - An agent can suggest changes instead of making them. They show on the document, each with **Accept** and **Reject**, and the file changes only when you accept.
 - If the file is moved or deleted while it is open, saving stops and a banner offers **Save a copy** or **Put it back here**.
 

@@ -92,6 +92,8 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
 - The marks are only on screen, never in the file. They go when you close the file or switch
   to **Source**, and changes made while the file was closed aren't marked. **History** has
   the versions that were seen. Changed front matter shows, but isn't marked.
+- An agent can **check** that a document it wrote opens for visual editing
+  (`bb markwright check`). It learns why not, and which lines show only as source.
 - An agent can also **suggest** changes and leave the file alone (`bb markwright propose`).
   Tell it to suggest rather than edit. Each suggestion shows below the text it is for, with
   **Accept** and **Reject**. Only what you accept goes into the document, and it is saved like
@@ -186,6 +188,7 @@ How it works, with file references:
   and the code/Mermaid node view.
 - `opener/`: source resolution, plus the document session (autosave, compare-and-swap,
   polling, conflicts, drafts) and the card in the chat (`PlanCard.tsx`).
+- `agents/`: the `check` command, and what the commands for agents share.
 - `mentions/provider.ts`: documents attached with `@` in the chat.
 - `templates/documents.ts`: the document templates.
 - `test/corpus/`: the golden files. Every eligible file must save byte-for-byte when

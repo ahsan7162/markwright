@@ -2,6 +2,7 @@
 // attached with "@" in the chat. The editor reads and writes files itself,
 // from the frontend, through useSdk().files with compare-and-swap.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { registerCheck } from "./agents/check";
 import { registerHistory } from "./history/store";
 import { registerMentions } from "./mentions/provider";
 import { registerNotes } from "./notes/store";
@@ -17,8 +18,8 @@ export default async function plugin(bb: BbPluginApi) {
     },
   });
   const database = registerHistory(bb);
-  // A plugin has one command line, so the other command goes with it.
-  registerSuggestions(bb, database, { done: registerNotes(bb, database) });
+  // A plugin has one command line, so the other commands go with it.
+  registerSuggestions(bb, database, { check: registerCheck(bb), done: registerNotes(bb, database) });
   registerMentions(bb);
   bb.log.info("loaded");
 }

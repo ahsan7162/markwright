@@ -3,6 +3,8 @@
 // itself changes only when the user accepts, through the editor's normal save.
 import { cliCommand, defineCli, defineRpcContract, PluginCliError, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
+import type { registerCheck } from "../agents/check";
+import { absolute, HOST_OPTION, hostOf, markdownPath, readText } from "../agents/files";
 import { splitFile } from "../fidelity/text";
 import { MAX_AGE_MS, type registerHistory } from "../history/store";
 import type { registerNotes } from "../notes/store";
@@ -31,7 +33,7 @@ export type SuggestionContract = typeof suggestionContract;
 
 type Row = Omit<Suggestion, "settled"> & { host: string; path: string; settled: string };
 
-export function registerSuggestions(bb: BbPluginApi, database: ReturnType<typeof registerHistory>, others: { done: ReturnType<typeof registerNotes> }) {
+export function registerSuggestions(bb: BbPluginApi, database: ReturnType<typeof registerHistory>, others: { check: ReturnType<typeof registerCheck>; done: ReturnType<typeof registerNotes> }) {
   const changed = ({ host, path }: Pick<Row, "host" | "path">) => bb.realtime.publish(SUGGESTION_CHANGED, { host, path });
   const byId = (id: number) => database().prepare("SELECT * FROM suggestions WHERE id = ?").get(id) as Row | undefined;
 
@@ -60,21 +62,10 @@ export function registerSuggestions(bb: BbPluginApi, database: ReturnType<typeof
     },
   });
 
-  /** The machine the command was run on: its thread's, or the only one there is. */
-  const hostOf = async (threadId: string | undefined): Promise<string> => {
-    if (threadId) {
-      const { environmentId } = await bb.sdk.threads.get({ threadId });
-      if (environmentId) return (await bb.sdk.environments.get({ environmentId })).hostId;
-    }
-    const hosts = await bb.sdk.hosts.list();
-    if (hosts.length !== 1) throw new PluginCliError("Which machine is the file on?", { hint: "Pass --host <id>. `bb machine list` shows the ids." });
-    return hosts[0]!.id;
-  };
-
   bb.cli.register(
     defineCli({
       name: "markwright",
-      summary: "Suggest changes to a Markdown file for the user to accept or reject in the Markwright editor, and mark their notes on it as done",
+      summary: "Check that a Markdown file opens for visual editing in the Markwright editor, suggest changes to it for the user to accept or reject, and mark their notes on it as done",
       commands: {
         ...others,
         propose: cliCommand({
@@ -86,32 +77,20 @@ export function registerSuggestions(bb: BbPluginApi, database: ReturnType<typeof
           options: {
             from: { type: "string", required: true, placeholder: "path", description: "A copy of the file with your changes" },
             base: { type: "string", placeholder: "path", description: "An unchanged copy, from before your changes, so what the user typed meanwhile isn't taken for one of them. Without it: the file as it is now" },
-            host: { type: "string", placeholder: "id", description: "The machine the files are on. Without it: this thread's" },
+            host: HOST_OPTION,
           },
           run: async ({ positionals, options }, { cwd, threadId }) => {
-            const absolute = (path: string) => {
-              if (!path.startsWith("/") && !cwd) throw new PluginCliError(`Pass the full path of ${path}.`);
-              const parts: string[] = [];
-              for (const part of (path.startsWith("/") ? path : `${cwd}/${path}`).split("/")) {
-                if (part === "..") parts.pop();
-                else if (part && part !== ".") parts.push(part);
-              }
-              return `/${parts.join("/")}`;
-            };
-            const path = absolute(positionals.file);
-            if (!/\.(md|markdown)$/i.test(path)) throw new PluginCliError("Markwright opens only .md and .markdown files.");
-            const host = options.host ?? (await hostOf(threadId));
+            const path = markdownPath(positionals.file, cwd);
+            const host = options.host ?? (await hostOf(bb, threadId));
             const read = async (file: string) => {
-              const result = await bb.sdk.files.read({ hostId: host, path: file }).catch((cause: unknown) => {
-                throw new PluginCliError(`Can't read ${file}: ${cause instanceof Error ? cause.message : String(cause)}`);
-              });
-              if (result.contentEncoding !== "utf8") throw new PluginCliError(`${file} isn't UTF-8 text.`);
-              if (result.content.length > MAX_LENGTH) throw new PluginCliError(`${file} is larger than 2 MB, so it doesn't open for rich editing.`, { hint: "Edit the file directly." });
-              return result.content;
+              const text = await readText(bb, host, file);
+              if (text === null) throw new PluginCliError(`${file} isn't UTF-8 text.`);
+              if (text.length > MAX_LENGTH) throw new PluginCliError(`${file} is larger than 2 MB, so it doesn't open for rich editing.`, { hint: "Edit the file directly." });
+              return text;
             };
             const current = await read(path);
-            const text = await read(absolute(options.from));
-            const base = options.base === undefined ? current : await read(absolute(options.base));
+            const text = await read(absolute(options.from, cwd));
+            const base = options.base === undefined ? current : await read(absolute(options.base, cwd));
             const [before, after] = [splitFile(base), splitFile(text)];
             if (before.frontMatter !== after.frontMatter) throw new PluginCliError("The front matter is different, and the editor can't show that as a suggestion.", { hint: "Leave it as it is in your copy, or edit the file directly." });
             if (before.body === after.body) throw new PluginCliError("Your copy is the same as the file, so there is nothing to suggest.");

@@ -285,18 +285,27 @@ const EXPORT =
 const JSX_ATTRIBUTE = /<[A-Z][\w.]*\s(?:[^<>]*\s)?(?:[\w:-]+=\{|\{\s*\.\.\.)/;
 
 /**
- * Whether the file is really MDX, where editing the text around the code could break it. A
+ * The code that shows the file is really MDX, where editing the text around the code could break it. A
  * capitalised tag alone doesn't make it so: `Promise<Foo>` and `<Note>` are kept as raw HTML.
  */
-function unsupportedReason(tokens: LexToken[]): GateReason | null {
-  if (tokens.some(({ type, raw }) => type === "paragraph" && (raw.startsWith("import") ? IMPORT : EXPORT).exec(raw)?.index === 0)) return "mdx";
+function mdxIn(tokens: LexToken[]): string | null {
+  for (const { type, raw } of tokens) {
+    const code = type === "paragraph" ? (raw.startsWith("import") ? IMPORT : EXPORT).exec(raw) : null;
+    if (code?.index === 0) return code[0];
+  }
   const prose = withoutCodeSpans(
     tokens
       .filter((token) => token.type !== "code")
       .map((token) => token.raw)
       .join(""),
   );
-  return JSX_ATTRIBUTE.test(prose.replace(/<!--[\s\S]*?-->/g, "")) ? "mdx" : null;
+  return JSX_ATTRIBUTE.exec(prose.replace(/<!--[\s\S]*?-->/g, ""))?.[0] ?? null;
+}
+
+/** For a file that opened as "mdx": the code it was told by, on one line. */
+export function mdxCode(text: string, codec: MarkdownCodec = sharedCodec()): string {
+  const code = (mdxIn(codec.lex(splitFile(text).body).tokens) ?? "").replace(/\s+/g, " ").trim();
+  return code.length > 100 ? `${code.slice(0, 100)}…` : code;
 }
 
 /** Work already done for this text, so opening it again repeats none of it. */
@@ -343,8 +352,7 @@ export function openDocument(text: string, codec: MarkdownCodec = sharedCodec(),
   const parts = splitFile(text);
   const { tokens, links } = codec.lex(parts.body);
   if (tokens.map((token) => token.raw).join("") !== parts.body) return { ok: false, reason: "unparseable" };
-  const unsupported = unsupportedReason(tokens);
-  if (unsupported) return { ok: false, reason: unsupported };
+  if (mdxIn(tokens) !== null) return { ok: false, reason: "mdx" };
 
   const missing = hints.doc ? contextOf(contentNodes(hints.doc)).file.labels! : [];
   const sources = new Set<string>();

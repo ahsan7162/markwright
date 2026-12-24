@@ -41,6 +41,19 @@ edit the source):
 
 Prefer the editable forms when you create or restructure a document the user will edit.
 
+## Checking a document
+
+After you create or restructure a document the user will edit, check it:
+
+```bash
+bb markwright check docs/plan.md
+```
+
+It says whether the file opens for visual editing. If it doesn't (exit code 1), it says why and
+how to fix that. If it does, it lists the parts that show only as source, with their lines: leave
+those that belong there, and change the ones the user has to edit. There is no need to run it after
+every small edit.
+
 ## When the user has the file open
 
 - The editor checks the file every few seconds. If the user has no unsaved edits, your
