@@ -21,7 +21,6 @@ export const MAX_RICH_BYTES = 2 * 1024 * 1024;
 export type GateReason =
   | "too-large"
   | "unparseable"
-  | "footnotes"
   | "math"
   | "mdx"
   | "structure";
@@ -29,7 +28,6 @@ export type GateReason =
 export const GATE_MESSAGES: Record<GateReason, string> = {
   "too-large": "this file is larger than 2 MB",
   unparseable: "the Markdown parser couldn't map this file back to its source",
-  footnotes: "this file has footnotes",
   math: "this file has $$ math blocks",
   mdx: "this file contains MDX/JSX",
   structure: "the editor couldn't map every block back to the source",
@@ -250,7 +248,6 @@ function unsupportedReason(tokens: LexToken[]): GateReason | null {
       .map((token) => token.raw)
       .join(""),
   );
-  if (/^ {0,3}\[\^[^\]\s]+\]:/m.test(prose)) return "footnotes";
   if (/^ {0,3}\$\$/m.test(prose)) return "math";
   if (/^(?:import|export)\s/m.test(prose) || /<[A-Z][A-Za-z0-9]*[\s/>]/.test(prose)) return "mdx";
   return null;

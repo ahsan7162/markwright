@@ -78,10 +78,10 @@ describe("file opener", () => {
   });
 
   it("falls back to bb's preview for a gated file and says why", async () => {
-    const { sdk, write } = fakes("Text.[^1]\n\n[^1]: A footnote.\n");
+    const { sdk, write } = fakes("Text.\n\n<Chart />\n");
     const view = renderSlot(await opener(), { path: "notes.md", source, Original, experimental_lineRange: null }, { sdk: sdk as never });
     expect(await view.findByText("BB PREVIEW")).toBeTruthy();
-    expect(view.getByText(/this file has footnotes/)).toBeTruthy();
+    expect(view.getByText(/this file contains MDX/)).toBeTruthy();
     expect(write).not.toHaveBeenCalled();
     view.lifecycle.unmount();
   });

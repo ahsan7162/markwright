@@ -1,5 +1,6 @@
 // What one block needs to know about the rest of its file. `[text][docs]` is a link only
-// when some line says `[docs]: https://…`. A block parsed by itself has to be told.
+// when some line says `[docs]: https://…`, and `[^1]` a footnote only when one says
+// `[^1]: …`. A block parsed by itself has to be told.
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { definitionLabel, referenceLabel, type ParseContext } from "../editor/marked";
 
@@ -22,7 +23,7 @@ function namesIn(block: PMNode): Names {
     names[list].push(name);
   };
   const visit = (node: PMNode) => {
-    if (node.attrs.kind === "definition") add("defined", definitionLabel(node.attrs.raw));
+    if (node.attrs.kind === "definition" || node.attrs.kind === "footnote") add("defined", definitionLabel(node.attrs.raw));
     else if (node.attrs.kind === "reference") add("used", referenceLabel(node.attrs.raw));
   };
   visit(block);

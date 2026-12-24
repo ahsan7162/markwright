@@ -16,7 +16,7 @@ const file: ResolvedFile = {
   target: { kind: "workspace", environmentId: "env_1", path: "README.md" },
 };
 
-const GATED = "Text.[^1]\n\n[^1]: A footnote.\n"; // footnotes turn rich editing off
+const GATED = "Text.\n\n<Chart />\n"; // MDX turns rich editing off
 const FIVE_MINUTES = 5 * 60_000;
 
 type Listener = (event: unknown) => void;
@@ -196,7 +196,7 @@ describe("checking the disk for outside edits", () => {
   it("gives a file rich editing refused no timer, but checks on focus", async () => {
     const s = setup(GATED);
     await ready(s, false);
-    expect(s.hook.result.current.phase).toMatchObject({ kind: "ready", gate: "footnotes" });
+    expect(s.hook.result.current.phase).toMatchObject({ kind: "ready", gate: "mdx" });
     await elapse(FIVE_MINUTES);
     expect(s.reads).toEqual([]);
 

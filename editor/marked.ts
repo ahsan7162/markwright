@@ -3,6 +3,7 @@
 // A reference link, `[text][ref]`, is kept as its source text, and so is each line that says
 // where one goes, `[ref]: https://…` (./nodes/raw-text.ts). marked would put the address
 // into the link and leave the line out, so a save couldn't write either back as it was.
+// Footnotes work the same way: `[^1]` in the text, `[^1]: …` below it.
 import { Lexer, Marked, Tokenizer, type MarkedOptions, type Token, type TokenizerThis, type Tokens } from "marked";
 import type { RawKind } from "./nodes/raw-text";
 
@@ -33,7 +34,7 @@ export function parseIn<T>(marked: object, context: ParseContext, parse: () => T
 
 const labelOf = (written: string) => written.replace(/\s+/g, " ").toLowerCase();
 
-/** The name a `[name]: https://…` line defines. */
+/** The name a `[name]: https://…` line or a `[^name]: …` footnote defines. */
 export function definitionLabel(raw: string): string | null {
   const match = /^ {0,3}\[((?:\\[\s\S]|[^[\]\\])+)\]:/.exec(raw);
   return match ? labelOf(match[1]!) : null;
@@ -53,12 +54,29 @@ const rawToken = (type: "rawTextInline" | "rawTextBlock", kind: RawKind, raw: st
 /** The lines of a quote that start with a `>` themselves. */
 const QUOTED_LINES = /^(?: {0,3}>[^\n]*(?:\n|$))+/;
 
+const FOOTNOTE_LABEL = / {0,3}\[\^[^[\]\\\s]+\]:/;
+/** A line that starts a block of its own, right below a footnote's text. */
+const NEW_BLOCK = / {0,3}(?:#{1,6}[ \t\n]|>|[-+*][ \t\n]|\d{1,9}[.)][ \t]|```|~~~|<[A-Za-z/!?]|\||(?:[-*_][ \t]*){3})/;
+/** A footnote: the lines right below its first one, too, and after a blank line what is indented by four spaces. As on GitHub. */
+const FOOTNOTE = new RegExp(
+  `^${FOOTNOTE_LABEL.source}[^\\n]*(?:\\n(?:(?!${NEW_BLOCK.source}|${FOOTNOTE_LABEL.source})[ \\t]*[^\\s][^\\n]*|(?:[ \\t]*\\n)*(?: {4}| {0,3}\\t)[ \\t]*[^\\s][^\\n]*))*\\n?`,
+);
+
 class MarkwrightTokenizer extends Tokenizer {
   // After a list in a quote, marked also takes a line below it that isn't part of either,
   // such as `<br>` or `1.`, and then its source isn't the file's any more.
   override blockquote(src: string) {
     const token = super.blockquote(src);
     return !token || src.startsWith(token.raw) ? token : super.blockquote(QUOTED_LINES.exec(src)![0]);
+  }
+
+  // A footnote right below a paragraph isn't part of it.
+  override paragraph(src: string) {
+    const token = super.paragraph(src);
+    for (const { index } of token?.raw.matchAll(/\n(?= {0,3}\[\^)/g) ?? []) {
+      if (FOOTNOTE.test(src.slice(index + 1))) return super.paragraph(src.slice(0, index + 1));
+    }
+    return token;
   }
 
   // Reads the same references as marked's own, and leaves the same ones as text.
@@ -80,12 +98,19 @@ export const blockSource = (raw: string) => raw.replace(LEADING_BLANK_LINES, "")
 /** Reads a block that is kept as its source text. */
 function readBlock(this: TokenizerThis, src: string, tokens: Token[]): RawToken | undefined {
   if (!/^ {0,3}\[/.test(src)) return undefined;
+  const { links } = this.lexer.tokens;
+  // The first of two with the same name counts. marked drops the second, and its text with it.
+  const define = (name: string, href: string, title?: string) => void (links[name] ??= { href, title });
+  const footnote = FOOTNOTE.exec(src);
+  if (footnote) {
+    define(definitionLabel(footnote[0])!, "");
+    return rawToken("rawTextBlock", "footnote", footnote[0]);
+  }
   const last = tokens[tokens.length - 1]?.type;
   if (last === "paragraph" || last === "text") return undefined; // still that paragraph
   const definition = this.lexer.options.tokenizer?.def(src);
   if (!definition) return undefined;
-  // The first of two with the same name counts. marked drops the second, and its text with it.
-  this.lexer.tokens.links[definition.tag] ??= { href: definition.href, title: definition.title };
+  define(definition.tag, definition.href, definition.title);
   return rawToken("rawTextBlock", "definition", definition.raw.replace(/\n+$/, "\n")); // blank lines are a token of their own
 }
 

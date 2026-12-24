@@ -9,6 +9,8 @@ export type RawKind =
   | "reference"
   /** `[name]: https://…`, the line that says where `name` goes (../marked.ts reads it). */
   | "definition"
+  /** `[^name]: …`, the text of a footnote (../marked.ts reads it). Its `[^name]` is a "reference". */
+  | "footnote"
   /** Any other block that the editor would change by writing it back (fidelity/document.ts finds them). */
   | "source";
 

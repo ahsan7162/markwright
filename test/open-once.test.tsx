@@ -58,7 +58,7 @@ describe("opening a file", () => {
   });
 
   it("parses a gated file once and shows bb's preview", async () => {
-    const view = await open("Text.[^1]\n\n[^1]: A footnote.\n");
+    const view = await open("Text.\n\n<Chart />\n");
     expect(await view.findByText("BB PREVIEW")).toBeTruthy();
     expect(opens).toHaveBeenCalledTimes(1);
     view.lifecycle.unmount();
