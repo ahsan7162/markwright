@@ -11,7 +11,7 @@ const file: ResolvedFile = {
   target: { kind: "workspace", environmentId: "env_1", path: "README.md" },
 };
 
-function setup(initial = "# Doc\n") {
+function setup(initial = "# Doc\n", autosave = true) {
   let disk: { content: string; sha256: string } | null = { content: initial, sha256: "sha_1" };
   const read = vi.fn(async () => {
     if (!disk) throw Object.assign(new Error("HTTP 404: Path does not exist"), { code: "ENOENT", status: 404 });
@@ -25,7 +25,7 @@ function setup(initial = "# Doc\n") {
   const sdk = { files: { read, write } } as never;
   let text = initial;
   const writer: Writer = { getText: () => text, applyExternal: vi.fn(() => true), saved: vi.fn() };
-  const hook = renderHook((props: { file: ResolvedFile }) => useDocumentSession(sdk, props.file, true), { initialProps: { file } });
+  const hook = renderHook((props: { file: ResolvedFile; autosave: boolean }) => useDocumentSession(sdk, props.file, props.autosave), { initialProps: { file, autosave } });
   return {
     hook,
     read,
@@ -48,6 +48,17 @@ async function ready(s: ReturnType<typeof setup>) {
   await waitFor(() => expect(s.hook.result.current.phase.kind).toBe("ready"));
   s.hook.result.current.writer.current = s.writer;
 }
+
+// Node's own empty localStorage hides jsdom's here.
+const store = new Map<string, string>();
+const setItem = vi.fn((key: string, value: string) => void store.set(key, value));
+beforeEach(() => {
+  store.clear();
+  vi.stubGlobal("localStorage", { getItem: (key: string) => store.get(key) ?? null, setItem, removeItem: (key: string) => void store.delete(key) });
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const draft = () => JSON.parse([...store.values()][0] ?? "null")?.text;
 
 describe("document session", () => {
   it("autosaves with compare-and-swap on the sha it loaded", async () => {
@@ -189,7 +200,7 @@ describe("document session", () => {
       look();
       await wait(50);
       s.agentWrites("# Other\n");
-      s.hook.rerender({ file: copyTo });
+      s.hook.rerender({ file: copyTo, autosave: true });
       await wait(50);
       s.remove();
       await wait(MISSING_MS);
@@ -247,17 +258,87 @@ describe("document session", () => {
     });
   });
 
+  describe("saving by hand", () => {
+    const pause = (ms = AUTOSAVE_MS + 200) => act(async () => void (await new Promise((resolve) => setTimeout(resolve, ms))));
+    const byHand = async () => {
+      const s = setup("# Doc\n", false);
+      await ready(s);
+      return s;
+    };
+
+    it("never writes the file by itself, and keeps a draft instead", async () => {
+      const s = await byHand();
+      s.type("# Doc 1\n");
+      await pause();
+      expect(draft()).toBe("# Doc 1\n");
+      s.type("# Doc 2\n");
+      act(() => void window.dispatchEvent(new Event("blur")));
+      await pause(50);
+      expect(draft()).toBe("# Doc 2\n");
+      expect(s.hook.result.current.status).toBe("unsaved");
+      s.type("# Doc 3\n");
+      s.hook.unmount();
+      await pause(50);
+      expect(draft()).toBe("# Doc 3\n");
+      expect(s.write).not.toHaveBeenCalled();
+    });
+
+    it("writes on Save, and on turning autosave on", async () => {
+      const s = await byHand();
+      s.type("# Doc 1\n");
+      await pause();
+      await act(async () => s.hook.result.current.save());
+      expect(s.write.mock.lastCall![0]).toMatchObject({ content: "# Doc 1\n", expectedSha256: "sha_1" });
+      expect([s.hook.result.current.status, draft()]).toEqual(["saved", undefined]);
+      s.type("# Doc 2\n");
+      s.hook.rerender({ file, autosave: true });
+      await pause();
+      expect(s.write.mock.lastCall![0]).toMatchObject({ content: "# Doc 2\n" });
+    });
+
+    it("throws unsaved changes away, and can bring them back until the next edit", async () => {
+      const s = await byHand();
+      s.type("# Doc 1\n");
+      await pause();
+      act(() => s.hook.result.current.discard());
+      expect(s.hook.result.current).toMatchObject({ status: "saved", phase: { text: "# Doc\n" }, draft: { text: "# Doc 1\n", discarded: true } });
+      expect(draft()).toBeUndefined();
+      act(() => s.hook.result.current.restoreDraft());
+      expect(s.hook.result.current).toMatchObject({ status: "unsaved", phase: { text: "# Doc 1\n" }, draft: null });
+      act(() => s.hook.result.current.discard());
+      s.type("# Doc 2\n");
+      expect(s.hook.result.current.draft).toBeNull();
+      await pause();
+      s.hook.unmount();
+      expect(s.write).not.toHaveBeenCalled();
+    });
+
+    it("doesn't write a save that was still being checked when it was thrown away", async () => {
+      const s = await byHand();
+      let pass!: (value: { text: string; proven: boolean }) => void;
+      s.type("# Doc 1\n");
+      s.writer.textForSave = () => new Promise((resolve) => (pass = resolve));
+      act(() => void s.hook.result.current.save());
+      act(() => s.hook.result.current.discard());
+      await act(async () => pass({ text: "# Doc 1\n", proven: true }));
+      await pause();
+      expect(s.write).not.toHaveBeenCalled();
+      expect(s.hook.result.current.status).toBe("saved");
+    });
+
+    it("lets go of a held save at the next edit", async () => {
+      const s = await byHand();
+      s.writer.textForSave = async () => ({ text: s.writer.getText(), proven: false });
+      s.type("# Odd\n");
+      await act(async () => s.hook.result.current.save());
+      expect(s.hook.result.current.status).toBe("held");
+      s.type("# Fine\n");
+      expect(s.hook.result.current).toMatchObject({ status: "unsaved", held: null });
+    });
+  });
+
   describe("a text that reads back differently", () => {
     const BAD = "# Doc\n\nBad.\n";
-    // Node's own empty localStorage hides jsdom's here.
-    const store = new Map<string, string>();
-    const setItem = vi.fn((key: string, value: string) => void store.set(key, value));
-    beforeEach(() => {
-      store.clear();
-      vi.stubGlobal("localStorage", { getItem: (key: string) => store.get(key) ?? null, setItem, removeItem: (key: string) => void store.delete(key) });
-    });
-    afterEach(() => vi.unstubAllGlobals());
-
     async function held() {
       const s = setup();
       await ready(s);
@@ -266,8 +347,6 @@ describe("document session", () => {
       await waitFor(() => expect(s.hook.result.current.status).toBe("held"), { timeout: AUTOSAVE_MS + 1000 });
       return s;
     }
-    const draft = () => JSON.parse([...store.values()][0] ?? "null")?.text;
-
     it("doesn't offer a draft that says what the file says", async () => {
       const key = "markwright:draft:host_1:/repo/README.md";
       store.set(key, JSON.stringify({ text: "# Doc\n", baseSha: "sha_1", at: Date.now() }));

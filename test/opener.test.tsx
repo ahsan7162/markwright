@@ -126,6 +126,70 @@ describe("file opener", () => {
     view.lifecycle.unmount();
   });
 
+  it("saves only by hand when autosave is off, with Discard beside Save", async () => {
+    const { sdk, write } = fakes("# Hello\n");
+    const view = renderSlot(await opener(), { path: "README.md", source, Original, experimental_lineRange: null }, { sdk: sdk as never, settings: { autosave: false } });
+    await view.findByText("Hello");
+    const shown = () => view.queryAllByRole("button", { name: /^(Save|Discard)$/ }).map((button) => button.textContent);
+    expect(shown()).toEqual([]);
+    const type = () => {
+      const { editor } = view.getByLabelText("Document") as HTMLElement & { editor: Editor };
+      act(() => editor.view.dispatch(editor.state.tr.insertText(" there", 6)));
+    };
+    type();
+    expect(shown()).toEqual(["Save", "Discard"]);
+    act(() => view.getByRole("button", { name: "Discard" }).click());
+    expect(await view.findByText("Hello")).toBeTruthy();
+    expect(shown()).toEqual([]);
+    act(() => view.getByRole("button", { name: "Bring them back" }).click());
+    expect(await view.findByText("Hello there")).toBeTruthy();
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, AUTOSAVE_MS + 200))));
+    expect(write).not.toHaveBeenCalled();
+    await act(async () => view.getByRole("button", { name: "Save" }).click());
+    await waitFor(() => expect(write).toHaveBeenCalledWith(expect.objectContaining({ content: "# Hello there\n" })));
+    view.lifecycle.unmount();
+  });
+
+  it("goes on with a kept draft when saving by hand, and asks first when not", async () => {
+    const kept = JSON.stringify({ text: "# Draft\n", baseSha: "sha_1", at: Date.now() });
+    vi.stubGlobal("localStorage", { getItem: () => kept, setItem: () => {}, removeItem: () => {} });
+    try {
+      for (const autosave of [false, true]) {
+        const { sdk, write } = fakes("# Hello\n");
+        const view = renderSlot(await opener(), { path: "README.md", source, Original, experimental_lineRange: null }, { sdk: sdk as never, settings: { autosave } });
+        if (autosave) {
+          expect(await view.findByText("Hello")).toBeTruthy();
+          expect(view.getByRole("button", { name: "Restore" })).toBeTruthy();
+        } else {
+          expect(await view.findByText("Draft")).toBeTruthy();
+          expect(view.getByText("Unsaved")).toBeTruthy();
+          act(() => view.getByRole("button", { name: "Discard" }).click());
+          expect(await view.findByText("Hello")).toBeTruthy();
+          expect(view.getByRole("button", { name: "Bring them back" })).toBeTruthy();
+        }
+        expect(write).not.toHaveBeenCalled();
+        view.lifecycle.unmount();
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("shows the file's text in the source view after Discard", async () => {
+    const { sdk, write } = fakes("# Hello\n");
+    const view = renderSlot(await opener(), { path: "README.md", source, Original, experimental_lineRange: null }, { sdk: sdk as never, settings: { autosave: false } });
+    await view.findByText("Hello");
+    act(() => view.getByRole("button", { name: "Source" }).click());
+    const text = () => (view.getByLabelText("Markdown source") as HTMLTextAreaElement).value;
+    fireEvent.change(view.getByLabelText("Markdown source"), { target: { value: "# Mine\n" } });
+    act(() => view.getByRole("button", { name: "Discard" }).click());
+    expect(text()).toBe("# Hello\n");
+    act(() => view.getByRole("button", { name: "Bring them back" }).click());
+    expect(text()).toBe("# Mine\n");
+    expect(write).not.toHaveBeenCalled();
+    view.lifecycle.unmount();
+  });
+
   it("offers a copy when the file is gone, and opens it", async () => {
     const { sdk, write } = fakes("# Plan\n");
     const view = renderSlot(await opener(), { path: "docs/plan.md", source, Original, experimental_lineRange: null }, { sdk: sdk as never });

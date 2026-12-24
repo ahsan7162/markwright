@@ -4,6 +4,7 @@ import {
   experimental_FileLink as FileLink,
   experimental_useTabVisible,
   useBbNavigate,
+  useSettings,
   useSdk,
   type PluginFileOpenerProps,
 } from "@get-bb/plugin-sdk/app";
@@ -167,7 +168,8 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
   const [problem, setProblem] = useState<string | null>(null);
   const [previewBase, setPreviewBase] = useState<string | null | undefined>(undefined);
   const [mode, setMode] = useState<"rich" | "source">("rich");
-  const [sourceSeed, setSourceSeed] = useState("");
+  /** The text the source view starts with, until the session loads another one. */
+  const [sourceSeed, setSourceSeed] = useState({ mountId: -1, text: "" });
   const [comparing, setComparing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   /** Which changes are shown: those of the last save, or all since the file was opened. */
@@ -203,8 +205,16 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
   }, [sdk, file]);
 
   const visible = useTabVisible();
-  const session = useDocumentSession(sdk, file, true, { visible, editingSource: mode === "source", projectId: source.projectId });
+  const settings = useSettings();
+  const autosave = !settings.isLoading && settings.values?.autosave !== false;
+  const session = useDocumentSession(sdk, file, autosave, { visible, editingSource: mode === "source", projectId: source.projectId });
   const { phase, status, conflict, draft, held, history } = session;
+  // By hand, a draft is simply the text not saved yet: go on with it, or new typing would replace it.
+  const goOn = !settings.isLoading && !autosave && phase.kind === "ready" && status === "saved" && draft !== null && !draft.discarded;
+  useEffect(() => {
+    if (goOn) session.restoreDraft();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [goOn]);
   const lastSave = useMemo(() => (history.beforeSave === null ? null : describeChange(history.beforeSave, history.now)), [history]);
   const shownFrom = changes === "save" ? history.beforeSave : history.opened;
   const patch = useMemo(() => (changes && shownFrom !== null && shownFrom !== history.now ? patchOf(shownFrom, history.now, path) : null), [changes, shownFrom, history.now, path]);
@@ -252,11 +262,12 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
   const saveNow = () => void session.save();
 
   const toSource = () => {
-    setSourceSeed(phase.kind !== "ready" ? "" : phase.gate ? phase.text : (session.writer.current?.getText() ?? phase.text));
+    if (phase.kind !== "ready") return;
+    setSourceSeed({ mountId: phase.mountId, text: phase.gate ? phase.text : (session.writer.current?.getText() ?? phase.text) });
     setMode("source");
   };
   const toRich = () => {
-    const text = session.writer.current?.getText() ?? sourceSeed;
+    const text = session.writer.current?.getText() ?? sourceSeed.text;
     const opened = openDocument(text);
     if (!opened.ok) {
       setNotice(`Rich editing is off because ${GATE_MESSAGES[opened.reason]}. Keep editing the source.`);
@@ -317,6 +328,9 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
         {/* Hidden, not removed, while saved: on a long page, every element added or removed makes bb restyle the whole page. */}
         <button type="button" className={action} onClick={saveNow} title="Save (⌘S)" hidden={status !== "unsaved" && status !== "failed"}>
           Save
+        </button>
+        <button type="button" className={action} onClick={session.discard} title="Throw away your unsaved changes" hidden={autosave || (status !== "unsaved" && status !== "failed" && status !== "held")}>
+          Discard
         </button>
         <div role="group" aria-label="View" className="flex shrink-0 overflow-hidden rounded border border-border text-xs">
           <button type="button" aria-pressed={mode === "rich"} onClick={() => (mode === "source" ? toRich() : undefined)} className="px-2 py-0.5 aria-pressed:bg-state-active">
@@ -403,16 +417,17 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
       ) : null}
       {draft && !conflict && !held ? (
         <Banner tone="info">
-          Unsaved changes from an earlier session were kept.
+          {draft.discarded ? "Your unsaved changes were thrown away." : "Unsaved changes from an earlier session were kept."}
           <button type="button" className={action} onClick={session.restoreDraft}>
-            Restore
+            {draft.discarded ? "Bring them back" : "Restore"}
           </button>
           <button type="button" className={action} onClick={session.discardDraft}>
-            Discard
+            {draft.discarded ? "OK" : "Discard"}
           </button>
         </Banner>
       ) : null}
       {status === "failed" ? <Banner tone="error">Couldn't save. {keptIn} <button type="button" className={action} onClick={saveNow}>Retry</button></Banner> : null}
+      {!autosave && status === "unsaved" && !session.draftKept ? <Banner tone="warning">{keptIn} Save to keep it.</Banner> : null}
       {notice ? <Banner tone="info">{notice}</Banner> : null}
       {gated && mode === "rich" ? (
         <Banner tone="info">
@@ -425,7 +440,7 @@ export function MarkdownOpener({ path, source, Original }: PluginFileOpenerProps
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         {mode === "source" ? (
-          <SourceEditor key={`s${phase.mountId}`} text={sourceSeed || phase.text} writer={session.writer} onDirty={session.markDirty} />
+          <SourceEditor key={`s${phase.mountId}`} text={sourceSeed.mountId === phase.mountId ? sourceSeed.text : phase.text} writer={session.writer} onDirty={session.markDirty} />
         ) : !phase.opened.ok ? (
           <Original />
         ) : (

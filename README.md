@@ -49,6 +49,11 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
 
 - Autosaves 800 ms after you stop typing; ⌘S saves at once. A pending save is flushed
   when the tab loses focus or closes.
+- To save only by hand, turn **Save automatically** off in Markwright's settings in bb, or run
+  `bb plugin config markwright set autosave false`. A file then changes only when you press
+  **Save** or ⌘S, so an agent watching it never sees half-typed text. **Discard** throws your
+  unsaved changes away. Until you save, they are kept in a local draft: close the tab, and
+  they are there, still unsaved, when you open the file again.
 - Every write is compare-and-swap on the file's SHA-256. If an agent changed the file
   while you had unsaved edits, autosave pauses and a banner offers **Compare**,
   **Use theirs** or **Keep mine**. Nothing is overwritten silently.

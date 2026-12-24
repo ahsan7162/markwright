@@ -48,6 +48,7 @@ Prefer the editable forms when you create or restructure a document the user wil
 - If they do have unsaved edits, they get a "changed on disk" banner and choose
   Compare / Use theirs / Keep mine. Their autosave pauses; nothing is overwritten
   silently in either direction.
+- With "Save automatically" off, the user's edits reach the file only when they press Save.
 - Make small, targeted edits rather than rewriting the whole file, so untouched blocks
   (and the user's place in the document) stay put.
 

@@ -96,6 +96,8 @@ interface Draft {
   text: string;
   baseSha: string;
   at: number;
+  /** Thrown away just now with Discard, and only kept until the next edit or save. */
+  discarded?: true;
 }
 
 const DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -146,6 +148,7 @@ const createArgs = (file: ResolvedFile) => ({
   createParents: true,
 });
 
+/** `autosave` off: the file is written only by a call to save(). Unsaved text is still kept as a draft. */
 export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave: boolean, watch: WatchOptions = {}) {
   const { visible = true, editingSource = false, projectId = null } = watch;
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
@@ -169,6 +172,8 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
   const mountId = useRef(0);
   const epoch = useRef(0); // bumps when a save or a choice moves `sha`; a read from before then is stale
 
+  const autosaves = useRef(autosave);
+  autosaves.current = autosave;
   const openFile = useRef(file);
   openFile.current = file;
 
@@ -285,6 +290,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
             setConflict(null);
             setHeld(null);
             clearDraft(file);
+            setDraft((kept) => (kept?.discarded ? null : kept));
             // Show what the file now says, or the next save would be held for the same block.
             if (!proven && version.current === startVersion) {
               if (!writer.current?.applyExternal(text)) mount(text);
@@ -317,28 +323,48 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
         saving.current = null;
       }
       if (holding && version.current === startVersion) return; // the same text would be held again
-      if (dirty.current && autosave && !conflictRef.current) schedule();
+      if (dirty.current && !conflictRef.current) schedule();
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sdk, file, read, textToSave, autosave, mount],
+    [sdk, file, read, textToSave, mount],
   );
+
+  /** Put the unsaved text where it survives a crash. */
+  const keepDraft = useCallback(async () => {
+    const at = version.current;
+    const base = sha.current;
+    if (!file || !dirty.current || conflictRef.current) return;
+    const { text } = await textToSave(writer.current);
+    // Saved, thrown away or changed again meanwhile.
+    if (version.current === at && dirty.current && sha.current === base && openFile.current === file) setDraftKept(writeDraft(file, text, base));
+  }, [file, textToSave]);
+
+  /** Unsaved changes go to the file, or only to the draft when the user saves by hand. */
+  const flush = useCallback(() => void (autosaves.current ? save() : keepDraft()), [save, keepDraft]);
 
   const schedule = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
-    if (!autosave) return;
     timer.current = setTimeout(() => {
       timer.current = null;
-      void save();
+      flush();
     }, AUTOSAVE_MS);
-  }, [autosave, save]);
+  }, [flush]);
+
+  // The setting was turned on: save what is waiting.
+  useEffect(() => {
+    if (autosave && dirty.current && !conflictRef.current) schedule();
+  }, [autosave, schedule]);
 
   const markDirty = useCallback(() => {
     dirty.current = true;
     version.current += 1;
+    setDraft((kept) => (kept?.discarded ? null : kept));
     if (conflictRef.current) return;
-    setStatus((current) => (current === "saving" || current === "held" ? current : "unsaved")); // held until a save passes
+    // Held until a save passes. By hand, the user tries again when they like.
+    if (!autosave) setHeld(null);
+    setStatus((current) => (current === "saving" || (current === "held" && autosave) ? current : "unsaved"));
     schedule();
-  }, [schedule]);
+  }, [autosave, schedule]);
 
   // The source view shows exactly what it saves, so there is nothing to hold back.
   useEffect(() => {
@@ -493,10 +519,10 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
       if (visible) void run(true);
     };
     const onHide = () => {
-      if (document.visibilityState === "hidden" && dirty.current) void save();
+      if (document.visibilityState === "hidden" && dirty.current) flush();
     };
     const onBlur = () => {
-      if (dirty.current) void save();
+      if (dirty.current) flush();
     };
     window.addEventListener("focus", onFocus);
     window.addEventListener("blur", onBlur);
@@ -511,9 +537,10 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
       window.removeEventListener("blur", onBlur);
       document.removeEventListener("visibilitychange", onHide);
     };
-  }, [ready, readOnly, visible, projectId, sdk, check, save]);
+  }, [ready, readOnly, visible, projectId, sdk, check, flush]);
 
-  // Unmount: flush what's pending, and keep a draft in case the write fails.
+  // Unmount: flush what's pending, and keep a draft in case the write fails. By hand, the
+  // draft is all: the file isn't changed behind the user's back.
   useEffect(
     () => () => {
       if (timer.current) clearTimeout(timer.current);
@@ -521,7 +548,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
         // A save that would be held leaves only the safety copy. Without one, writing the
         // edited block as well as Markdown can is better than losing it.
         const kept = writeDraft(file, writer.current.getText(), sha.current);
-        void save(kept || conflictRef.current ? undefined : { expectedSha256: sha.current, unproven: true });
+        if (autosaves.current) void save(kept || conflictRef.current ? undefined : { expectedSha256: sha.current, unproven: true });
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -592,6 +619,21 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     mount(draft.text, true);
   }, [draft, file, mount, schedule]);
 
+  /** Throw the unsaved changes away and show the file as it is. restoreDraft brings them back. */
+  const discard = useCallback(() => {
+    if (!file || !dirty.current || conflictRef.current) return;
+    const text = writer.current?.getText() ?? savedText.current;
+    epoch.current += 1; // a save that is still being checked is no longer wanted
+    version.current += 1;
+    dirty.current = false;
+    if (timer.current) clearTimeout(timer.current);
+    clearDraft(file);
+    setHeld(null);
+    setStatus("saved");
+    setDraft(text === savedText.current ? null : { text, baseSha: sha.current ?? "", at: Date.now(), discarded: true });
+    mount(savedText.current);
+  }, [file, mount]);
+
   const discardDraft = useCallback(() => {
     if (file) clearDraft(file);
     setDraft(null);
@@ -617,6 +659,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     saveCopy,
     saveAnyway,
     restoreDraft,
+    discard,
     discardDraft,
     remount: mount,
   };
