@@ -5,7 +5,7 @@ description: The user's Markdown files may be open in the Markwright rich editor
 
 # Writing Markdown for the Markwright editor
 
-Markwright opens `.md` and `.markdown` files in the side panel as a rich document
+Markwright opens `.md`, `.markdown` and `.mdc` files in the side panel as a rich document
 (the "Markwright" file opener). The user edits it like a Word or Notion page; the
 file on disk stays plain Markdown, and a save rewrites only the blocks they changed.
 

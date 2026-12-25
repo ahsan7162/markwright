@@ -114,6 +114,11 @@ class MarkwrightTokenizer extends Tokenizer {
     return token;
   }
 
+  // Two imports from the home folder, `@~/a.md @~/b.md`, don't strike out what is between them.
+  override del(src: string, maskedSrc: string, prevChar?: string) {
+    return prevChar === "@" && src.startsWith("~/") ? undefined : super.del(src, maskedSrc, prevChar);
+  }
+
   // Reads the same references as marked's own, and leaves the same ones as text.
   override reflink(src: string, links: Record<string, unknown>) {
     const match = this.rules.inline.reflink.exec(src) ?? this.rules.inline.nolink.exec(src);

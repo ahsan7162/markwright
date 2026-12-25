@@ -73,7 +73,7 @@ export function registerSuggestions(bb: BbPluginApi, database: ReturnType<typeof
           description:
             "The user sees each changed block in the document and accepts or rejects it. The file changes only when they accept.\n" +
             "Make two copies of the file, edit one, and pass both. New suggestions replace those that still wait for the same file.",
-          positionals: [{ name: "file", description: "The .md or .markdown file the suggestions are for", required: true }],
+          positionals: [{ name: "file", description: "The .md, .markdown or .mdc file the suggestions are for", required: true }],
           options: {
             from: { type: "string", required: true, placeholder: "path", description: "A copy of the file with your changes" },
             base: { type: "string", placeholder: "path", description: "An unchanged copy, from before your changes, so what the user typed meanwhile isn't taken for one of them. Without it: the file as it is now" },

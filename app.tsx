@@ -9,7 +9,7 @@ export default definePluginApp((app) => {
   app.slots.fileOpener({
     id: "rich-markdown",
     title: "Markwright",
-    extensions: ["md", "markdown"],
+    extensions: ["md", "markdown", "mdc"],
     component: MarkdownOpener,
   });
   app.slots.messageDirective({ id: "markwright", component: PlanCard });

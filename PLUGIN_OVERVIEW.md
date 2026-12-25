@@ -1,6 +1,6 @@
 ## What you get
 
-- **A rich editor for every Markdown file.** `.md` and `.markdown` files open in the side panel as a formatted document, with a toolbar and a bubble over any selection for bold, italic, strikethrough, code and links.
+- **A rich editor for every Markdown file.** `.md`, `.markdown` and `.mdc` files open in the side panel as a formatted document, with a toolbar and a bubble over any selection for bold, italic, strikethrough, code and links.
 - **A `/` menu and a `+` button for every block.** Insert headings, quotes, dividers, bulleted, numbered and check lists, tables, code blocks, images, five GitHub callouts (Note, Tip, Important, Warning, Caution) and eight Mermaid diagram starters. Type to filter: `/todo`, `/diagram`, `/warn`.
 - **Eleven document templates.** An empty file offers README, meeting notes, ADR, PRD, RFC, changelog entry, bug report, runbook, PR description, incident postmortem and weekly status. Any template can also be inserted at the cursor.
 - **Live Mermaid diagrams.** A `mermaid` block renders as a diagram through bb's own renderer. **Edit diagram** shows the source, and the diagram follows as you type.
@@ -15,6 +15,7 @@
 - Headings show how much of their checklist is done ("7 of 12 done"), and a box lights up for a moment when an agent ticks it.
 - Status words such as DONE, TODO, PASS and FAIL, and ✅ ❌, show as colored labels. The file's text stays the same.
 - Folder trees written as text (`├──` lines) are drawn with joined lines and icons. You can still edit them as text.
+- **Agent file** checks `CLAUDE.md`, `AGENTS.md`, `SKILL.md` and Cursor rules: missing fields, a `CLAUDE.md` over 200 lines, and `@imports` that lead nowhere. It only warns and never changes the file. ⌘-click an `@import` to open it.
 - **Who changed what** shows a line beside each block or list item: blue where you changed it last, green where something outside Markwright did. Point at it to see when.
 - Every save is read back first. A change Markdown can't hold exactly isn't written until you choose: **Undo**, **Edit source** or **Save anyway**.
 - Every write checks the file's hash first. If an agent changed the file while you had unsaved edits, both are kept. Only where you both changed the same block are you asked, with **Keep mine** and **Use theirs** on each. If you have no unsaved edits, the agent's change appears in place without moving your cursor.

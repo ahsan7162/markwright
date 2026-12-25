@@ -32,9 +32,9 @@ async function opener() {
 }
 
 describe("file opener", () => {
-  it("registers for .md and .markdown", async () => {
+  it("registers for .md, .markdown and .mdc", async () => {
     const registration = await opener();
-    expect(registration.extensions).toEqual(["md", "markdown"]);
+    expect(registration.extensions).toEqual(["md", "markdown", "mdc"]);
     expect(registration.title).toBe("Markwright");
   });
 

@@ -197,7 +197,7 @@ function clearDraft(file: ResolvedFile) {
 }
 
 /** bb's answer for a file that isn't there. A lost connection, say, gives another. */
-const isMissing = (cause: unknown) => (cause as { code?: unknown } | null)?.code === "ENOENT";
+export const isMissing = (cause: unknown) => (cause as { code?: unknown } | null)?.code === "ENOENT";
 
 /** Create a file, and its folders. bb never replaces an existing one when no version is expected. */
 const createArgs = (file: ResolvedFile) => ({

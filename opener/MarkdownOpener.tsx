@@ -13,6 +13,8 @@ import {
 import { RichEditor, type SuggestionEvent } from "../editor/RichEditor";
 import { GATE_MESSAGES, openDocument } from "../fidelity/document";
 import type { Quote } from "../fidelity/quote";
+import { AgentPanel, useAgentFile } from "./AgentPanel";
+import { importedFile } from "./agent-file";
 import { describeChange, patchOf } from "./changes";
 import type { HistoryContract } from "../history/store";
 import { useAuthors } from "./use-authors";
@@ -277,6 +279,8 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
     writeShowAuthors(!showAuthors);
   };
   const [showNotes, setShowNotes] = useState(false);
+  const agentFile = useAgentFile(sdk, card ? null : file, history.now, visible);
+  const [showAgentFile, setShowAgentFile] = useState(false);
   /** The suggestion the editor couldn't read. */
   const [unreadable, setUnreadable] = useState<number | null>(null);
   const onSuggestion = (event: SuggestionEvent) => {
@@ -318,6 +322,11 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
     [file],
   );
 
+  const openTarget = useCallback(
+    (target: ResolvedFile["target"]) => void navigate.experimental_openFilePreview({ target, location: null, opener: MARKDOWN_FILE.test(target.path) ? "rich-markdown" : undefined }),
+    [navigate],
+  );
+
   const openLink = useCallback(
     (href: string) => {
       if (/^(https?:|mailto:)/i.test(href)) {
@@ -331,11 +340,15 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
       const joined = relative.startsWith("/") ? relative.replace(/^\/+/, "") : joinRelative(base.replace(/^\//, ""), relative);
       if (joined === null) return;
       const targetPath = file.target.kind === "host" ? `/${joined.replace(/^\/+/, "")}` : joined;
-      const target = { ...file.target, path: targetPath } as ResolvedFile["target"];
-      navigate.experimental_openFilePreview({ target, location: null, opener: MARKDOWN_FILE.test(targetPath) ? "rich-markdown" : undefined });
+      openTarget({ ...file.target, path: targetPath });
     },
-    [file, navigate],
+    [file, navigate, openTarget],
   );
+
+  const openImport = (path: string) => {
+    const other = file && importedFile(file, path);
+    if (other) openTarget(other.target);
+  };
 
   const openCopy = useCallback(
     (copy: ResolvedFile) => void navigate.experimental_openFilePreview({ target: copy.target, location: null, opener: "rich-markdown" }),
@@ -425,7 +438,10 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
   return (
     <div
       className={card ? "flex max-h-[28rem] flex-col" : "flex h-full min-h-0 flex-col bg-background"}
-      onPointerEnter={session.look}
+      onPointerEnter={() => {
+        session.look();
+        agentFile?.look();
+      }}
       onKeyDownCapture={(event) => {
         if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
           event.preventDefault();
@@ -457,6 +473,9 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
         </button>
         <button type="button" className={`${action} shrink-0`} aria-expanded={showNotes} title="Your notes for the agent" hidden={notes.length === 0} onClick={() => setShowNotes((shown) => !shown)}>
           Notes {notes.filter(({ state }) => state !== "done").length || "✓"}
+        </button>
+        <button type="button" className={`${action} shrink-0`} aria-expanded={showAgentFile} title="What to know about this file for agents" hidden={!agentFile} onClick={() => setShowAgentFile((shown) => !shown)}>
+          Agent file {agentFile?.warnings ? `⚠ ${agentFile.warnings}` : "✓"}
         </button>
         <button type="button" className={action} aria-label="History" hidden={!!card} aria-expanded={changes === "earlier"} title="History: see earlier versions of this file" onClick={() => setChanges((shown) => (shown === "earlier" ? null : "earlier"))}>
           <svg aria-hidden viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className="h-4 w-3">
@@ -519,6 +538,8 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
           ) : patch ? <Diff patch={patch} path={path} /> : <p className="px-4 pb-2 text-xs text-muted-foreground">{shownFrom === null ? "The file was changed outside Markwright since the last save." : "Nothing has changed."}</p>}
         </div>
       ) : null}
+
+      {showAgentFile && agentFile ? <AgentPanel facts={agentFile.facts} imports={agentFile.imports} onOpen={openImport} onClose={() => setShowAgentFile(false)} /> : null}
 
       {showNotes && notes.length ? (
         <NoteList
@@ -637,7 +658,7 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
         ) : !phase.opened.ok ? (
           <Original />
         ) : (
-          <RichEditor key={`r${phase.mountId}`} text={phase.text} opened={phase.opened} resolveImageSrc={resolveImageSrc} writer={session.writer} onDirty={session.markDirty} onOpenLink={openLink} suggestion={suggestion} unsaved={phase.startDirty} onSuggestion={onSuggestion} onMerge={session.mergeAgain} authors={authors} onOutsideUndone={(now) => setUndone(now ? phase.mountId : null)} compact={!!card} {...(card ? {} : { onChat: toChat, notes, onNote: noteStore.add })} />
+          <RichEditor key={`r${phase.mountId}`} text={phase.text} opened={phase.opened} resolveImageSrc={resolveImageSrc} writer={session.writer} onDirty={session.markDirty} onOpenLink={openLink} imports={agentFile?.imports} onOpenImport={openImport} suggestion={suggestion} unsaved={phase.startDirty} onSuggestion={onSuggestion} onMerge={session.mergeAgain} authors={authors} onOutsideUndone={(now) => setUndone(now ? phase.mountId : null)} compact={!!card} {...(card ? {} : { onChat: toChat, notes, onNote: noteStore.add })} />
         )}
       </div>
     </div>

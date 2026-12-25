@@ -12,7 +12,7 @@ rewrites only the blocks you changed**, so git diffs stay small.
 bb plugin install https://github.com/ahsan7162/markwright.git
 ```
 
-Requires bb 0.49 or later. Then open any `.md` file in a thread's side panel. To make
+Requires bb 0.49 or later. Then open any `.md`, `.markdown` or `.mdc` file in a thread's side panel. To make
 Markwright the default for Markdown, see [Choosing the default opener](#choosing-the-default-opener).
 
 ## What you can do
@@ -131,6 +131,15 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
   one: joined lines, icons, bold folders. You edit its text as before, and the file keeps it as it is. Diagrams
   and trees of decisions, which have the same lines, stay plain code, and so does a tree with a line that is
   no file or folder.
+- **Agent file** (a button in the header) shows what to know about a file that steers agents. It only
+  warns, and never changes the file:
+  - `CLAUDE.md` and `CLAUDE.local.md`: a warning over 200 lines, as Anthropic advises to stay below that.
+  - `SKILL.md`: its `name` and `description`, and what is wrong with them by the
+    [Agent Skills standard](https://agentskills.io/specification). Claude Code itself is less strict.
+  - Cursor rules (`.mdc`): `description`, `globs` and `alwaysApply`, and when Cursor applies the rule.
+  - `@docs/guide.md` in `CLAUDE.md` or `AGENTS.md` is a link: ⌘-click opens the file. One that leads
+    nowhere gets a wavy line and counts as a warning. A name without an ending such as `.md` stays
+    plain text, because `@name` is mostly a person, a team or a package.
 - **Who changed what** (a button under **History**) shows a line beside each block, or item of a list:
   one blue line where you changed it last, two green ones where something outside Markwright did, also
   while the file was closed, if **History** had a version of it by then. Point at a block to see when. It comes from the versions in **History**, so
@@ -189,7 +198,7 @@ GitHub projects:
 
 bb picks the first matching opener in plugin-id order unless you choose one. To make
 this editor the default for Markdown, go to **Settings → File openers** and pick
-**Markwright** for `md`. For a single file, right-click its link and choose
+**Markwright** for `md`, and for `mdc` if you use Cursor rules. For a single file, right-click its link and choose
 **Open with → Markwright**.
 
 ## Development

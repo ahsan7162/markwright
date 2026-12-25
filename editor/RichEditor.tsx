@@ -18,6 +18,7 @@ import { codeBlockView } from "./CodeBlockView";
 import { createExtensions, isAllowedUri } from "./extensions";
 import { GutterTracker, type GutterSpot } from "./gutter";
 import { hideEditable } from "./hide-editable";
+import { ImportLinks, showImports, type Imports } from "./imports";
 import { CaretHold } from "./hold-caret";
 import { anchorAt, CatalogMenu, detectSlash, LinkBubble, NoteForm, SelectionBar, UrlPrompt, type Anchor } from "./menus";
 import { EXTERNAL, findSpot, isBroad, NotePlaces, placeNotes, placesOf, setPlaces, spotOf, WRITING } from "./notes";
@@ -49,6 +50,9 @@ export interface RichEditorProps {
   writer: MutableRefObject<Writer | null>;
   onDirty(): void;
   onOpenLink(href: string): void;
+  /** The other files it takes in with `@path`, when it is one for agents. */
+  imports?: Imports;
+  onOpenImport?(path: string): void;
   /** What an agent suggests for this file. */
   suggestion?: Suggestion | null;
   /** `text` is not in the file yet. */
@@ -169,7 +173,7 @@ export function RichEditor(props: RichEditorProps) {
 
   // Built once per mount: the node view and image resolver never change the schema.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const extensions = useMemo(() => [...createExtensions({ codeBlockView, resolveImageSrc: props.resolveImageSrc, placeholder: props.compact ? "Empty document" : undefined }), OutsideChanges.configure({ readAgain: (doc) => reread.current(doc), onSettled: (...args) => onSettled.current(...args) }), NotePlaces, AuthorLines, Progress, StatusLabels], []);
+  const extensions = useMemo(() => [...createExtensions({ codeBlockView, resolveImageSrc: props.resolveImageSrc, placeholder: props.compact ? "Empty document" : undefined }), OutsideChanges.configure({ readAgain: (doc) => reread.current(doc), onSettled: (...args) => onSettled.current(...args) }), NotePlaces, AuthorLines, Progress, StatusLabels, ImportLinks.configure({ onOpen: (path) => live.current.onOpenImport?.(path) })], []);
 
   const itemsFor = (current: Menu) => filterCatalog(current.kind === "slash" ? current.query : "");
 
@@ -652,6 +656,10 @@ export function RichEditor(props: RichEditorProps) {
   useEffect(() => {
     if (editor && props.notes) placeNotes(editor.view, props.notes);
   }, [editor, props.notes]);
+
+  useEffect(() => {
+    if (editor && props.imports) showImports(editor.view, props.imports);
+  }, [editor, props.imports]);
 
   useEffect(() => {
     if (!editor) return;

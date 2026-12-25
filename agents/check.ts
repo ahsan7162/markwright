@@ -63,7 +63,7 @@ export function registerCheck(bb: BbPluginApi) {
     description:
       "Also lists what the user can see there but not edit visually, such as raw HTML, with its lines. It reads the file as saved, and changes nothing.\n" +
       "The exit code is 0 if the file opens for editing, and 1 if it doesn't.",
-    positionals: [{ name: "file", description: "The .md or .markdown file", required: true }],
+    positionals: [{ name: "file", description: "The .md, .markdown or .mdc file", required: true }],
     options: { host: HOST_OPTION },
     run: async ({ positionals, options }, { cwd, threadId }) => {
       const path = markdownPath(positionals.file, cwd);

@@ -17,7 +17,7 @@ export function absolute(path: string, cwd: string | undefined): string {
 
 export function markdownPath(path: string, cwd: string | undefined): string {
   const full = absolute(path, cwd);
-  if (!MARKDOWN_FILE.test(full)) throw new PluginCliError("Markwright opens only .md and .markdown files.");
+  if (!MARKDOWN_FILE.test(full)) throw new PluginCliError("Markwright opens only .md, .markdown and .mdc files.");
   return full;
 }
 

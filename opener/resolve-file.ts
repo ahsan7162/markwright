@@ -20,7 +20,7 @@ export interface ResolvedFile {
     | { kind: "thread-storage"; threadId: string; path: string };
 }
 
-export const MARKDOWN_FILE = /\.(md|markdown)$/i;
+export const MARKDOWN_FILE = /\.(md|markdown|mdc)$/i;
 
 export class ResolveError extends Error {}
 
@@ -74,7 +74,7 @@ async function hostOfThread(sdk: Sdk, threadId: string): Promise<string> {
 }
 
 export async function resolveFile(sdk: Sdk, source: Source, path: string): Promise<ResolvedFile> {
-  if (!MARKDOWN_FILE.test(path)) throw new ResolveError("Only .md and .markdown files open in the rich editor.");
+  if (!MARKDOWN_FILE.test(path)) throw new ResolveError("Only .md, .markdown and .mdc files open in the rich editor.");
   switch (source.kind) {
     case "workspace": {
       if (!source.environmentId) throw new ResolveError("This file has no workspace.");
