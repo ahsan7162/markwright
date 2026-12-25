@@ -386,6 +386,26 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
   const toChat = (quote: Quote, text: string | null, ask: boolean) =>
     intoChat(`${placeText(chatPath, quote.lines)}${isUnsaved(text) ? " (not saved yet)" : ""}${quote.text.length <= MAX_QUOTE ? quoted(quote.text) : ""}\n\n`, ask);
 
+  const startTask = async (task: Quote, text: string | null): Promise<"sent" | "added" | null> => {
+    if (!waits) await session.save(); // the agent goes to the file at once
+    const box = chatBox.current;
+    const unsaved = text === null || (text !== history.now && !session.isSaved());
+    // What the user has begun to write isn't sent with it. And a new thread may be for another project.
+    const send = !!box?.isEmpty && box.scope.kind === "thread" && !unsaved;
+    const message = `Do this task from ${placeText(chatPath, task.lines)}${unsaved ? " (not saved yet)" : ""}:\n${task.text.length <= MAX_QUOTE ? quoted(task.text) : ""}\n\nRead the rest of that file first, but do only this task. When it is done and you have checked it, tick its box in the file.\n\n`;
+    if (!intoChat(message, !send)) return null;
+    if (!send) return "added";
+    try {
+      // To bb, the box is empty and can't be sent until it is drawn with the new text.
+      for (let left = 40; box.isSubmittingBlocked && left > 0; left -= 1) await new Promise((resolve) => setTimeout(resolve, 25));
+      await box.submit({ experimental_mode: "queue-if-active" });
+      return "sent";
+    } catch (cause) {
+      setNotice(`The task is in the chat box, but it wasn't sent: ${cause instanceof Error ? cause.message : String(cause)}`);
+      return "added";
+    }
+  };
+
   const noteFailed = (cause: unknown) => setNotice(`Couldn't change the note: ${cause instanceof Error ? cause.message : String(cause)}`);
   const sendNotes = async () => {
     const ids = notes.filter(({ state }) => state === "new").map(({ id }) => id);
@@ -658,7 +678,7 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
         ) : !phase.opened.ok ? (
           <Original />
         ) : (
-          <RichEditor key={`r${phase.mountId}`} text={phase.text} opened={phase.opened} resolveImageSrc={resolveImageSrc} writer={session.writer} onDirty={session.markDirty} onOpenLink={openLink} imports={agentFile?.imports} onOpenImport={openImport} suggestion={suggestion} unsaved={phase.startDirty} onSuggestion={onSuggestion} onMerge={session.mergeAgain} authors={authors} onOutsideUndone={(now) => setUndone(now ? phase.mountId : null)} compact={!!card} {...(card ? {} : { onChat: toChat, notes, onNote: noteStore.add })} />
+          <RichEditor key={`r${phase.mountId}`} text={phase.text} opened={phase.opened} resolveImageSrc={resolveImageSrc} writer={session.writer} onDirty={session.markDirty} onOpenLink={openLink} imports={agentFile?.imports} onOpenImport={openImport} suggestion={suggestion} unsaved={phase.startDirty} onSuggestion={onSuggestion} onMerge={session.mergeAgain} authors={authors} onOutsideUndone={(now) => setUndone(now ? phase.mountId : null)} compact={!!card} {...(card ? {} : { onChat: toChat, onTask: startTask, notes, onNote: noteStore.add })} />
         )}
       </div>
     </div>

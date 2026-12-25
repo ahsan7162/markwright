@@ -243,7 +243,32 @@
   cursor: pointer;
 }
 .bbmd-gutter:hover { background: var(--muted); color: var(--foreground); }
-.bbmd-gutter[hidden] { display: none; }
+.bbmd-gutter[hidden], .bbmd-task[hidden] { display: none; }
+
+/* "Send to agent", at the right of an open task. Its words cover the end of the line only while it is pointed at or has something to say. */
+.bbmd-task {
+  position: absolute;
+  width: 34px;
+  height: 26px;
+  border-radius: 0 6px 6px 0;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 26px;
+  text-align: center;
+  cursor: pointer;
+}
+.bbmd-task:is(:hover, :focus-visible, [data-state]) { background: var(--muted); color: var(--foreground); }
+.bbmd-task > span:first-child {
+  position: absolute;
+  right: 100%;
+  padding: 0 0 0 8px;
+  border-radius: 6px 0 0 6px;
+  background: var(--muted);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+}
+.bbmd-task:is(:hover, :focus-visible, [data-state]) > span:first-child { opacity: 1; }
 .bbmd-callout-marker { font-size: 0.78em; font-weight: 700; letter-spacing: 0.04em; color: var(--bbmd-callout); }
 
 /* DONE, TODO, PASS, FAIL, ✅ ❌ (status.ts). A shadow takes no room, so the line doesn't move when the last letter is typed. */

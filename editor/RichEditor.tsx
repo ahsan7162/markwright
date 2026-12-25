@@ -3,7 +3,7 @@ import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import type { Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { isHistoryTransaction, undoDepth } from "@tiptap/pm/history";
-import { NodeSelection, SelectionRange, type EditorState, type Transaction } from "@tiptap/pm/state";
+import { NodeSelection, SelectionRange, type EditorState, type Selection, type Transaction } from "@tiptap/pm/state";
 import type { EditorProps } from "@tiptap/pm/view";
 import { adoptBaseline, createCodec, earlierThan, openDocument, readAgain, saveWithProof, saveWithRemoteProof, unprovenText, type Baseline, type Editable, type MarkdownCodec, type Saved } from "../fidelity/document";
 import { quoteOf, type Quote } from "../fidelity/quote";
@@ -40,6 +40,9 @@ type Menu =
   | { kind: "slash"; from: number; to: number; query: string; anchor: Anchor }
   | { kind: "insert"; at: number | null; anchor: Anchor };
 type Prompt = { kind: "link" | "image"; anchor: Anchor; initial: string };
+/** The open task under the pointer, where its button goes, and what came of pressing it. */
+type Task = { item: HTMLElement; top: number; left: number; state?: "sending" | "sent" | "added" };
+const TASK_TEXT = { sending: "Sending…", sent: "Sent", added: "In the chat box" };
 
 export interface RichEditorProps {
   /** Full file text at mount; a new text remounts the editor (parent keys it). */
@@ -69,6 +72,8 @@ export interface RichEditorProps {
    * exactly. False: it couldn't be put there.
    */
   onChat?(quote: Quote, text: string | null, ask: boolean): boolean;
+  /** An agent is to do this task. "added": it is in the chat box, for the user to send. Null: it couldn't be put there. */
+  onTask?(task: Quote, text: string | null): Promise<"sent" | "added" | null>;
   /** A small editor in the chat: no toolbar, "+" or menu of blocks, and what others change isn't marked. */
   compact?: boolean;
   /** The user's notes on this file. */
@@ -140,6 +145,9 @@ export function RichEditor(props: RichEditorProps) {
   const gutterTracker = useRef<GutterTracker | null>(null);
   const surface = useRef<HTMLDivElement>(null);
   const gutterButton = useRef<HTMLButtonElement>(null);
+  const [task, setTask] = useState<Task | null>(null);
+  const taskButton = useRef<HTMLButtonElement>(null);
+  const sending = useRef(false);
   const [unsafe, setUnsafe] = useState(false);
 
   /** The merge that waits for the user: the two files, what tells its clashes apart, and those settled. */
@@ -237,6 +245,7 @@ export function RichEditor(props: RichEditorProps) {
       if (!transaction.getMeta(EXTERNAL)) live.current.onDirty();
       if (!isHistoryTransaction(transaction)) live.current.onOutsideUndone?.(false);
       followTemplate(updated, transaction);
+      setTask(null); // it may be somewhere else now
       // The first edit starts copying the document to the proof worker, in idle time.
       if (fidelity.current) prover.current?.warm(updated.state.doc);
       updateSlash(updated);
@@ -412,15 +421,64 @@ export function RichEditor(props: RichEditorProps) {
     if (anchor) setPrompt({ kind, anchor, initial });
   }
 
-  async function toChat(ask: boolean): Promise<boolean> {
+  /** This part as it is in the file, and the text of the whole file: null when that can't be saved exactly. */
+  async function read(part: Pick<Selection, "ranges">): Promise<{ quote: Quote; text: string | null } | null> {
     const own = fidelity.current;
-    if (!editor || !own) return false;
-    const { doc, selection: selected } = editor.state;
+    if (!editor || !own) return null;
+    const { doc } = editor.state;
     const { baseline, codec } = own; // those of this same document
     const saved = await props.writer.current!.textForSave!();
     const text = saved.proven ? saved.text : null;
-    const quote = quoteOf(doc, selected, text, baseline, codec);
-    return quote !== null && live.current.onChat!(quote, text, ask);
+    const quote = quoteOf(doc, part, text, baseline, codec);
+    return quote && { quote, text };
+  }
+
+  async function toChat(ask: boolean): Promise<boolean> {
+    const picked = editor && (await read(editor.state.selection));
+    return !!picked && live.current.onChat!(picked.quote, picked.text, ask);
+  }
+
+  /** What is in the open task this element shows. Null for one that isn't in the document, such as a task that was removed. */
+  function openTask(item: HTMLElement): SelectionRange | null {
+    if (!editor || !editor.view.dom.contains(item)) return null;
+    const { doc } = editor.state;
+    const start = editor.view.posAtDOM(item, 0);
+    const node = start > 0 ? doc.nodeAt(start - 1) : null;
+    if (node?.type.name !== "taskItem" || node.attrs.checked || !node.textContent.trim() || editor.view.nodeDOM(start - 1) !== item) return null;
+    return new SelectionRange(doc.resolve(start), doc.resolve(start + node.content.size));
+  }
+
+  function pointAtTask({ target, clientY }: { target: EventTarget; clientY: number }) {
+    if (!props.onTask) return;
+    const item = target instanceof Element ? target.closest<HTMLElement>("li[data-checked]") : null;
+    if (item ? item === task?.item : !task) return;
+    if (!item) {
+      // On the way to the button, beside the text.
+      const { top, bottom } = task!.item.getBoundingClientRect();
+      if (clientY < top || clientY >= bottom) setTask(null);
+      return;
+    }
+    const box = container.current?.getBoundingClientRect();
+    if (item.dataset.checked !== "false" || !box || !openTask(item)) return setTask(null);
+    const { top, right } = item.getBoundingClientRect();
+    setTask({ item, top: top - box.top, left: right - box.left });
+  }
+
+  async function startTask() {
+    const range = task && openTask(task.item);
+    if (!range) return setTask(null);
+    if (sending.current || task.state) return; // the second press of a double-click
+    sending.current = true;
+    const { item } = task;
+    const show = (state?: Task["state"]) => setTask((shown) => (shown?.item === item ? { ...shown, state } : shown));
+    show("sending");
+    try {
+      const picked = await read({ ranges: [range] });
+      show((picked && (await live.current.onTask!(picked.quote, picked.text))) ?? undefined);
+    } finally {
+      sending.current = false;
+    }
+    setTimeout(show, 2000);
   }
 
   function startNote() {
@@ -711,9 +769,10 @@ export function RichEditor(props: RichEditorProps) {
   // The "+" sits beside the text but outside the editor surface, so moving onto it
   // leaves the surface. Hide it only when the pointer goes somewhere else.
   const leaveGutter = (to: EventTarget | null) => {
-    if (to instanceof Node && (surface.current?.contains(to) || gutterButton.current?.contains(to))) return;
+    if (to instanceof Node && [surface, gutterButton, taskButton].some(({ current }) => current?.contains(to))) return;
     gutterTracker.current?.leave();
     setGutter(null);
+    setTask(null);
   };
 
   const kind = selection?.kind ?? "outside";
@@ -792,7 +851,10 @@ export function RichEditor(props: RichEditorProps) {
         ref={surface}
         className={compact ? "relative px-4 pt-3" : "relative mx-auto max-w-3xl px-12 pt-6"}
         onMouseLeave={(event) => leaveGutter(event.relatedTarget)}
-        onMouseMove={(event) => gutterTracker.current?.move(event.clientY)}
+        onMouseMove={(event) => {
+          gutterTracker.current?.move(event.clientY);
+          pointAtTask(event);
+        }}
       >
         <EditorContent editor={editor} />
       </div>
@@ -815,6 +877,22 @@ export function RichEditor(props: RichEditorProps) {
         }}
       >
         +
+      </button>
+
+      <button
+        ref={taskButton}
+        type="button"
+        className="bbmd-task"
+        hidden={!task || !!menu || unsafe}
+        data-state={task?.state}
+        onMouseLeave={(event) => leaveGutter(event.relatedTarget)}
+        style={task ? { top: task.top, left: task.left } : undefined}
+        title="Tell the agent in this chat to do this task"
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => void startTask()}
+      >
+        <span aria-live="polite">{task?.state ? TASK_TEXT[task.state] : "Send to agent"}</span>
+        <span aria-hidden="true">➤</span>
       </button>
 
       {/* Below the text, so the page doesn't move when it comes. Hidden, not removed, for the same reason as "+". */}

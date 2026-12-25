@@ -855,6 +855,8 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     look,
     fileChanged,
     markDirty,
+    /** Whether the file has all that is in the editor. */
+    isSaved: () => !dirty.current,
     save,
     flush,
     takeTheirs,

@@ -54,6 +54,11 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
   `docs/plan.md:12-14`. Quote as many parts as you like, then type your message.
   **Ask agent** does the same and puts the cursor in the chat box. Nothing is sent until you
   send it.
+- **Start a task from a plan:** point at an open checkbox and press **➤** at its right. This one
+  **is sent at once**: the agent in the thread gets the task with everything under it, does only
+  that, and ticks its box. If it is busy, the task waits for its turn. If you have already begun
+  a message, the task is only added to it. It isn't sent either when the file has unsaved edits
+  or the thread is new. Then **you** send it. Plans shown in the chat don't have this button.
 - **Review a document with notes:** select text, press **Add note** in the bubble and say what
   should change. Do that on as many parts as you like. **Notes** in the header lists them:
   **Put notes in chat** writes one message with every new note, its text and its lines, and you
