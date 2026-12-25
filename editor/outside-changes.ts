@@ -6,12 +6,13 @@
 // blocks, the marks show the new ones, and to accept is the edit. So nothing suggested is ever
 // in the document, or saved, before the user accepts it.
 import { Extension } from "@tiptap/core";
-import { closeHistory } from "@tiptap/pm/history";
+import { closeHistory, isHistoryTransaction } from "@tiptap/pm/history";
 import { DOMSerializer, Fragment, type Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { ReplaceStep, Transform } from "@tiptap/pm/transform";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { withAddresses } from "../fidelity/addresses";
+import { isBroad } from "./notes";
 import { blockKey, contentNodes, isContent, matchNodes, type Matchable } from "../fidelity/document";
 
 /** [from, to) in the document now stands where `old` was. Of a suggestion: where `old` would go. */
@@ -251,7 +252,60 @@ export function markSuggestions(tr: Transaction, suggested: PMNode, base: PMNode
 }
 
 /** Take the clashes or suggestions away, and show what waited behind them. */
-export const clearChanges = (tr: Transaction, state: EditorState) => act(tr, { changes: waiting(state), kind: "outside" });
+export const clearChanges = (tr: Transaction, state: EditorState) => act(tr, { changes: waiting(state).flatMap((change) => follow(change, tr) ?? []), kind: "outside" });
+/** Take all marks away, also of what waited. */
+export const clearAll = (tr: Transaction) => act(tr, { changes: [], kind: "outside" });
+
+// ---- One step to undo
+
+/** The document, and what waited in it. */
+interface Moment {
+  doc: PMNode;
+  changes: readonly Change[];
+}
+/** What came from outside at once, from the document before it to the one after. */
+interface Arrival {
+  before: Moment;
+  after: Moment;
+  at: number;
+}
+const arrivals = new WeakMap<Plugin, Arrival[]>();
+const arrivalsOf = (state: EditorState) => arrivals.get(pluginKey.get(state)!)!;
+const moment = (state: EditorState): Moment => ({ doc: state.doc, changes: waiting(state) });
+/** As many as the history has steps. */
+const MAX_ARRIVALS = 100;
+/** A program that writes on and on would fill the history: what it writes within this time is one step. */
+const TOGETHER_MS = 3000;
+
+/** The step that what comes from outside now belongs to, if it isn't a new one. */
+export function stepGoingOn(state: EditorState): Arrival | null {
+  const last = arrivalsOf(state).at(-1);
+  return last?.after.doc === state.doc && Date.now() - last.at < TOGETHER_MS ? last : null;
+}
+
+/** Dispatch what came from outside as a step of its own, for ⌘Z. */
+export function bringIn(view: EditorView, tr: Transaction) {
+  const { state } = view;
+  const all = arrivalsOf(state);
+  const last = stepGoingOn(state);
+  // To the history, a transaction that follows from another belongs to its step.
+  if (last) tr.setMeta("appendedTransaction", state.tr);
+  else closeHistory(tr);
+  view.dispatch(tr.setTime(1)); // long ago, so what the user types next is never part of it
+  if (last) [last.after, last.at] = [moment(view.state), Date.now()];
+  else all.push({ before: moment(state), after: moment(view.state), at: Date.now() });
+  if (all.length > MAX_ARRIVALS) all.shift();
+}
+
+/** Whether `tr` undoes, or does again, what came from outside. `to`: the document this leads to. */
+export function crossing(tr: Transaction, state: EditorState): { undone: boolean; to: Moment } | null {
+  if (!tr.docChanged || !isHistoryTransaction(tr)) return null;
+  for (const { before, after } of [...arrivalsOf(state)].reverse()) {
+    if (before.doc.eq(tr.doc) && after.doc.eq(tr.before)) return { undone: true, to: before };
+    if (after.doc.eq(tr.doc) && before.doc.eq(tr.before)) return { undone: false, to: after };
+  }
+  return null;
+}
 
 // ---- Keeping track
 
@@ -266,6 +320,16 @@ function follow(change: Change, tr: Transform, wider = true): Change | null {
   if (from > to) return null;
   // Blocks the user adds right beside it stay outside; a list or quote put around it goes in.
   return at(from, to) ?? (wider ? at(tr.mapping.map(change.from, -1), tr.mapping.map(change.to, 1)) : null);
+}
+
+/**
+ * After one large replacement, such as an undo makes, a mark can end up on text that isn't its change
+ * any more. Then it goes: that loses nothing, and a wrong one would put text back that is there already.
+ */
+function followLoosely(change: Change, tr: Transaction): Change | null {
+  const [from, to] = [tr.mapping.mapResult(change.from, 1), tr.mapping.mapResult(change.to, -1)];
+  const next = from.deletedAcross || to.deletedAcross ? null : follow(change, tr);
+  return next && !isThere(tr.doc, next) ? next : null;
 }
 
 /** Typing inside one paragraph: the marks only move. */
@@ -357,11 +421,13 @@ export const OutsideChanges = Extension.create<Options>({
       key: pluginKey,
       state: {
         init: () => NONE,
-        apply(tr, state) {
+        apply(tr, state, _before, now) {
           const action = tr.getMeta(pluginKey) as Action | undefined;
-          if (!action && (!tr.docChanged || !(state.changes.length || state.aside.length))) return state;
+          if (!action && (!tr.docChanged || !(state.changes.length || state.aside.length || isHistoryTransaction(tr)))) return state;
           let { changes, kind, aside, current } = state;
-          const followed = (all: readonly Change[]) => all.map((change) => follow(change, tr)).filter((change) => change !== null);
+          const loosely = isBroad(tr);
+          const followed = (all: readonly Change[]) => all.map((change) => (loosely ? followLoosely : follow)(change, tr)).filter((change) => change !== null);
+          const crossed = crossing(tr, now);
           if (action && "changes" in action) {
             aside = action.kind !== "clash" ? [] : kind === "clash" ? followed(aside) : kind === "outside" ? followed(changes) : [];
             [changes, kind, current] = [action.changes, action.kind, null];
@@ -369,17 +435,21 @@ export const OutsideChanges = Extension.create<Options>({
           else {
             if (action && "done" in action) changes = changes.filter(({ id }) => !action.done.includes(id));
             if (tr.docChanged) [changes, aside] = [followed(changes), followed(aside)];
+            // As they were then. Clashes still wait for the user, and suggestions are placed again.
+            if (crossed && kind === "clash") aside = crossed.to.changes;
+            else if (crossed) [changes, kind, current] = [crossed.to.changes, "outside", null];
             // An undo can bring another block back, too.
             if (action && "done" in action) changes = changes.filter((change) => change.to === change.from || !isThere(tr.doc, change));
             if (action && "go" in action) current = action.go;
           }
           if (!changes.length) return aside.length ? { ...NONE, kind, aside } : NONE;
-          return { changes, kind, aside, current, marks: !action && isTyping(tr) ? state.marks.map(tr.mapping, tr.doc) : draw(changes, kind, current, tr.doc) };
+          return { changes, kind, aside, current, marks: !action && !crossed && isTyping(tr) ? state.marks.map(tr.mapping, tr.doc) : draw(changes, kind, current, tr.doc) };
         },
       },
       props: { decorations: (state) => pluginKey.getState(state)?.marks },
     });
     optionsOf.set(plugin, this.options);
+    arrivals.set(plugin, []);
     return [plugin];
   },
 });

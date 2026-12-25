@@ -114,7 +114,7 @@ describe("document session", () => {
     expect(s.write.mock.calls.at(-1)![0]).toMatchObject({ expectedSha256: "sha_agent", content: "# Doc\n\nMine, still typing.\n" });
   });
 
-  it("use theirs reloads the disk version and clears the conflict", async () => {
+  it("use theirs shows the disk version, as a step to undo, and clears the conflict", async () => {
     const s = setup();
     await ready(s);
     s.agentWrites("# From agent\n");
@@ -122,6 +122,18 @@ describe("document session", () => {
     await waitFor(() => expect(s.hook.result.current.status).toBe("conflict"), { timeout: AUTOSAVE_MS + 1000 });
     act(() => s.hook.result.current.takeTheirs());
     expect(s.hook.result.current.conflict).toBeNull();
+    expect(s.writer.applyExternal).toHaveBeenLastCalledWith("# From agent\n", "chosen");
+    expect(s.hook.result.current.status).toBe("saved");
+  });
+
+  it("loads the disk version anew when the editor can't take it as a step", async () => {
+    const s = setup();
+    await ready(s);
+    s.agentWrites("# From agent\n");
+    s.type("# Mine\n");
+    await waitFor(() => expect(s.hook.result.current.status).toBe("conflict"), { timeout: AUTOSAVE_MS + 1000 });
+    vi.mocked(s.writer.applyExternal).mockReturnValue(false);
+    act(() => s.hook.result.current.takeTheirs());
     expect(s.hook.result.current.phase).toMatchObject({ kind: "ready", text: "# From agent\n" });
   });
 
@@ -155,7 +167,7 @@ describe("document session", () => {
     await act(async () => pass({ text: "# Mine\n", proven: true }));
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(s.write.mock.calls.length).toBe(writes); // "keep mine" was overruled before its text was ready
-    expect(s.hook.result.current.phase).toMatchObject({ kind: "ready", text: "# From agent\n" });
+    expect(s.writer.applyExternal).toHaveBeenLastCalledWith("# From agent\n", "chosen");
     expect(s.hook.result.current.status).toBe("saved");
   });
 
@@ -188,7 +200,7 @@ describe("document session", () => {
       look();
       await wait(MISSING_MS / 2);
       s.agentWrites("# New\n");
-      await waitFor(() => expect(s.writer.applyExternal).toHaveBeenCalledWith("# New\n", true), { timeout: MISSING_MS + 1000 });
+      await waitFor(() => expect(s.writer.applyExternal).toHaveBeenCalledWith("# New\n", "outside"), { timeout: MISSING_MS + 1000 });
       expect(s.hook.result.current.conflict).toBeNull();
       s.read.mockRejectedValue(new Error("Failed to fetch"));
       look();
@@ -502,7 +514,7 @@ describe("document session", () => {
       window.dispatchEvent(new Event("focus"));
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
-    await waitFor(() => expect(s.writer.applyExternal).toHaveBeenCalledWith("# Doc\n\nAdded by agent.\n", true));
+    await waitFor(() => expect(s.writer.applyExternal).toHaveBeenCalledWith("# Doc\n\nAdded by agent.\n", "outside"));
     expect(s.write).not.toHaveBeenCalled();
   });
 });

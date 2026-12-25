@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { cleanup, render } from "@testing-library/react";
 import type { Editor } from "@tiptap/core";
 import { createRef, type MutableRefObject } from "react";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { outsideChanges, undoChanges } from "../editor/outside-changes";
 import { RichEditor } from "../editor/RichEditor";
 import { openDocument } from "../fidelity/document";
@@ -19,9 +19,14 @@ const files = readdirSync(root)
   .sort()
   .filter((_, i) => i % Number(process.env.EVERY ?? 3) === 0 /* EVERY=1: all of them */);
 
-it("gives every file back exactly when all is undone, in one go or one by one", { timeout: 60_000 }, async () => {
+/** Far enough apart, two writes are two steps for ⌘Z. */
+let apart = 0;
+const clock = Date.now;
+vi.spyOn(Date, "now").mockImplementation(() => clock() + apart);
+
+it("gives every file back exactly when all is undone, in one go, one by one or with ⌘Z", { timeout: 60_000 }, async () => {
   const wrong: string[] = [];
-  let [changed, marks, held] = [0, 0, 0];
+  let [changed, marks, held, steps] = [0, 0, 0, 0];
   for (const name of files) {
     const text = readFileSync(root + name, "utf8");
     const opened = openDocument(text);
@@ -36,6 +41,8 @@ it("gives every file back exactly when all is undone, in one go or one by one", 
       // The agent writes twice before the user looks.
       const blocks = opened.baseline.segments.map(({ raw, trail }) => raw + trail);
       let agent = text;
+      const written = [text];
+      apart += 10_000;
       for (let write = 0; write < 2; write += 1) {
         for (let n = 0; n < 2; n += 1) {
           const at = random(blocks.length);
@@ -52,10 +59,30 @@ it("gives every file back exactly when all is undone, in one go or one by one", 
         }
         agent = joinFile(opened.baseline.parts, blocks.join(""), text);
         if (!openDocument(agent).ok) break;
-        writer.current!.applyExternal(agent, true);
+        const before = editor.state.doc;
+        if (oneByOne) apart += 10_000;
+        else written.length = 1;
+        writer.current!.applyExternal(agent, "outside");
+        // Only how it is written changed: that is no step.
+        if (editor.state.doc.eq(before)) written.push("");
+        written.push(agent);
       }
       if (writer.current!.getText() !== agent) break; // refused: nothing was shown
       changed += 1;
+      if (!written.includes("")) {
+        const marked = outsideChanges(editor.state).length;
+        const there = async (i: number, go: "undo" | "redo") => {
+          editor.commands[go]();
+          const { text: now, proven } = await writer.current!.textForSave!();
+          if (now !== written[i] || !proven) wrong.push(`${name} ${oneByOne}: ${go} to version ${i} of ${written.length - 1}`);
+          writer.current!.saved(now);
+          steps += 1;
+        };
+        for (let i = written.length - 2; i >= 0; i -= 1) await there(i, "undo");
+        if (outsideChanges(editor.state).length) wrong.push(`${name} ${oneByOne}: marks after all was undone`);
+        for (let i = 1; i < written.length; i += 1) await there(i, "redo");
+        if (outsideChanges(editor.state).length !== marked) wrong.push(`${name} ${oneByOne}: other marks after redo`);
+      }
       const waiting = outsideChanges(editor.state);
       marks += waiting.length;
       if (oneByOne) {
@@ -78,7 +105,7 @@ it("gives every file back exactly when all is undone, in one go or one by one", 
     }
     view.unmount();
   }
-  console.log(`outside changes: ${changed} rounds, ${marks} marks, ${wrong.length} not exact, ${held} held`);
+  console.log(`outside changes: ${changed} rounds, ${marks} marks, ${steps} times ⌘Z or ⇧⌘Z, ${wrong.length} not exact, ${held} held`);
   expect(wrong).toEqual([]);
   expect(held).toBe(0);
   expect(changed).toBeGreaterThan(50);

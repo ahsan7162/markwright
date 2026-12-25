@@ -217,6 +217,20 @@ describe("notes in the app", () => {
     s.view.lifecycle.unmount();
   });
 
+  it("keeps its place between two changes that ⌘Z takes back, and brings back", async () => {
+    const app = await start({ file: "# Plan\n\nAbove.\n\nThe same words.\n\nBelow.\n" });
+    const s = await app.show();
+    await s.note("same words", "Why?");
+    Object.assign(app.disk, { content: app.disk.content.replace("Above.", "New.\n\nAbove!").replace("Below", "Under"), sha256: "sha_agent" });
+    await act(async () => void window.dispatchEvent(new Event("focus")));
+    await waitFor(() => expect(s.editor().state.doc.textContent).toContain("Under"));
+    for (const go of ["undo", "redo", "undo"] as const) {
+      await act(async () => void s.editor().commands[go]());
+      expect([go, s.marked()]).toEqual([go, ["same words"]]);
+    }
+    s.view.lifecycle.unmount();
+  });
+
   it("never goes to the same words somewhere else", async () => {
     const table = "|Task|State|\n|-|-|\n|Write|In progress|\n|Check|In progress|\n";
     const app = await start({ file: `# Plan\n\n${table}` });

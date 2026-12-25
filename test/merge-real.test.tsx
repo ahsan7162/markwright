@@ -84,6 +84,13 @@ it("keeps what both did, and asks only where it is the same block", { timeout: 6
         if (result !== "merged" || kindOf(editor.state) === "clash") wrong.push(`${name} ${how}: ${result}`);
         const saved = await writer.current!.textForSave!();
         if (!saved.proven) held += 1;
+        if (!asks) {
+          // Their part is one step to undo, and to do again.
+          act(() => void editor.commands.undo());
+          if ((await writer.current!.textForSave!()).text !== own) wrong.push(`${name} ${how}: ⌘Z isn't mine`);
+          act(() => void editor.commands.redo());
+          if ((await writer.current!.textForSave!()).text !== saved.text) wrong.push(`${name} ${how}: ⇧⌘Z isn't both`);
+        }
         if (clash) both[place] = how === "theirs" ? theirs[place]! : mine[place]!;
         const expected = build(both);
         if (joined && how !== "theirs") {

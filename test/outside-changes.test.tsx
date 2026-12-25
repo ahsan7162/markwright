@@ -26,7 +26,7 @@ async function mount(text: string) {
     view,
     editor,
     onDirty,
-    outside: (next: string) => act(() => void expect(writer.current!.applyExternal(next, true)).toBe(true)),
+    outside: (next: string) => act(() => void expect(writer.current!.applyExternal(next, "outside")).toBe(true)),
     /** What a save would write. */
     text: async () => {
       const saved = await writer.current!.textForSave!();
@@ -235,5 +235,131 @@ describe("changes from outside", () => {
     expect(old.hasAttribute("inert")).toBe(true);
     expect(old.closest("[contenteditable]")!.getAttribute("contenteditable")).toBe("false");
     s.view.unmount();
+  });
+
+  describe("⌘Z", () => {
+    const [undo, redo] = [(s: { editor: Editor }) => act(() => void s.editor.commands.undo()), (s: { editor: Editor }) => act(() => void s.editor.commands.redo())];
+    /** Some time later: what comes now isn't part of what came before. */
+    const later = () => {
+      const now = Date.now() + 10_000;
+      vi.spyOn(Date, "now").mockReturnValue(now);
+    };
+    afterEach(() => void vi.restoreAllMocks());
+
+    it("takes back a change from outside as a step of its own", async () => {
+      const s = await mount(A);
+      s.type("Last", " but one");
+      const mine = await s.text();
+      s.outside(mine.replace("First", "Second"));
+      s.type("Second", " and more"); // at once, right beside it
+      expect(s.onDirty).toHaveBeenCalledTimes(2);
+      undo(s);
+      expect([await s.text(), s.marks()]).toEqual([mine.replace("First", "Second"), ["First  line. > Second  line."]]);
+      s.onDirty.mockClear();
+      undo(s);
+      expect([await s.text(), s.marks(), s.bar()]).toEqual([mine, [], null]);
+      expect(s.onDirty).toHaveBeenCalledTimes(1); // so it is saved
+      undo(s);
+      expect(await s.text()).toBe(A);
+      redo(s);
+      redo(s);
+      expect([await s.text(), s.marks()]).toEqual([mine.replace("First", "Second"), ["First  line. > Second  line."]]);
+      s.view.unmount();
+    });
+
+    it("writes the exact old text each way, also after Keep all and a save", async () => {
+      const s = await mount(A);
+      // Other markers, spaces and table lines than Markwright would write.
+      const versions = [A, A.replace("* one\n* two", "+ one\n+ two\n+   three"), "# Plan\nFirst  line.\n\n+ one\n\n| a |b  |\n|---|:-:|\n|1|22|\n\nLast 2 \\* 3.\n", "__New__   text.\n\n***\n\n+ one\n"];
+      for (const version of versions.slice(1)) {
+        later();
+        s.outside(version);
+        s.click("Keep all");
+        await s.save();
+      }
+      for (const [go, order] of [[undo, [2, 1, 0]], [redo, [1, 2, 3]], [undo, [2, 1, 0]]] as const)
+        for (const i of order) {
+          go(s);
+          expect(await s.text()).toBe(versions[i]);
+          await s.save();
+        }
+      s.view.unmount();
+    });
+
+    it("has the exact text of the last versions, also when each changed the same block", async () => {
+      const version = (n: number) => `# Plan\n\n__v${n}__   text \\* ${n}.\n`;
+      for (const keep of [true, false]) {
+        const s = await mount(version(0));
+        for (let n = 1; n <= 6; n += 1) {
+          later();
+          s.outside(version(n));
+          if (keep) s.click("Keep all");
+          await s.save();
+        }
+        for (const n of [5, 4, 3]) {
+          undo(s);
+          expect([keep, await s.text()]).toEqual([keep, version(n)]);
+          await s.save();
+        }
+        s.view.unmount();
+      }
+    });
+
+    it("shows the marks from before again, and leaves none on text that is back", async () => {
+      const s = await mount("One.\n\nTwo.\n\nThree.\n\nFour.\n\nFive.\n");
+      s.outside("One!\n\nTwo.\n\nThree.\n\nFour.\n\nFive.\n");
+      later();
+      s.outside("One!\n\nTwo!\n\nFour.\n\nFive!\n");
+      expect(s.marks()).toEqual(["One. > One!", "Two. > Two!", "Three. > ", "Five. > Five!"]);
+      undo(s);
+      expect(s.marks()).toEqual(["One. > One!"]);
+      redo(s);
+      expect(s.marks()).toEqual(["One. > One!", "Two. > Two!", "Three. > ", "Five. > Five!"]);
+      undo(s);
+      s.on(0, "Undo");
+      expect(await s.text()).toBe("One.\n\nTwo.\n\nThree.\n\nFour.\n\nFive.\n");
+
+      // Another panel took it back, so this isn't quite the document it was.
+      s.outside("One.\n\nTwo!\n\nFour.\n\nFive!\n");
+      act(() => void s.writer().applyExternal("One.\n\nTwo.\n\nThree.\n\nFour.\n\nFive.\n"));
+      expect(s.marks()).toEqual([]);
+      s.view.unmount();
+    });
+
+    it("takes back what a program writes bit by bit in one step", async () => {
+      const s = await mount(A);
+      s.type("Last", " but one");
+      const mine = await s.text();
+      for (let i = 1; i <= 130; i += 1) s.outside(`${mine}\n${"word ".repeat(i).trim()}\n`); // more than the history holds
+      undo(s);
+      expect([await s.text(), s.marks()]).toEqual([mine, []]);
+      undo(s);
+      expect(await s.text()).toBe(A);
+      s.view.unmount();
+    });
+
+    it("doesn't take back what another of Markwright's own panels wrote", async () => {
+      const s = await mount(A);
+      s.type("Last", " but one");
+      const mine = await s.text();
+      act(() => void s.writer().applyExternal(mine.replace("First", "Second")));
+      undo(s);
+      expect(await s.text()).toBe(A.replace("First", "Second"));
+      s.view.unmount();
+    });
+
+    it("brings the user's text back after another version was chosen, and all marks go", async () => {
+      const s = await mount(A);
+      s.outside(A.replace("First", "Second"));
+      s.type("Last", " but one");
+      const mine = await s.text();
+      s.onDirty.mockClear();
+      act(() => void expect(s.writer().applyExternal("# Theirs\n\nLast.\n", "chosen")).toBe(true));
+      expect([await s.text(), s.marks(), s.onDirty.mock.calls.length]).toEqual(["# Theirs\n\nLast.\n", [], 0]);
+      undo(s);
+      expect([await s.text(), s.marks(), s.onDirty.mock.calls.length]).toEqual([mine, ["First  line. > Second  line."], 1]);
+      expect(s.writer().applyExternal(`---\ntitle: x\n---\n\n${A}`, "chosen")).toBe(false); // ⌘Z couldn't bring all back
+      s.view.unmount();
+    });
   });
 });

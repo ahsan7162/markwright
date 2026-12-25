@@ -14,7 +14,7 @@
 - **History** (the clock in the header) lists earlier versions of the file, yours and those agents wrote while it was open. Compare one with the file as it is now, and go back to it. Versions stay on the machine that runs bb, for up to 30 days.
 - Every save is read back first. A change Markdown can't hold exactly isn't written until you choose: **Undo**, **Edit source** or **Save anyway**.
 - Every write checks the file's hash first. If an agent changed the file while you had unsaved edits, both are kept. Only where you both changed the same block are you asked, with **Keep mine** and **Use theirs** on each. If you have no unsaved edits, the agent's change appears in place without moving your cursor.
-- An agent's change shows in the open document as soon as it is written. What it changed is marked block by block, new text in green and removed text in red, with **Keep** and **Undo** on each. An undone block gets its exact old source back.
+- An agent's change shows in the open document as soon as it is written. What it changed is marked block by block, new text in green and removed text in red, with **Keep** and **Undo** on each. An undone block gets its exact old source back. ⌘Z takes back an agent's change, a merge or **Use theirs**, too.
 - Select text and press **Quote in chat** or **Ask agent**: its exact Markdown goes into the chat box with the file and line numbers.
 - Review a document with notes: select text, press **Add note**, and put all notes in the chat box as one message. The agent marks each one done, and you see it in the list. Notes are never written to the file.
 - Type `@` in the chat box to attach a Markdown document. The agent gets its text as saved when you send the message.

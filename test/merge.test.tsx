@@ -65,17 +65,31 @@ describe("merging in the editor", () => {
     }
   });
 
-  it("marks only what they did, and ⌘Z takes back only what the user did", async () => {
+  it("marks only what they did, and ⌘Z takes back their part first, then the user's", async () => {
     const s = await mount(BASE);
     act(() => void s.editor.chain().setTextSelection(9).insertContent("My ").run());
     const { from } = s.editor.state.selection;
     s.merge(edit(BASE, ["# Plan\n", "# Plan\n\nTheirs.\n"], ["Second line.", "Second line, theirs."]));
     expect(s.editor.state.selection.from).toBe(from + "Theirs.".length + 2);
     expect(s.bar()).toBe("2 blocks changed outside Markwright");
+    const both = await s.text();
     act(() => void s.editor.commands.undo());
-    expect(await s.text()).toBe(edit(BASE, ["# Plan\n", "# Plan\n\nTheirs.\n"], ["Second line.", "Second line, theirs."]));
-    await s.click("Undo all");
+    expect([await s.text(), s.bar()]).toEqual([both.replace("Theirs.\n\n", "").replace("line, theirs.", "line."), null]);
+    expect(await s.text()).toContain("My ");
+    act(() => void s.editor.commands.redo());
+    expect([await s.text(), s.bar()]).toEqual([both, "2 blocks changed outside Markwright"]);
+    act(() => void s.editor.commands.undo());
+    act(() => void s.editor.commands.undo());
     expect(await s.text()).toBe(BASE);
+  });
+
+  it("leads back to the exact text with the user's unsaved edit", async () => {
+    const s = await mount("# Plan\nFirst  line.\n\nLast 2 \\* 3.\n");
+    act(() => void s.editor.chain().setTextSelection(9).insertContent("My ").run());
+    const mine = await s.text();
+    s.merge("# Plan\nFirst  line.\n\nNew.\n\nLast 2 \\* 3, theirs.\n", "# Plan\nFirst  line.\n\nLast 2 \\* 3.\n");
+    act(() => void s.editor.commands.undo());
+    expect([mine, await s.text()]).toEqual([expect.stringMatching(/^# Plan\n\S/), mine]);
   });
 
   it("asks only about what both changed, and changes nothing before that", async () => {
@@ -243,6 +257,42 @@ describe("merging in the whole app", () => {
     await waitFor(() => expect(s.disk.content).toBe(both), { timeout: AUTOSAVE_MS + 2000 });
     expect(s.view.queryByText(/changed the same text/)).toBeNull();
     s.view.lifecycle.unmount();
+  });
+
+  it("saves what ⌘Z leads to: before the agent's change, or before Use theirs", async () => {
+    const s = await start(true);
+    const editor = () => (s.view.getByLabelText("Document") as HTMLElement & { editor: Editor }).editor;
+    const theirs = BASE.replace("Second line.", "__Second__ line, theirs.");
+    await s.agent(theirs, "sha_agent");
+    await waitFor(() => expect(s.view.getByText("1 block changed outside Markwright")).toBeTruthy());
+    act(() => void editor().commands.undo());
+    expect(s.view.getByText(/You undid a change from outside Markwright/)).toBeTruthy();
+    await waitFor(() => expect(s.disk.content).toBe(BASE), { timeout: AUTOSAVE_MS + 2000 });
+    act(() => void editor().commands.redo());
+    expect(s.view.queryByText(/You undid a change/)).toBeNull();
+    expect(s.view.getByText("1 block changed outside Markwright")).toBeTruthy();
+    await waitFor(() => expect(s.disk.content).toBe(theirs), { timeout: AUTOSAVE_MS + 2000 });
+    await s.click("Undo all");
+    act(() => void editor().commands.undo());
+    act(() => void editor().commands.redo()); // does "Undo all" again: ⇧⌘Z wouldn't bring it back
+    expect(editor().getText()).not.toContain("theirs");
+    expect(s.view.queryByText(/You undid a change/)).toBeNull();
+    await waitFor(() => expect(s.disk.content).toBe(BASE), { timeout: AUTOSAVE_MS + 2000 });
+    s.view.lifecycle.unmount();
+
+    drafts.clear();
+    const draft = BASE.replace("First", "Draft First");
+    localStorage.setItem(draftKey, JSON.stringify({ text: draft, baseSha: "sha_old", at: Date.now() }));
+    const again = await start(true);
+    await again.click("Restore");
+    await again.click("Use theirs");
+    const document = again.view.getByLabelText("Document") as HTMLElement & { editor: Editor };
+    expect(document.textContent).not.toContain("Draft");
+    await again.wait(AUTOSAVE_MS + 200);
+    expect(again.write).not.toHaveBeenCalled();
+    act(() => void document.editor.commands.undo());
+    await waitFor(() => expect(again.disk.content).toBe(draft), { timeout: AUTOSAVE_MS + 2000 });
+    again.view.lifecycle.unmount();
   });
 
   it("goes on when the file is as it was again", async () => {

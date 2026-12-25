@@ -87,6 +87,12 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
   item): new text in green, and what it replaced above it in red. **Keep** or **Undo** each
   one there, or go through them with the arrows in the bar at the bottom, which also has
   **Keep all** and **Undo all**.
+- **⌘Z** takes back an agent's change like one of your own, and saves that; **⇧⌘Z** brings it
+  back. Each change is one step, and so is what an agent writes bit by bit. A merge and
+  **Use theirs** can be undone the same way. The last few versions come back to the letter;
+  further back, Markwright may write a changed block in its own style. ⌘Z doesn't bring back
+  front matter, or a change only in how the Markdown is written. It doesn't reach over a
+  switch to **Source**, and in **Source** it doesn't take back an agent's change.
 - An undo gives a block its old source back exactly, and is saved like any edit: ⌘Z takes it
   back. If an agent writes again before you decide, **Undo** still goes back to before its
   first change. If you typed in a changed block yourself, that goes, too.

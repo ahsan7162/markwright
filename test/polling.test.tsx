@@ -138,7 +138,7 @@ describe("checking the disk for outside edits", () => {
       s.agentWrites(content);
       const at = Date.now();
       await elapse(10_000);
-      expect(s.writer.applyExternal).toHaveBeenLastCalledWith(content, true);
+      expect(s.writer.applyExternal).toHaveBeenLastCalledWith(content, "outside");
       expect(s.reads.at(-1)! - at).toBeLessThanOrEqual(10_000);
       await elapse(FIVE_MINUTES); // idle again
     }
@@ -152,7 +152,7 @@ describe("checking the disk for outside edits", () => {
     const before = s.reads.length;
     await elapse(MAX_POLL_MS);
     expect(s.reads.length).toBe(before + 1);
-    expect(s.writer.applyExternal).toHaveBeenCalledWith("# Doc\n\nFrom an agent.\n", true);
+    expect(s.writer.applyExternal).toHaveBeenCalledWith("# Doc\n\nFrom an agent.\n", "outside");
     const found = s.reads.at(-1)!;
     await elapse(POLL_MS);
     expect(s.reads.length).toBe(before + 2);
@@ -188,7 +188,7 @@ describe("checking the disk for outside edits", () => {
     s.hook.rerender({ visible: true });
     await elapse(0);
     expect(s.reads.length).toBe(1);
-    expect(s.writer.applyExternal).toHaveBeenCalledWith("# Doc\n\nWhile hidden.\n", true);
+    expect(s.writer.applyExternal).toHaveBeenCalledWith("# Doc\n\nWhile hidden.\n", "outside");
     await elapse(POLL_MS);
     expect(s.reads.length).toBe(2);
   });
@@ -230,7 +230,7 @@ describe("checking the disk for outside edits", () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(s.reads).toEqual([back]);
-    expect(s.writer.applyExternal).toHaveBeenCalledWith("# Doc\n\nEdited in another app.\n", true);
+    expect(s.writer.applyExternal).toHaveBeenCalledWith("# Doc\n\nEdited in another app.\n", "outside");
 
     for (let index = 0; index < 10; index += 1) {
       act(() => s.hook.result.current.look()); // the pointer going in and out
@@ -281,7 +281,7 @@ describe("checking the disk for outside edits", () => {
     s.emit(threadEvent(["item/fileChange/outputDelta"], { projectId: "project_1" }));
     await elapse(0);
     expect(s.reads).toEqual([first]);
-    expect(s.writer.applyExternal).toHaveBeenCalledWith("# Doc\n\nAgent.\n", true);
+    expect(s.writer.applyExternal).toHaveBeenCalledWith("# Doc\n\nAgent.\n", "outside");
 
     for (let index = 0; index < 20; index += 1) {
       s.emit(threadEvent(["item/fileChange/outputDelta"]));
@@ -291,7 +291,7 @@ describe("checking the disk for outside edits", () => {
     s.emit(threadEvent(["turn/diff/updated", "item/completed"]));
     await elapse(NUDGE_MS);
     expect(s.reads).toEqual([first, first + NUDGE_MS]); // the burst became one trailing check
-    expect(s.writer.applyExternal).toHaveBeenLastCalledWith("# Doc\n\nAgent, done.\n", true);
+    expect(s.writer.applyExternal).toHaveBeenLastCalledWith("# Doc\n\nAgent, done.\n", "outside");
 
     s.emit(threadEvent(undefined, { changes: ["storage-changed"] }));
     await elapse(NUDGE_MS);
@@ -326,7 +326,7 @@ describe("checking the disk for outside edits", () => {
     expect(s.reads.length).toBe(2);
     await elapse(2000);
     expect(s.mostOpen()).toBe(1);
-    expect(s.writer.applyExternal).toHaveBeenLastCalledWith("# Doc\n\nNewer.\n", true);
+    expect(s.writer.applyExternal).toHaveBeenLastCalledWith("# Doc\n\nNewer.\n", "outside");
   });
 });
 
@@ -345,16 +345,16 @@ describe("a file the server watches", () => {
 
     s.agentWrites("# Doc\n\nOne.\n");
     await tell(s);
-    expect(s.writer.applyExternal).toHaveBeenLastCalledWith("# Doc\n\nOne.\n", true);
+    expect(s.writer.applyExternal).toHaveBeenLastCalledWith("# Doc\n\nOne.\n", "outside");
     s.agentWrites("# Doc\n\nTwo.\n"); // no wait between two
     await tell(s);
-    expect(s.writer.applyExternal).toHaveBeenLastCalledWith("# Doc\n\nTwo.\n", true);
+    expect(s.writer.applyExternal).toHaveBeenLastCalledWith("# Doc\n\nTwo.\n", "outside");
 
     // The server's word was lost: the timer finds it.
     await elapse(FIVE_MINUTES);
     s.agentWrites("# Doc\n\nThree.\n");
     await elapse(LIVE_POLL_MS);
-    expect(s.writer.applyExternal).toHaveBeenLastCalledWith("# Doc\n\nThree.\n", true);
+    expect(s.writer.applyExternal).toHaveBeenLastCalledWith("# Doc\n\nThree.\n", "outside");
   });
 
   it("looks once when the watch begins or ends, and then checks as often as before", async () => {
@@ -363,13 +363,13 @@ describe("a file the server watches", () => {
     s.agentWrites("# Doc\n\nBefore the watch.\n");
     s.hook.rerender({ live: true });
     await elapse(0);
-    expect(s.writer.applyExternal).toHaveBeenLastCalledWith("# Doc\n\nBefore the watch.\n", true);
+    expect(s.writer.applyExternal).toHaveBeenLastCalledWith("# Doc\n\nBefore the watch.\n", "outside");
     await elapse(FIVE_MINUTES);
 
     s.agentWrites("# Doc\n\nThe connection is gone.\n");
     s.hook.rerender({ live: false });
     await elapse(0);
-    expect(s.writer.applyExternal).toHaveBeenLastCalledWith("# Doc\n\nThe connection is gone.\n", true);
+    expect(s.writer.applyExternal).toHaveBeenLastCalledWith("# Doc\n\nThe connection is gone.\n", "outside");
     s.reads.length = 0;
     await elapse(FIVE_MINUTES);
     expect(s.reads.length).toBe(31);
@@ -392,7 +392,7 @@ describe("a file the server watches", () => {
     await tell(s);
     resolve();
     await elapse(POLL_MS);
-    expect(s.writer.applyExternal).toHaveBeenLastCalledWith("# Doc\n\nMine.\n\nAgent.\n", true);
+    expect(s.writer.applyExternal).toHaveBeenLastCalledWith("# Doc\n\nMine.\n\nAgent.\n", "outside");
   });
 
   it("waits while the tab or the window is hidden, and looks when it shows again", async () => {
@@ -407,7 +407,7 @@ describe("a file the server watches", () => {
     hidden.mockRestore();
     act(() => void document.dispatchEvent(new Event("visibilitychange")));
     await elapse(0);
-    expect(s.writer.applyExternal).toHaveBeenLastCalledWith("# Doc\n\nWindow hidden.\n", true);
+    expect(s.writer.applyExternal).toHaveBeenLastCalledWith("# Doc\n\nWindow hidden.\n", "outside");
 
     s.hook.rerender({ visible: false, live: false });
     await elapse(0);

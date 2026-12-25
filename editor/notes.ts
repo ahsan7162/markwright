@@ -1,6 +1,7 @@
 // Where the user's notes are in the document. A note follows its text while the editor is open. In a
 // new editor it is found again by its words and what is around them, or has no place: never a guess.
 import { Extension } from "@tiptap/core";
+import { isHistoryTransaction } from "@tiptap/pm/history";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
@@ -16,6 +17,8 @@ export interface Place {
 export const WRITING = 0;
 /** Set on a transaction that brings in what another program wrote. */
 export const EXTERNAL = "bbmdExternal";
+/** Whether it may replace much more than it changes: what came from outside, also when that is undone. */
+export const isBroad = (tr: Transaction) => tr.getMeta(EXTERNAL) === true || isHistoryTransaction(tr);
 
 const pluginKey = new PluginKey<{ places: readonly Place[]; marks: DecorationSet }>("bbmdNotes");
 const NONE = { places: [], marks: DecorationSet.empty };
@@ -33,7 +36,7 @@ export const NotePlaces = Extension.create({
         apply(tr, state) {
           const set = tr.getMeta(pluginKey) as readonly Place[] | undefined;
           if (!set && (!tr.docChanged || !state.places.length)) return state;
-          const outside = tr.getMeta(EXTERNAL) === true;
+          const outside = isBroad(tr);
           const places = (set ?? state.places.map((place) => follow(place, tr, outside))).filter(({ from, to }) => from < to);
           if (!places.length) return NONE;
           return { places, marks: set || outside ? DecorationSet.create(tr.doc, places.map(({ from, to, title }) => Decoration.inline(from, to, { class: "bbmd-note", ...(title && { title }) }))) : state.marks.map(tr.mapping, tr.doc) };

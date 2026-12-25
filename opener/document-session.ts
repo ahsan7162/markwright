@@ -98,8 +98,12 @@ export interface Writer {
   textForSave?(): Promise<{ text: string; proven: boolean }>;
   /** Take the last change back. */
   undo?(): void;
-  /** Show new disk text without remounting; false asks the session to remount instead. `mark`: show what changed. */
-  applyExternal(text: string, mark?: boolean): boolean;
+  /**
+   * Show new disk text without remounting; false asks the session to remount instead. ⌘Z takes it back
+   * when it is new to the user: "outside" is what another program wrote, and what changed is marked;
+   * "chosen" is a version the user took instead of theirs.
+   */
+  applyExternal(text: string, how?: "outside" | "chosen"): boolean;
   /**
    * The file changed from `base` to `theirs` while the text here changed, too. "merged": the text has
    * both now. "asks": both changed the same text, and the user is asked. "can't": nothing was done.
@@ -548,7 +552,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     sha.current = result.sha256;
     savedText.current = result.content;
     setHistory(({ opened }) => ({ opened, beforeSave: null, now: result.content }));
-    if (!writer.current?.applyExternal(result.content, !own)) mount(result.content);
+    if (!writer.current?.applyExternal(result.content, own ? undefined : "outside")) mount(result.content);
     return true;
   }, [file, readDisk, mount, schedule, keepOutside, meet]);
 
@@ -733,7 +737,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     setHeld(null);
     setStatus("saved");
     clearDraft(file);
-    mount(disk.diskText);
+    if (!writer.current?.applyExternal(now, "chosen")) mount(now);
   }, [file, mount, keep]);
 
   /** Try the merge that waits again: the user has settled what both changed, or the editor is a new one. */

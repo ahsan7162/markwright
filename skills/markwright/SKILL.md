@@ -57,7 +57,7 @@ every small edit.
 ## When the user has the file open
 
 - The editor shows a change to the file as soon as it is written. If the user has no unsaved edits, your
-  change appears in place, marked block by block. They can undo any single block, so read
+  change appears in place, marked block by block. They can undo any single block, or all with ⌘Z, so read
   the file again before you edit it again, and don't put back what they undid.
 - If they do have unsaved edits, yours and theirs are merged. Where you both changed the same
   block, they choose, and nothing is saved until they do. So the file may soon differ from

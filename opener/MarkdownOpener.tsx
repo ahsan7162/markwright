@@ -52,7 +52,8 @@ function SourceEditor(props: { text: string; writer: MutableRefObject<Writer | n
   useEffect(() => {
     props.writer.current = {
       getText: () => valueRef.current,
-      applyExternal: (text) => {
+      applyExternal: (text, how) => {
+        if (how === "chosen") return false;
         setValue(text);
         return true;
       },
@@ -198,6 +199,8 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
   const [sourceSeed, setSourceSeed] = useState({ mountId: -1, text: "" });
   const [comparing, setComparing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  /** The editor (its `mountId`) where ⌘Z just took back what another program wrote. It may be off the screen, and the file loses it, too. */
+  const [undone, setUndone] = useState<number | null>(null);
   /** Which changes are shown: those of the last save, all since the file was opened, or since an earlier version. */
   const [changes, setChanges] = useState<"save" | "opened" | "earlier" | null>(null);
 
@@ -570,6 +573,7 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
       {status === "failed" ? <Banner tone="error">Couldn't save. {keptIn} <button type="button" className={action} onClick={saveNow}>Retry</button></Banner> : null}
       {!autosave && status === "unsaved" && !session.draftKept ? <Banner tone="warning">{keptIn} Save to keep it.</Banner> : null}
       {notice ? <Banner tone="info">{notice}</Banner> : null}
+      {undone === phase.mountId && mode === "rich" ? <Banner tone="info">You undid a change from outside Markwright. ⇧⌘Z brings it back.</Banner> : null}
       {suggestion && (mode === "source" || gated || unreadable === suggestion.id) ? (
         <Banner tone="info">
           An agent suggested changes to this file. {mode === "source" && !gated ? "Switch to Rich to see them." : "They can't be shown, because rich editing doesn't open one of the versions."}
@@ -594,7 +598,7 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
         ) : !phase.opened.ok ? (
           <Original />
         ) : (
-          <RichEditor key={`r${phase.mountId}`} text={phase.text} opened={phase.opened} resolveImageSrc={resolveImageSrc} writer={session.writer} onDirty={session.markDirty} onOpenLink={openLink} suggestion={suggestion} unsaved={phase.startDirty} onSuggestion={onSuggestion} onMerge={session.mergeAgain} compact={!!card} {...(card ? {} : { onChat: toChat, notes, onNote: noteStore.add })} />
+          <RichEditor key={`r${phase.mountId}`} text={phase.text} opened={phase.opened} resolveImageSrc={resolveImageSrc} writer={session.writer} onDirty={session.markDirty} onOpenLink={openLink} suggestion={suggestion} unsaved={phase.startDirty} onSuggestion={onSuggestion} onMerge={session.mergeAgain} onOutsideUndone={(now) => setUndone(now ? phase.mountId : null)} compact={!!card} {...(card ? {} : { onChat: toChat, notes, onNote: noteStore.add })} />
         )}
       </div>
     </div>

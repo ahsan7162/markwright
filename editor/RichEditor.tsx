@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "rea
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import type { Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import { NodeSelection, SelectionRange } from "@tiptap/pm/state";
+import { isHistoryTransaction } from "@tiptap/pm/history";
+import { NodeSelection, SelectionRange, type EditorState } from "@tiptap/pm/state";
 import type { EditorProps } from "@tiptap/pm/view";
-import { adoptBaseline, createCodec, earlierThan, openDocument, readAgain, saveWithProof, saveWithRemoteProof, type Baseline, type Editable, type MarkdownCodec, type Saved } from "../fidelity/document";
+import { adoptBaseline, createCodec, earlierThan, openDocument, readAgain, saveWithProof, saveWithRemoteProof, unprovenText, type Baseline, type Editable, type MarkdownCodec, type Saved } from "../fidelity/document";
 import { quoteOf, type Quote } from "../fidelity/quote";
 import { createProver, type Prover } from "../fidelity/proof-client";
 import { DOCUMENT_TEMPLATES, fillTemplate } from "../templates/documents";
@@ -18,8 +19,8 @@ import { GutterTracker, type GutterSpot } from "./gutter";
 import { hideEditable } from "./hide-editable";
 import { CaretHold } from "./hold-caret";
 import { anchorAt, CatalogMenu, detectSlash, LinkBubble, NoteForm, SelectionBar, UrlPrompt, type Anchor } from "./menus";
-import { EXTERNAL, findSpot, NotePlaces, placeNotes, placesOf, setPlaces, spotOf, WRITING } from "./notes";
-import { CHOICES, clearChanges, currentChange, dropSettled, goToChange, keepChanges, kindOf, markChanges, markClashes, markSuggestions, OutsideChanges, outsideChanges, readBlocksAgain, replaceDifference, waiting, withoutChanges, type Kind } from "./outside-changes";
+import { EXTERNAL, findSpot, isBroad, NotePlaces, placeNotes, placesOf, setPlaces, spotOf, WRITING } from "./notes";
+import { bringIn, CHOICES, clearAll, clearChanges, crossing, currentChange, dropSettled, goToChange, keepChanges, kindOf, markChanges, markClashes, markSuggestions, OutsideChanges, outsideChanges, readBlocksAgain, replaceDifference, stepGoingOn, waiting, withoutChanges, type Kind } from "./outside-changes";
 import { applySteps, threeWay } from "./three-way";
 import { Toolbar } from "./Toolbar";
 
@@ -50,6 +51,8 @@ export interface RichEditorProps {
   /** `text` is not in the file yet. */
   unsaved?: boolean;
   onSuggestion?(event: SuggestionEvent): void;
+  /** ⌘Z took back what another program wrote. False: it is there again, or the user went on. */
+  onOutsideUndone?(undone: boolean): void;
   /** If a merge waits, try it again: the editor is ready, or the user has settled what both changed. */
   onMerge?(): void;
   /**
@@ -79,6 +82,16 @@ const slug = (text: string) =>
     .trim()
     .replace(/[^\p{L}\p{N}\s-]/gu, "")
     .replace(/\s+/g, "-");
+
+/** The files to remember when another program's replaces this one. `unsaved`: the user may have edits that no file has, and ⌘Z leads back to them. */
+function filesBefore(state: EditorState, { baseline, codec }: { baseline: Baseline; codec: MarkdownCodec }, unsaved: boolean): Baseline[] | undefined {
+  if (stepGoingOn(state)) return baseline.earlier; // no step leads to what was written halfway
+  const files = earlierThan(baseline, waiting(state).length > 0);
+  const mine = unsaved ? openDocument(unprovenText(state.doc, baseline, codec), codec, { previous: baseline }) : null;
+  return mine?.ok ? earlierThan({ ...mine.baseline, earlier: files }, true) : files;
+}
+
+const newReview = () => ({ id: -1, settled: new Set<number>(), unsaved: new Set<number>() });
 
 export function RichEditor(props: RichEditorProps) {
   const container = useRef<HTMLDivElement>(null);
@@ -129,7 +142,9 @@ export function RichEditor(props: RichEditorProps) {
   });
 
   /** The suggestion on show, the numbers settled here, and those accepted but not saved yet. */
-  const review = useRef({ id: -1, settled: new Set<number>(), unsaved: new Set<number>() });
+  const review = useRef(newReview());
+  /** The text it was opened with isn't in the file yet. */
+  const unsavedText = useRef(props.unsaved);
   const onSettled = useRef((numbers: number[], accepted: boolean, kind: Kind = "suggested") => {
     if (kind === "clash") {
       for (const number of numbers) merging.current?.decided.add(merging.current.keys[number]!);
@@ -204,14 +219,23 @@ export function RichEditor(props: RichEditorProps) {
     },
     onUpdate: ({ editor: updated, transaction }) => {
       if (!transaction.getMeta(EXTERNAL)) live.current.onDirty();
+      if (!isHistoryTransaction(transaction)) live.current.onOutsideUndone?.(false);
       // The first edit starts copying the document to the proof worker, in idle time.
       if (fidelity.current) prover.current?.warm(updated.state.doc);
       updateSlash(updated);
     },
     // Each was settled, or edited away. Later, because the choice is noted after this.
     onTransaction: ({ editor: updated, transaction }) => {
+      const crossed = crossing(transaction, updated.state);
+      const own = fidelity.current;
+      if (crossed && own) {
+        // So that the way back has the exact sources, too, once this is saved.
+        own.baseline = { ...own.baseline, earlier: earlierThan(own.baseline, waiting(updated.state).length > 0) };
+        // ⇧⌘Z can also lead back, when it does "Undo all" again.
+        live.current.onOutsideUndone?.(crossed.undone && !transaction.getMeta("history$").redo);
+      }
       // Text that came anew may have the words of a note that lost its place.
-      if (transaction.getMeta(EXTERNAL) && live.current.notes?.length) queueMicrotask(() => !updated.isDestroyed && placeNotes(updated.view, live.current.notes!));
+      if (isBroad(transaction) && live.current.notes?.length) queueMicrotask(() => !updated.isDestroyed && placeNotes(updated.view, live.current.notes!));
       if (merging.current && !outsideChanges(updated.state).length) queueMicrotask(() => live.current.onMerge?.());
     },
     onSelectionUpdate: ({ editor: updated }) => updateSlash(updated),
@@ -240,7 +264,7 @@ export function RichEditor(props: RichEditorProps) {
     const { there, lost } = markSuggestions(tr, text!.doc, base!.doc, review.current.settled);
     view.dispatch(tr);
     // Accepted before the user looked at the source, say: the file doesn't have them yet.
-    if (live.current.unsaved) onSettled.current(there, true);
+    if (unsavedText.current) onSettled.current(there, true);
     // Until the file has what was accepted, a crash or Discard must not lose it.
     if (!outsideChanges(view.state).length && !review.current.unsaved.size) live.current.onSuggestion?.({ kind: "done", lost });
   }
@@ -442,22 +466,32 @@ export function RichEditor(props: RichEditorProps) {
         return { text: last.text, proven: last.proven };
       },
       undo: () => void editor.chain().focus().undo().run(),
-      applyExternal: (text, mark = false) => {
+      applyExternal: (text, how) => {
         const own = fidelity.current;
         if (!own) return false;
         const reopened = openDocument(text, own.codec, { previous: own.baseline });
         if (!reopened.ok) return false;
+        const chosen = how === "chosen";
+        // Front matter isn't in the document: ⌘Z would bring back only the rest.
+        if (chosen && reopened.baseline.parts.frontMatter !== own.baseline.parts.frontMatter) return false;
         const next = reopened.doc; // already parsed with this editor's codec
         const { doc } = editor.state;
-        const before = mark && !live.current.compact ? withoutChanges(editor.state) : null;
+        const before = how === "outside" && !live.current.compact ? withoutChanges(editor.state) : null;
         merging.current = null;
-        own.baseline = { ...reopened.baseline, earlier: earlierThan(own.baseline, waiting(editor.state).length > 0), suggested: own.baseline.suggested };
+        own.baseline = { ...reopened.baseline, earlier: filesBefore(editor.state, own, chosen), suggested: own.baseline.suggested };
         setFrontMatter(reopened.frontMatter);
-        const tr = editor.state.tr.setMeta("addToHistory", false).setMeta(EXTERNAL, true);
-        if (!replaceDifference(tr, 0, doc, next)) return true;
-        if (before) markChanges(tr, before);
+        const tr = editor.state.tr.setMeta(EXTERNAL, true);
+        const differs = replaceDifference(tr, 0, doc, next);
+        if (chosen) {
+          review.current = newReview(); // what was accepted here isn't in the file
+          unsavedText.current = false;
+          clearAll(tr);
+        } else if (!differs) return true;
+        else if (before) markChanges(tr, before);
         else if (kindOf(editor.state) !== "outside") clearChanges(tr, editor.state); // to be placed again
-        editor.view.dispatch(tr);
+        if (how && differs) bringIn(editor.view, tr);
+        else editor.view.dispatch(tr.setMeta("addToHistory", false));
+        if (chosen) latest.current.suggest(editor);
         return true;
       },
       merge: (base, theirs) => {
@@ -481,13 +515,14 @@ export function RichEditor(props: RichEditorProps) {
           return "asks";
         }
         merging.current = null;
-        const tr = state.tr.setMeta("addToHistory", false).setMeta(EXTERNAL, true);
+        const tr = state.tr.setMeta(EXTERNAL, true);
         applySteps(tr, steps);
-        own.baseline = { ...to!.baseline, earlier: earlierThan(own.baseline, waiting(state).length > 0), suggested: own.baseline.suggested };
+        own.baseline = { ...to!.baseline, earlier: filesBefore(state, own, true), suggested: own.baseline.suggested };
         readBlocksAgain(tr, reread.current(tr.doc));
         setFrontMatter(to!.frontMatter);
         if (!live.current.compact) markChanges(tr, withoutChanges(state));
-        editor.view.dispatch(tr);
+        if (tr.docChanged) bringIn(editor.view, tr);
+        else editor.view.dispatch(tr);
         latest.current.suggest(editor);
         return "merged";
       },

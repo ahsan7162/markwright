@@ -448,13 +448,18 @@ export function adoptBaseline(opened: Editable, doc: PMNode): Baseline | null {
   return at === nodes.length ? { ...opened.baseline, segments } : null;
 }
 
-/** Each is the whole file; the first, from before all the changes that still wait, always stays. */
+/** Each is the whole file, the newest first. While changes wait, the file from before all of them stays the first. */
 const MAX_EARLIER = 5;
 
-/** The files to remember when another program replaces `baseline`. `waiting`: changes from before wait to be kept or undone. */
+/**
+ * The files to remember when another program replaces `baseline`, or ⌘Z goes past that. `waiting`: changes
+ * from before wait to be kept or undone, so the first stays the first.
+ */
 export function earlierThan({ earlier = [], suggested: _suggested, ...baseline }: Baseline, waiting: boolean): Baseline[] {
-  const files = waiting ? [...earlier, baseline] : [baseline];
-  return files.length > MAX_EARLIER ? [files[0]!, ...files.slice(1 - MAX_EARLIER)] : files;
+  const others = earlier.filter(({ original }) => original !== baseline.original);
+  if (!waiting || !earlier.length) return [baseline, ...others].slice(0, MAX_EARLIER);
+  if (others[0] !== earlier[0]) return earlier;
+  return [others[0]!, baseline, ...others.slice(1)].slice(0, MAX_EARLIER);
 }
 
 /** When everything other programs changed was undone: the file as it was before, line ends included. Front matter isn't in the document, so it stays as it is now. */

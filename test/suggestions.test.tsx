@@ -52,7 +52,8 @@ describe("suggestions in the editor", () => {
       bar: () => view.queryByRole("region", { name: /^(Suggested changes|Changes from outside)$/ })?.querySelector("[aria-live]")?.textContent?.trim() ?? null,
       on: (index: number, name: "Accept" | "Reject") => press(dom, index, name),
       click: (name: string) => act(() => view.getByRole("button", { name }).click()),
-      outside: (next: string) => act(() => void expect(writer.current!.applyExternal(next, true)).toBe(true)),
+      outside: (next: string) => act(() => void expect(writer.current!.applyExternal(next, "outside")).toBe(true)),
+      choose: (next: string) => writer.current!.applyExternal(next, "chosen"),
       save: async () => {
         const { text } = await writer.current!.textForSave!();
         act(() => writer.current!.saved(text));
@@ -94,6 +95,13 @@ describe("suggestions in the editor", () => {
     const s = await mount(A, { text: B });
     s.click("Accept all");
     expect(await s.text()).toBe(B);
+  });
+
+  it("is done when the user takes the file's version, which has it, over a draft", async () => {
+    const s = await mount(A.replace("Last", "Draft"), { text: B, base: A }, true);
+    s.onSuggestion.mockClear();
+    act(() => void expect(s.choose(B)).toBe(true));
+    expect([s.bar(), new Set(s.onSuggestion.mock.calls.map(([event]) => event.kind))]).toEqual([null, new Set(["done"])]);
   });
 
   it("counts an accepted one as settled only when the file has it", async () => {
