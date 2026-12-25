@@ -13,6 +13,7 @@
 - Prefer to save by hand? Turn **Save automatically** off in the plugin's settings. A file then changes only when you press **Save** or ⌘S, and **Discard** throws unsaved changes away.
 - **History** (the clock in the header) lists earlier versions of the file, yours and those agents wrote while it was open. Compare one with the file as it is now, and go back to it. Versions stay on the machine that runs bb, for up to 30 days.
 - Headings show how much of their checklist is done ("7 of 12 done"), and a box lights up for a moment when an agent ticks it.
+- Find and replace (⌘F) with a match count, match case and **Replace all**, which one ⌘Z takes back.
 - Status words such as DONE, TODO, PASS and FAIL, and ✅ ❌, show as colored labels. The file's text stays the same.
 - Folder trees written as text (`├──` lines) are drawn with joined lines and icons. You can still edit them as text.
 - **Agent file** checks `CLAUDE.md`, `AGENTS.md`, `SKILL.md` and Cursor rules: missing fields, a `CLAUDE.md` over 200 lines, and `@imports` that lead nowhere. It only warns and never changes the file. ⌘-click an `@import` to open it.

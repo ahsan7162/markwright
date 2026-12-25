@@ -13,6 +13,7 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { createLowlight, type LanguageFn } from "lowlight";
+import { MANY_STEPS } from "./callouts";
 import { treeOf } from "./tree";
 import { written } from "./written";
 
@@ -221,6 +222,7 @@ export function codeHighlightPlugin(name = "codeBlock"): Plugin<CodeHighlightSta
       apply(tr, value) {
         if (tr.getMeta(codeHighlightKey) === GRAMMARS_LOADED) return wholeDoc(tr.doc, name);
         if (!tr.docChanged) return value;
+        if (tr.steps.length > MANY_STEPS) return wholeDoc(tr.doc, name);
         const mapped = value.decorations.map(tr.mapping, tr.doc);
         const changed = changedCodeBlocks(tr, name);
         if (changed.size === 0) return { decorations: mapped, waiting: value.waiting };

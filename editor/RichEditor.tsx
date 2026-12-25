@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject } from "react";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
-import type { Editor } from "@tiptap/core";
+import { isMacOS, type Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { isHistoryTransaction, undoDepth } from "@tiptap/pm/history";
 import { NodeSelection, SelectionRange, type EditorState, type Selection, type Transaction } from "@tiptap/pm/state";
@@ -16,6 +16,8 @@ import { AuthorLines, clearAuthors, placeAuthors, readAuthors, type FileAuthors,
 import { filterCatalog, markdownNodes, type CatalogItem } from "./catalog";
 import { codeBlockView } from "./CodeBlockView";
 import { createExtensions, isAllowedUri } from "./extensions";
+import { Find, find } from "./find";
+import { FindBar, type Finding } from "./FindBar";
 import { GutterTracker, type GutterSpot } from "./gutter";
 import { hideEditable } from "./hide-editable";
 import { ImportLinks, showImports, type Imports } from "./imports";
@@ -105,6 +107,8 @@ function filesBefore(state: EditorState, { baseline, codec }: { baseline: Baseli
   return mine?.ok ? earlierThan({ ...mine.baseline, earlier: files }, true) : files;
 }
 
+/** Not "delete": nothing here uses the event it sends, and it compares all steps of an edit with each other. */
+const CORE = { delete: false } as const;
 /** Typing rests this long before the lines beside the text are placed again. */
 const AUTHORS_MS = 300;
 
@@ -149,6 +153,7 @@ export function RichEditor(props: RichEditorProps) {
   const taskButton = useRef<HTMLButtonElement>(null);
   const sending = useRef(false);
   const [unsafe, setUnsafe] = useState(false);
+  const [finding, setFinding] = useState<Finding | null>(null);
 
   /** The merge that waits for the user: the two files, what tells its clashes apart, and those settled. */
   const merging = useRef<{ base: string; theirs: string; keys: string[]; decided: Set<string> } | null>(null);
@@ -183,7 +188,7 @@ export function RichEditor(props: RichEditorProps) {
 
   // Built once per mount: the node view and image resolver never change the schema.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const extensions = useMemo(() => [...createExtensions({ codeBlockView, resolveImageSrc: props.resolveImageSrc, placeholder: props.compact ? "Empty document" : undefined }), OutsideChanges.configure({ readAgain: (doc) => reread.current(doc), onSettled: (...args) => onSettled.current(...args) }), NotePlaces, AuthorLines, Progress, StatusLabels, ImportLinks.configure({ onOpen: (path) => live.current.onOpenImport?.(path) })], []);
+  const extensions = useMemo(() => [...createExtensions({ codeBlockView, resolveImageSrc: props.resolveImageSrc, placeholder: props.compact ? "Empty document" : undefined }), OutsideChanges.configure({ readAgain: (doc) => reread.current(doc), onSettled: (...args) => onSettled.current(...args) }), NotePlaces, AuthorLines, Progress, StatusLabels, Find, ImportLinks.configure({ onOpen: (path) => live.current.onOpenImport?.(path) })], []);
 
   const itemsFor = (current: Menu) => filterCatalog(current.kind === "slash" ? current.query : "");
 
@@ -226,6 +231,7 @@ export function RichEditor(props: RichEditorProps) {
     content,
     immediatelyRender: true,
     shouldRerenderOnTransaction: false,
+    enableCoreExtensions: CORE,
     editorProps,
     onCreate: ({ editor: created }) => {
       const codec = createCodec(created);
@@ -410,6 +416,34 @@ export function RichEditor(props: RichEditorProps) {
       return true;
     }
     return false;
+  }
+
+  function openFind(replace: boolean) {
+    if (!editor) return;
+    const { selection: selected, doc } = editor.state;
+    // What is selected within one block is what to look for.
+    const text = selected.$from.sameParent(selected.$to) && selected.$from.parent.isTextblock ? doc.textBetween(selected.from, selected.to).replace(/\s+/g, " ") : "";
+    setMenu(null);
+    if (text) find(editor.view, null); // start anew, from what is selected
+    setFinding({ replace, text });
+  }
+
+  /** From anywhere in this panel. With the focus elsewhere, and in a card, bb's own find opens. */
+  function findKeys(event: ReactKeyboardEvent) {
+    if (!editor || props.compact || unsafe || event.shiftKey) return;
+    if (event.key === "Escape" && finding && !event.defaultPrevented && editor.view.dom.contains(event.target as Node)) {
+      event.preventDefault();
+      setFinding(null);
+      find(editor.view, null); // the caret stays where the user put it
+      return;
+    }
+    const { metaKey, ctrlKey, altKey, code } = event;
+    const key = event.key.toLowerCase();
+    // On a Mac, ⌘H hides the app, and Ctrl+F and Ctrl+H move the caret and delete. ⌥F types "ƒ" there.
+    const [finds, replaces] = isMacOS() ? [metaKey && !ctrlKey && !altKey && key === "f", metaKey && !ctrlKey && altKey && code === "KeyF"] : [ctrlKey && !metaKey && !altKey && key === "f", ctrlKey && !metaKey && !altKey && key === "h"];
+    if (!finds && !replaces) return;
+    event.preventDefault();
+    openFind(replaces);
   }
 
   function openPrompt(kind: Prompt["kind"], initial: string, element?: HTMLElement) {
@@ -795,7 +829,7 @@ export function RichEditor(props: RichEditorProps) {
 
   const { compact = false } = props;
   return (
-    <div ref={container} className="relative min-h-full">
+    <div ref={container} className="relative min-h-full" onKeyDown={findKeys}>
       <div className="sticky top-0 z-20 bg-background" hidden={unsafe || compact}>
         <Toolbar
           editor={editor}
@@ -811,7 +845,9 @@ export function RichEditor(props: RichEditorProps) {
             setMenuIndex(0);
             setMenu({ kind: "insert", at: null, anchor: { x: rect.left - box.left, y: rect.bottom - box.top + 4 } });
           }}
+          onFind={() => openFind(false)}
         />
+        <FindBar editor={editor} finding={finding} onFinding={setFinding} />
       </div>
 
       {unsafe ? (

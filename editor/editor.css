@@ -271,6 +271,11 @@
 .bbmd-task:is(:hover, :focus-visible, [data-state]) > span:first-child { opacity: 1; }
 .bbmd-callout-marker { font-size: 0.78em; font-weight: 700; letter-spacing: 0.04em; color: var(--bbmd-callout); }
 
+/* What is found (find.ts). The current one has a line around it, too, for who doesn't see the colors apart. */
+.bbmd-prose .bbmd-found { background: color-mix(in srgb, #e3b341 38%, transparent) !important; border-radius: 2px; }
+.bbmd-prose .bbmd-found-now { background: color-mix(in srgb, #f0883e 60%, transparent) !important; outline: 2px solid #f0883e; }
+.bbmd-code.bbmd-code-diagram.bbmd-found-in > pre { display: block; }
+
 /* DONE, TODO, PASS, FAIL, ✅ ❌ (status.ts). A shadow takes no room, so the line doesn't move when the last letter is typed. */
 .bbmd-status {
   color: color-mix(in srgb, var(--bbmd-status) 50%, var(--foreground));

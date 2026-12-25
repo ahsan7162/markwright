@@ -34,6 +34,9 @@ export function calloutDecorations(doc: PMNode): Decoration[] {
   return decorations;
 }
 
+/** With more steps than this (Replace all), one look at the whole document is faster than following each step. */
+export const MANY_STEPS = 1000;
+
 /** The top-level blocks (position → node, in the new document) that a transaction touched. */
 function touchedBlocks(tr: Transaction): Map<number, PMNode> {
   const blocks = new Map<number, PMNode>();
@@ -62,6 +65,7 @@ export function calloutsPlugin(): Plugin<DecorationSet> {
       init: (_, { doc }) => DecorationSet.create(doc, calloutDecorations(doc)),
       apply(tr, decorations) {
         if (!tr.docChanged) return decorations;
+        if (tr.steps.length > MANY_STEPS) return DecorationSet.create(tr.doc, calloutDecorations(tr.doc));
         // A top-level block the transaction did not touch is the same node, so its callouts
         // only moved. Those it touched get theirs again, in place of whatever mapped onto them.
         const mapped = decorations.map(tr.mapping, tr.doc);

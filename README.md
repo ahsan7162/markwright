@@ -33,7 +33,15 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
 - **Format** with the toolbar or the bubble that appears over a selection:
   - ⌘B bold, ⌘I italic, ⌘⇧X strikethrough, ⌘E inline code
   - ⌘K link, ⌘\\ clear formatting, ⌘⌥1–6 headings
+  - ⌘F find, ⌘⌥F replace (Ctrl+F and Ctrl+H on Windows and Linux)
   - Markdown shortcuts (`# `, `- `, `[ ] `, `> `, ```` ``` ````) still work
+- **Find and replace:** ⌘F while you are in the document, or **⌕ Find** in the toolbar. Enter goes to the next
+  match, ⇧Enter to the one before, **Aa** minds upper and lower case. **▸** opens the replace field.
+  Replaced words stay bold or linked, and one ⌘Z takes **Replace all** back. Raw HTML, reference
+  links and other parts kept as written are found, too, but only **Source** can change them. The
+  address behind `[text](address)` is not searched. A bare address such as `https://a.dev` is, and
+  the link follows it.
+  Outside the document, in **Source** and in chat cards, ⌘F opens bb's own find.
 - **Tables:** Tab moves to the next cell; Tab in the last cell adds a row. A table
   toolbar adds or removes rows and columns.
 - **Mermaid:** diagrams render in place through bb's own renderer. **Edit diagram**

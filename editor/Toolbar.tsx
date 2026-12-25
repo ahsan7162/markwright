@@ -25,7 +25,7 @@ function setBlock(editor: Editor, value: string) {
   else chain.setHeading({ level: Number(value.slice(1)) as 1 | 2 | 3 | 4 | 5 | 6 }).run();
 }
 
-export function Toolbar(props: { editor: Editor; onLink(): void; onInsert(anchor: HTMLElement): void; onImage(anchor: HTMLElement): void }) {
+export function Toolbar(props: { editor: Editor; onLink(): void; onInsert(anchor: HTMLElement): void; onImage(anchor: HTMLElement): void; onFind(): void }) {
   const { editor } = props;
   const state = useEditorState({
     editor,
@@ -113,6 +113,7 @@ export function Toolbar(props: { editor: Editor; onLink(): void; onInsert(anchor
           + Insert
         </button>
         <span className="flex-1" />
+        {button("⌕ Find", "Find and replace (⌘F)", null, props.onFind)}
         {button("↶", "Undo (⌘Z)", null, () => chain().undo().run(), "", !state.canUndo)}
         {button("↷", "Redo (⌘⇧Z)", null, () => chain().redo().run(), "", !state.canRedo)}
       </div>

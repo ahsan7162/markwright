@@ -35,7 +35,7 @@ function edgeLetter(src: string, before: MarkdownToken | undefined): { raw: stri
 }
 
 /** The character an entity stands for. The browser knows the 2,000 names. */
-function entityCharacter(raw: string): string {
+export function entityCharacter(raw: string): string {
   if (raw.startsWith("\\")) return raw.slice(1);
   if (typeof document === "undefined") return raw;
   const area = document.createElement("textarea");

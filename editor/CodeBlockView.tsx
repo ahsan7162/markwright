@@ -44,7 +44,7 @@ class CodeBlockNodeView implements NodeView {
   readonly contentDOM = element("code");
   private readonly bar = element("div", { class: "bbmd-code-bar", contenteditable: "false" });
   private readonly picker = element("select", { "aria-label": "Code language" });
-  private readonly toggle = element("button", { type: "button" });
+  private readonly toggle = element("button", { type: "button", class: "bbmd-diagram-edit" });
   private readonly copy = element("button", { type: "button" }, "Copy");
   private readonly pre = element("pre");
   private readonly diagramBox = element("div", { class: "bbmd-diagram", contenteditable: "false" });
