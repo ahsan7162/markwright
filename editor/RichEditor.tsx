@@ -23,6 +23,7 @@ import { anchorAt, CatalogMenu, detectSlash, LinkBubble, NoteForm, SelectionBar,
 import { EXTERNAL, findSpot, isBroad, NotePlaces, placeNotes, placesOf, setPlaces, spotOf, WRITING } from "./notes";
 import { bringIn, CHOICES, clearAll, clearChanges, crossing, currentChange, dropSettled, goToChange, keepChanges, kindOf, markChanges, markClashes, markSuggestions, OutsideChanges, outsideChanges, readBlocksAgain, replaceDifference, stepGoingOn, waiting, withoutChanges, type Kind } from "./outside-changes";
 import { applySteps, threeWay } from "./three-way";
+import { markTicked, Progress } from "./progress";
 import { Toolbar } from "./Toolbar";
 
 /**
@@ -167,7 +168,7 @@ export function RichEditor(props: RichEditorProps) {
 
   // Built once per mount: the node view and image resolver never change the schema.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const extensions = useMemo(() => [...createExtensions({ codeBlockView, resolveImageSrc: props.resolveImageSrc, placeholder: props.compact ? "Empty document" : undefined }), OutsideChanges.configure({ readAgain: (doc) => reread.current(doc), onSettled: (...args) => onSettled.current(...args) }), NotePlaces, AuthorLines], []);
+  const extensions = useMemo(() => [...createExtensions({ codeBlockView, resolveImageSrc: props.resolveImageSrc, placeholder: props.compact ? "Empty document" : undefined }), OutsideChanges.configure({ readAgain: (doc) => reread.current(doc), onSettled: (...args) => onSettled.current(...args) }), NotePlaces, AuthorLines, Progress], []);
 
   const itemsFor = (current: Menu) => filterCatalog(current.kind === "slash" ? current.query : "");
 
@@ -511,6 +512,7 @@ export function RichEditor(props: RichEditorProps) {
         } else if (!differs) return true;
         else if (before) markChanges(tr, before);
         else if (kindOf(editor.state) !== "outside") clearChanges(tr, editor.state); // to be placed again
+        if (how === "outside") markTicked(tr, doc);
         if (how && differs) bringIn(editor.view, tr);
         else editor.view.dispatch(tr.setMeta("addToHistory", false));
         if (chosen) latest.current.suggest(editor);
@@ -543,6 +545,7 @@ export function RichEditor(props: RichEditorProps) {
         readBlocksAgain(tr, reread.current(tr.doc));
         setFrontMatter(to!.frontMatter);
         if (!live.current.compact) markChanges(tr, withoutChanges(state));
+        if (tr.docChanged) markTicked(tr, state.doc);
         if (tr.docChanged) bringIn(editor.view, tr);
         else editor.view.dispatch(tr);
         latest.current.suggest(editor);

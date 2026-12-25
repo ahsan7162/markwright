@@ -12,6 +12,7 @@
 - Autosave runs 800 ms after you stop typing, and ⌘S saves at once. The header then says what changed ("Saved: 1 line changed"); click it to see the change, or all changes since you opened the file.
 - Prefer to save by hand? Turn **Save automatically** off in the plugin's settings. A file then changes only when you press **Save** or ⌘S, and **Discard** throws unsaved changes away.
 - **History** (the clock in the header) lists earlier versions of the file, yours and those agents wrote while it was open. Compare one with the file as it is now, and go back to it. Versions stay on the machine that runs bb, for up to 30 days.
+- Headings show how much of their checklist is done ("7 of 12 done"), and a box lights up for a moment when an agent ticks it.
 - **Who changed what** shows a line beside each block or list item: blue where you changed it last, green where something outside Markwright did. Point at it to see when.
 - Every save is read back first. A change Markdown can't hold exactly isn't written until you choose: **Undo**, **Edit source** or **Save anyway**.
 - Every write checks the file's hash first. If an agent changed the file while you had unsaved edits, both are kept. Only where you both changed the same block are you asked, with **Keep mine** and **Use theirs** on each. If you have no unsaved edits, the agent's change appears in place without moving your cursor.

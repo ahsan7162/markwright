@@ -120,6 +120,10 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
   Where Markdown can't read that style, such as `_` inside a word, it uses the usual one.
 - Bare links (`https://…`, `<https://…>`) stay bare, and in a file that mixes Windows and
   Unix line endings each line keeps its own.
+- A heading with a checklist below it shows **how much is done**: a bar and "7 of 12 done". It counts every
+  box up to the next heading of its level or a higher one, so the title counts the whole plan. When an
+  agent ticks a box, its line lights up for 2 seconds, in a card in the chat too. Numbered items (`1. [ ]`) aren't
+  checkboxes here, so they don't count.
 - **Who changed what** (a button under **History**) shows a line beside each block, or item of a list:
   one blue line where you changed it last, two green ones where something outside Markwright did, also
   while the file was closed, if **History** had a version of it by then. Point at a block to see when. It comes from the versions in **History**, so

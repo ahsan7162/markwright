@@ -18,6 +18,23 @@
 .bbmd-prose h3 { font-size: 1.2em; }
 .bbmd-prose h4 { font-size: 1.05em; }
 .bbmd-prose h5, .bbmd-prose h6 { font-size: 0.95em; color: var(--muted-foreground); }
+/* How much of the checklists below a heading is done (progress.ts): a bar, and the words after it. */
+.bbmd-prose .bbmd-progress::after {
+  content: attr(data-progress);
+  display: block;
+  padding-left: 128px;
+  font: 400 12px/20px var(--font-sans, system-ui, sans-serif);
+  color: var(--muted-foreground);
+  background:
+    linear-gradient(var(--primary), var(--primary)) 0 50% / calc(120px * var(--bbmd-done)) 4px no-repeat,
+    linear-gradient(var(--border), var(--border)) 0 50% / 120px 4px no-repeat;
+}
+/* A box another program ticked: strong at first, then what is there. */
+.bbmd-ticked { animation: bbmd-ticked 2s ease-out; }
+@keyframes bbmd-ticked { from, 25% { background-color: color-mix(in srgb, #3fb950 45%, transparent); } }
+@media (prefers-reduced-motion: reduce) {
+  .bbmd-ticked { animation: none; background-color: color-mix(in srgb, #3fb950 30%, transparent); }
+}
 .bbmd-prose a { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; cursor: text; }
 .bbmd-prose.bbmd-mod a { cursor: pointer; }
 .bbmd-prose ul, .bbmd-prose ol { padding-left: 1.5em; }
@@ -87,6 +104,7 @@
    what sticks out of a block (list numbers, outlines) visible. */
 .bbmd-long > :not(hr) { content-visibility: auto; contain-intrinsic-size: auto 80px; overflow-clip-margin: 2em; }
 .bbmd-long > :is(h1, h2, h3, h4, h5, h6) { contain-intrinsic-size: auto 1.3em; }
+.bbmd-long > .bbmd-progress { contain-intrinsic-size: auto calc(1.3em + 20px); }
 .bbmd-long > :is(ul, ol) { contain-intrinsic-size: auto 200px; }
 .bbmd-long > ul[data-type="taskList"], .bbmd-long > .tableWrapper { contain-intrinsic-size: auto 300px; }
 .bbmd-long > .bbmd-code { contain-intrinsic-size: auto 140px; }

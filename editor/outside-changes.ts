@@ -333,7 +333,7 @@ function followLoosely(change: Change, tr: Transaction): Change | null {
 }
 
 /** Typing inside one paragraph: the marks only move. */
-function isTyping(tr: Transaction): boolean {
+export function isTyping(tr: Transaction): boolean {
   const step = tr.steps[0];
   if (tr.steps.length !== 1 || !(step instanceof ReplaceStep) || step.slice.openStart || step.slice.openEnd) return false;
   const $from = tr.before.resolve(step.from);
