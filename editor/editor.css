@@ -222,6 +222,18 @@
 .bbmd-gutter[hidden] { display: none; }
 .bbmd-callout-marker { font-size: 0.78em; font-weight: 700; letter-spacing: 0.04em; color: var(--bbmd-callout); }
 
+/* DONE, TODO, PASS, FAIL, ✅ ❌ (status.ts). A shadow takes no room, so the line doesn't move when the last letter is typed. */
+.bbmd-status {
+  color: color-mix(in srgb, var(--bbmd-status) 50%, var(--foreground));
+  background: color-mix(in srgb, var(--bbmd-status) 16%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--bbmd-status) 16%, transparent);
+  border-radius: 2px;
+}
+.bbmd-status-done { --bbmd-status: #3fb950; }
+.bbmd-status-failed { --bbmd-status: #f85149; }
+.bbmd-status-todo { --bbmd-status: #d29922; }
+.bbmd-status-doing { --bbmd-status: #388bfd; }
+
 /* The text a note of the user is on. */
 .bbmd-prose .bbmd-note { background: color-mix(in srgb, #d29922 16%, transparent); box-shadow: 0 2px 0 #d29922; }
 

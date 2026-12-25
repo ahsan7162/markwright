@@ -124,6 +124,9 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
   box up to the next heading of its level or a higher one, so the title counts the whole plan. When an
   agent ticks a box, its line lights up for 2 seconds, in a card in the chat too. Numbered items (`1. [ ]`) aren't
   checkboxes here, so they don't count.
+- **Status words** show as colored labels: DONE, PASS, PASSED and ✅ in green, FAIL, FAILED, BLOCKED and ❌
+  in red, TODO in amber, WIP and IN PROGRESS in blue. Only in capitals, and not in code. The text in the
+  file stays as it is.
 - **Who changed what** (a button under **History**) shows a line beside each block, or item of a list:
   one blue line where you changed it last, two green ones where something outside Markwright did, also
   while the file was closed, if **History** had a version of it by then. Point at a block to see when. It comes from the versions in **History**, so
