@@ -26,7 +26,10 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
   - eight Mermaid diagram starters (flowchart, sequence, class, state, ER, Gantt, pie, mind map)
   - five GitHub callouts (Note, Tip, Important, Warning, Caution)
   - images
-  - eleven document templates (README, meeting notes, ADR, PRD, RFC, changelog, bug report, runbook, PR description, postmortem, weekly status)
+  - seventeen document templates: README, meeting notes, ADR, PRD, RFC, changelog, bug report, runbook,
+    PR description, postmortem, weekly status, and for agents `AGENTS.md`, a skill, a Cursor rule and a spec
+    in three files (requirements, design, tasks). The skill and the Cursor rule have fields that only work at the
+    top of a file, so they are offered for an empty file only. Fill the fields in under **Source**
 - **Format** with the toolbar or the bubble that appears over a selection:
   - ⌘B bold, ⌘I italic, ⌘⇧X strikethrough, ⌘E inline code
   - ⌘K link, ⌘\\ clear formatting, ⌘⌥1–6 headings

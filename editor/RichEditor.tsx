@@ -2,13 +2,13 @@ import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "rea
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import type { Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import { isHistoryTransaction } from "@tiptap/pm/history";
-import { NodeSelection, SelectionRange, type EditorState } from "@tiptap/pm/state";
+import { isHistoryTransaction, undoDepth } from "@tiptap/pm/history";
+import { NodeSelection, SelectionRange, type EditorState, type Transaction } from "@tiptap/pm/state";
 import type { EditorProps } from "@tiptap/pm/view";
 import { adoptBaseline, createCodec, earlierThan, openDocument, readAgain, saveWithProof, saveWithRemoteProof, unprovenText, type Baseline, type Editable, type MarkdownCodec, type Saved } from "../fidelity/document";
 import { quoteOf, type Quote } from "../fidelity/quote";
 import { createProver, type Prover } from "../fidelity/proof-client";
-import { DOCUMENT_TEMPLATES, fillTemplate } from "../templates/documents";
+import { DOCUMENT_TEMPLATES, fillTemplate, type DocumentTemplate } from "../templates/documents";
 import type { Writer } from "../opener/document-session";
 import type { NewNote, Note } from "../notes/store";
 import type { Suggestion } from "../suggestions/store";
@@ -112,6 +112,8 @@ export function RichEditor(props: RichEditorProps) {
   const { opened } = props;
   const [frontMatter, setFrontMatter] = useState(opened.frontMatter);
   const fidelity = useRef<{ codec: MarkdownCodec; baseline: Baseline } | null>(null);
+  /** The fields a template put at the top, and how many steps ⌘Z had once it was in. */
+  const filled = useRef<{ fields: string; depth: number } | null>(null);
   // The last text a save produced, with the parse its proof made, and what it was made from.
   const lastSave = useRef<(Saved & { doc: PMNode; baseline: Baseline }) | null>(null);
   // Proves saves in a Web Worker; without one, saves prove here.
@@ -234,6 +236,7 @@ export function RichEditor(props: RichEditorProps) {
     onUpdate: ({ editor: updated, transaction }) => {
       if (!transaction.getMeta(EXTERNAL)) live.current.onDirty();
       if (!isHistoryTransaction(transaction)) live.current.onOutsideUndone?.(false);
+      followTemplate(updated, transaction);
       // The first edit starts copying the document to the proof worker, in idle time.
       if (fidelity.current) prover.current?.warm(updated.state.doc);
       updateSlash(updated);
@@ -258,6 +261,38 @@ export function RichEditor(props: RichEditorProps) {
       if (menuRef.current) setMenu(null);
     },
   });
+
+  function putFields(fields: string) {
+    const own = fidelity.current!;
+    own.baseline = { ...own.baseline, lead: fields ? "\n" : "", parts: { ...own.baseline.parts, frontMatter: fields } };
+    setFrontMatter(fields);
+  }
+
+  function startFrom({ frontMatter: fields = "", markdown }: DocumentTemplate) {
+    const own = fidelity.current;
+    if (!editor || !own) return;
+    const now = own.baseline.parts.frontMatter;
+    editor.commands.setContent({ type: "doc", content: markdownNodes(editor, fillTemplate(markdown)) });
+    // Never over the user's own fields.
+    if (!now || now === filled.current?.fields) {
+      filled.current = fields ? { fields, depth: undoDepth(editor.state) } : null;
+      if (fields !== now) putFields(fields);
+    }
+    live.current.onDirty();
+    editor.commands.focus("start");
+  }
+
+  /** Fields aren't in the document, so ⌘Z and ⇧⌘Z don't reach those of a template. */
+  function followTemplate({ state, isEmpty }: Editor, transaction: Transaction) {
+    if (!filled.current) return;
+    const { fields, depth } = filled.current;
+    const now = fidelity.current!.baseline.parts.frontMatter;
+    const [there, isIn] = [now === fields, undoDepth(state) >= depth];
+    if (isHistoryTransaction(transaction) && (there || !now)) {
+      if (there && !isIn && isEmpty) putFields("");
+      else if (!there && isIn) putFields(fields);
+    } else if (!there) filled.current = null; // changed outside, or the user went on without it
+  }
 
   /** Show what is suggested, once no change from outside waits. Safe to call at any time. */
   function suggest(current: Editor) {
@@ -589,7 +624,10 @@ export function RichEditor(props: RichEditorProps) {
         // Re-baseline on the written text. Only new or edited blocks are parsed and
         // checked again; the whole-body parse is the one the save's proof just made.
         const reopened = openDocument(text, own.codec, { previous: own.baseline, parsed: last?.text === text ? last.proof : null, doc: last?.doc });
-        if (reopened.ok) own.baseline = { ...reopened.baseline, earlier: own.baseline.earlier, suggested: own.baseline.suggested };
+        if (!reopened.ok) return;
+        const { frontMatter: fields } = own.baseline.parts;
+        own.baseline = { ...reopened.baseline, earlier: own.baseline.earlier, suggested: own.baseline.suggested };
+        if (fields !== reopened.frontMatter) putFields(fields); // a template came or went while it was being written
       },
     };
     // The writer stays registered after unmount so a closing tab can still flush its text.
@@ -724,9 +762,10 @@ export function RichEditor(props: RichEditorProps) {
       ) : null}
 
       {frontMatter ? (
-        <details className={compact ? "px-4 pt-3 text-xs" : "mx-auto mt-4 max-w-3xl px-12 text-sm"}>
+        <details open={frontMatter === filled.current?.fields} className={compact ? "px-4 pt-3 text-xs" : "mx-auto mt-4 max-w-3xl px-12 text-sm"}>
           <summary className="cursor-pointer select-none text-muted-foreground">Properties (front matter, read-only)</summary>
           <pre className="mt-2 overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs">{frontMatter.trimEnd()}</pre>
+          {frontMatter === filled.current?.fields ? <p className="mt-2 text-muted-foreground">Fill these in under Source, at the top right.</p> : null}
         </details>
       ) : null}
 
@@ -738,11 +777,7 @@ export function RichEditor(props: RichEditorProps) {
               <button
                 key={template.id}
                 type="button"
-                onClick={() => {
-                  editor.commands.setContent({ type: "doc", content: markdownNodes(editor, fillTemplate(template.markdown)) });
-                  live.current.onDirty();
-                  editor.commands.focus("start");
-                }}
+                onClick={() => startFrom(template)}
                 className="rounded-md border border-border px-3 py-2 text-left hover:bg-state-hover"
               >
                 <div className="text-sm font-medium">{template.label}</div>

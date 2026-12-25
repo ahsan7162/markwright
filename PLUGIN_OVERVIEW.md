@@ -2,7 +2,7 @@
 
 - **A rich editor for every Markdown file.** `.md`, `.markdown` and `.mdc` files open in the side panel as a formatted document, with a toolbar and a bubble over any selection for bold, italic, strikethrough, code and links.
 - **A `/` menu and a `+` button for every block.** Insert headings, quotes, dividers, bulleted, numbered and check lists, tables, code blocks, images, five GitHub callouts (Note, Tip, Important, Warning, Caution) and eight Mermaid diagram starters. Type to filter: `/todo`, `/diagram`, `/warn`.
-- **Eleven document templates.** An empty file offers README, meeting notes, ADR, PRD, RFC, changelog entry, bug report, runbook, PR description, incident postmortem and weekly status. Any template can also be inserted at the cursor.
+- **Seventeen document templates.** An empty file offers README, meeting notes, ADR, PRD, RFC, changelog entry, bug report, runbook, PR description, incident postmortem and weekly status, and for agents `AGENTS.md`, a skill, a Cursor rule and a spec in three files (requirements, design, tasks). All but the skill and the Cursor rule can also be inserted at the cursor.
 - **Live Mermaid diagrams.** A `mermaid` block renders as a diagram through bb's own renderer. **Edit diagram** shows the source, and the diagram follows as you type.
 - **Tables you can type into.** Tab moves between cells, Tab in the last cell adds a row, and a table toolbar adds or removes rows and columns.
 

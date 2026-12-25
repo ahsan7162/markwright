@@ -6,6 +6,8 @@ export interface DocumentTemplate {
   id: string;
   label: string;
   description: string;
+  /** Fields for the top of the file. One with fields can only start a file. */
+  frontMatter?: string;
   markdown: string;
 }
 
@@ -300,6 +302,214 @@ flowchart LR
 
 > [!WARNING]
 >
+`,
+  },
+  {
+    id: "agents",
+    label: "AGENTS.md",
+    description: "Instructions for coding agents: commands, style, limits",
+    markdown: `# Project name
+
+What this project is and who uses it, in one or two sentences.
+
+## Commands
+
+- Install: \`npm install\`
+- Run: \`npm run dev\`
+- Test: \`npm test\`
+- Check before you finish: \`npm run lint\`
+
+## Where things are
+
+| Folder | What is in it |
+| --- | --- |
+| \`src/\` |  |
+| \`test/\` |  |
+
+## Code style
+
+-
+
+## Tests
+
+-
+
+## Limits
+
+- Never commit secrets or \`.env\` files.
+- Ask before you add a dependency.
+
+## Pull requests
+
+-
+`,
+  },
+  {
+    id: "skill",
+    label: "Agent skill (SKILL.md)",
+    description: "Name and description, steps, rules, example",
+    frontMatter: `---
+name: # the same as its folder, such as my-skill
+description: # what it does, and when to use it
+---
+`,
+    markdown: `# Skill name
+
+What this skill gets done, in one sentence.
+
+## Steps
+
+1. …
+2. …
+3. Check the result: …
+
+## Rules
+
+- Always …
+- Never …
+
+## Example
+
+**Request:** …
+
+**Result:** …
+`,
+  },
+  {
+    id: "cursor-rule",
+    label: "Cursor rule (.mdc)",
+    description: "When it applies, do and don't, example",
+    frontMatter: `---
+description:
+globs:
+alwaysApply: false
+---
+`,
+    markdown: `# Rule name
+
+What this rule is for, in one sentence.
+
+- Do …
+- Don't …
+
+## Example
+
+\`\`\`ts
+// Good
+
+// Bad
+\`\`\`
+`,
+  },
+  {
+    id: "spec-requirements",
+    label: "Spec: requirements",
+    description: "requirements.md: what is needed, and how to check it",
+    markdown: `# Requirements: Feature name
+
+**Status:** Draft · **Date:** {{date}} · **Next:** [Design](design.md)
+
+## Goal
+
+Who needs this, and what it changes for them.
+
+## Requirements
+
+### R1: Short name
+
+As a …, I want …, so that …
+
+- When …, the system shall …
+- If …, the system shall …
+
+### R2: Short name
+
+As a …, I want …, so that …
+
+- When …, the system shall …
+
+## Out of scope
+
+-
+
+## Open questions
+
+- [ ]
+`,
+  },
+  {
+    id: "spec-design",
+    label: "Spec: design",
+    description: "design.md: how it works, what changes, what can go wrong",
+    markdown: `# Design: Feature name
+
+**Status:** Draft · **Date:** {{date}} · **For:** [Requirements](requirements.md) · **Next:** [Tasks](tasks.md)
+
+## Summary
+
+## How it works
+
+\`\`\`mermaid
+flowchart LR
+  User --> API --> Store
+\`\`\`
+
+## What changes
+
+| Part | Change | Requirement |
+| --- | --- | --- |
+|  |  | R1 |
+
+## Data
+
+## When something goes wrong
+
+| Case | What happens |
+| --- | --- |
+|  |  |
+
+## Tests
+
+-
+
+## Decisions
+
+| Decision | Why | Instead of |
+| --- | --- | --- |
+|  |  |  |
+`,
+  },
+  {
+    id: "spec-tasks",
+    label: "Spec: tasks",
+    description: "tasks.md: a checklist an agent can work through",
+    markdown: `# Tasks: Feature name
+
+**For:** [Requirements](requirements.md) · [Design](design.md)
+
+> [!NOTE]
+> Do one task at a time, in this order. Tick it once its check passes.
+
+## Prepare
+
+- [ ] Task (R1)
+  - Files:
+  - Check:
+
+## Build
+
+- [ ] Task (R1)
+  - Files:
+  - Check:
+- [ ] Task (R2)
+  - Files:
+  - Check:
+
+## Finish
+
+- [ ] All tests pass
+- [ ] The docs are up to date
+- [ ] Every requirement was checked
 `,
   },
 ];

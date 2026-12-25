@@ -107,7 +107,8 @@ export const CATALOG: CatalogItem[] = [
       if (url) e.chain().focus().setImage({ src: url, alt: "" }).run();
     },
   },
-  ...DOCUMENT_TEMPLATES.map<CatalogItem>((template) => ({
+  // Fields work only at the top of a file, so a template with fields is only offered for an empty one.
+  ...DOCUMENT_TEMPLATES.filter(({ frontMatter }) => !frontMatter).map<CatalogItem>((template) => ({
     id: `template-${template.id}`,
     label: template.label,
     glyph: "▤",
