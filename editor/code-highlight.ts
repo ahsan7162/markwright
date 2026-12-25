@@ -13,6 +13,7 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { createLowlight, type LanguageFn } from "lowlight";
+import { treeOf } from "./tree";
 import { written } from "./written";
 
 interface Grammar {
@@ -99,6 +100,9 @@ export function grammarsSettled(): Promise<void> {
   return Promise.all(loads.values()).then(() => undefined);
 }
 
+/** What a block of plain text may be called. */
+const PLAIN = new Set(["text", "txt", "plaintext", "tree"]);
+
 interface Hast {
   value?: string;
   children?: Hast[];
@@ -107,11 +111,13 @@ interface Hast {
 
 /**
  * The decorations for the code block `node` at `pos`: its language's colours, or a guess
- * when it has none. Null while a grammar it needs is loading (asking for it is a side effect).
+ * when it has none. A folder tree is drawn as one (./tree.ts). Null while a grammar it needs is loading (asking for it is a side effect).
  */
 export function highlightBlock(node: PMNode, pos: number): Decoration[] | null {
   const code = node.textContent;
   const language = (node.attrs.language as string | null) || null;
+  const folders = !language || PLAIN.has(language) ? treeOf(code) : null;
+  if (folders) return [Decoration.node(pos, pos + node.nodeSize, { class: "bbmd-tree" }), ...folders.map(({ from, to, ...attrs }) => Decoration.inline(pos + 1 + from, pos + 1 + to, attrs))];
   let tree;
   if (language && lowlight.registered(language)) {
     tree = lowlight.highlight(language, code);

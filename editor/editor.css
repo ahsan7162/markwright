@@ -187,6 +187,30 @@
 .bbmd-prose .hljs-deletion { color: #e45649; }
 .bbmd-prose .hljs-addition { color: #50a14f; }
 
+/* A folder tree in a code block (tree.ts). The lines are drawn in the place of their characters, over the whole
+   height of the row, so they join. Every name has room for an icon, so what is lined up stays so. */
+.bbmd-prose .bbmd-tree pre { white-space: pre; } /* a long comment on a row of its own would cut the lines */
+.bbmd-tree-line, .bbmd-tree-fork, .bbmd-tree-end {
+  --bbmd-line: linear-gradient(var(--muted-foreground), var(--muted-foreground));
+  color: transparent;
+  padding-block: 0.22em;
+}
+.bbmd-tree-line { background: var(--bbmd-line) 0.5ch 0 / 1px 100% no-repeat; }
+.bbmd-tree-fork { background: var(--bbmd-line) 0.5ch 0 / 1px 100% no-repeat, var(--bbmd-line) 0.5ch 50% / calc(100% - 0.7ch) 1px no-repeat; }
+.bbmd-tree-end { background: var(--bbmd-line) 0.5ch 0 / 1px 50% no-repeat, var(--bbmd-line) 0.5ch 50% / calc(100% - 0.7ch) 1px no-repeat; }
+.bbmd-tree-icon::before {
+  content: "";
+  display: inline-block;
+  width: 1.1em;
+  height: 1.1em;
+  margin-right: 0.4em;
+  vertical-align: -0.2em;
+}
+.bbmd-tree-folder::before { background: var(--primary); clip-path: polygon(0 14%, 38% 14%, 50% 28%, 100% 28%, 100% 88%, 0 88%); }
+.bbmd-tree-file::before { background: var(--muted-foreground); opacity: 0.7; clip-path: polygon(16% 4%, 58% 4%, 84% 30%, 84% 96%, 16% 96%); }
+.bbmd-tree-name { font-weight: 600; }
+.bbmd-tree-comment { color: var(--muted-foreground); }
+
 /* Menus (slash, insert) */
 .bbmd-menu {
   min-width: 240px;
