@@ -32,6 +32,11 @@ export const historyContract = defineRpcContract({
   /** Newest first. */
   history_list: { input: z.object(fileKey), output: z.array(versionSchema) },
   history_get: { input: z.object({ id: z.number() }), output: z.object({ text: z.string().nullable() }) },
+  /** `text`: the file as it is now. */
+  history_authors: {
+    input: z.object({ ...fileKey, text: z.string() }),
+    output: z.object({ lines: z.array(z.number()), changes: z.array(z.object({ who: z.enum(["you", "outside"]), at: z.number(), after: z.boolean() })) }),
+  },
 });
 export type HistoryContract = typeof historyContract;
 
@@ -69,7 +74,9 @@ export function registerHistory(bb: BbPluginApi) {
         if (last?.text === text) return false;
         if (before && db.prepare("SELECT 1 FROM versions WHERE host = ? AND path = ? AND text = ?").get(host, path, text)) return false;
         // From the first save, not the latest, or someone who keeps typing would have one version all day.
-        if (last && kind === "you" && last.kind === "you" && now - last.started < MERGE_MS && last.text.length - text.length < BIG_CUT) {
+        const goesOn = last && kind === "you" && last.kind === "you" && now - last.started < MERGE_MS && last.text.length - text.length < BIG_CUT;
+        // Nor a text the user went back to: ./authors.ts tells by it who wrote what is there again.
+        if (goesOn && !db.prepare("SELECT 1 FROM versions WHERE host = ? AND path = ? AND text = ? AND id < ?").get(host, path, last.text, last.id)) {
           db.prepare("UPDATE versions SET at = ?, text = ? WHERE id = ?").run(now, text, last.id);
           return true;
         }
@@ -92,6 +99,12 @@ export function registerHistory(bb: BbPluginApi) {
       return db.prepare("SELECT id, at, kind FROM versions WHERE host = ? AND path = ? ORDER BY id DESC").all(host, path) as Version[];
     },
     history_get: ({ id }) => ({ text: (database().prepare("SELECT text FROM versions WHERE id = ?").pluck().get(id) as string | undefined) ?? null }),
+    history_authors: async ({ host, path, text }) => {
+      const { authorsOf } = await import("./authors"); // brings the parser with it: only when it is needed
+      const db = database();
+      expire(db);
+      return authorsOf(db.prepare("SELECT kind, at, text FROM versions WHERE host = ? AND path = ? AND kind != 'unsaved' ORDER BY id").all(host, path) as Parameters<typeof authorsOf>[0], text);
+    },
   });
   return database;
 }

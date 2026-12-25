@@ -849,6 +849,8 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     draftKept,
     held,
     history,
+    /** Once the history has all that was sent to it. */
+    kept: () => keeping.current,
     writer,
     look,
     fileChanged,

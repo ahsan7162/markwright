@@ -123,6 +123,7 @@
   border-radius: 0 var(--radius) var(--radius) 0;
   padding: 0.5em 0.9em;
   background: color-mix(in srgb, var(--bbmd-callout) 8%, transparent);
+  --bbmd-beside: color-mix(in srgb, var(--bbmd-callout) 8%, var(--background));
   border-left-color: var(--bbmd-callout);
 }
 .bbmd-callout-note { --bbmd-callout: #2f81f7; }
@@ -205,6 +206,15 @@
 
 /* The text a note of the user is on. */
 .bbmd-prose .bbmd-note { background: color-mix(in srgb, #d29922 16%, transparent); box-shadow: 0 2px 0 #d29922; }
+
+/* Who changed a block last (authors.ts): one line for the user, two for others, so it doesn't take color to
+   tell. A change that still waits has its own line there. */
+.bbmd-by-you { box-shadow: -4px 0 0 var(--bbmd-beside, var(--background)), -6px 0 0 #388bfd; }
+.bbmd-by-outside { box-shadow: -3px 0 0 var(--bbmd-beside, var(--background)), -4.5px 0 0 #3fb950, -6px 0 0 var(--bbmd-beside, var(--background)), -7.5px 0 0 #3fb950; }
+/* Closer, or it covers the dot of "1." */
+ol > li > .bbmd-by-you { box-shadow: -1px 0 0 var(--bbmd-beside, var(--background)), -3px 0 0 #388bfd; }
+ol > li > .bbmd-by-outside { box-shadow: -1px 0 0 var(--bbmd-beside, var(--background)), -2px 0 0 #3fb950, -3px 0 0 var(--bbmd-beside, var(--background)), -4px 0 0 #3fb950; }
+.bbmd-prose :is(.bbmd-new, .bbmd-mine, .bbmd-old) :is(.bbmd-by-you, .bbmd-by-outside) { box-shadow: none; }
 
 /* What another program changed or suggests (outside-changes.ts): green is new, faded red is old. A line
    beside it and struck-through text say the same without color. */

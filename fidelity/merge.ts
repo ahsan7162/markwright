@@ -24,6 +24,8 @@ export interface MergeTools {
 type Line = number | string;
 
 const LISTS = new Set(["bulletList", "orderedList", "taskList"]);
+/** What holds other blocks. */
+export const HAS_ITEMS = new Set([...LISTS, "listItem", "taskItem", "blockquote"]);
 const BULLET = /^(\s*)([-+*]|(\d+)[.)])(\s*)/;
 const PIPE = /(?<!\\)\|/;
 
@@ -74,10 +76,64 @@ function merge(source: string, before: Block, after: Block, tools: MergeTools, n
 
 function mergeQuote(source: string, before: PMNode, after: PMNode, tools: MergeTools): Line[] | null {
   const lines = source.split("\n");
-  const text = lines.map((line) => line.replace(/^ {0,3}> ?/, ""));
+  const text = withoutQuote(lines);
   if (lines.some((line, i) => line === text[i])) return null; // a wrapped line without its `>`
   return mergeBlocks(text.join("\n"), before, after, tools)?.map((line) => (typeof line === "number" ? line : `> ${line}`.trimEnd())) ?? null;
 }
+
+/** The blocks in `text`, each with its first line. */
+function readBlocks(text: string, lex: MergeTools["lex"]): { start: number; source: string }[] {
+  const blocks: { start: number; source: string }[] = [];
+  let line = 0;
+  for (const { type, raw } of lex(text)) {
+    const gap = type === "space" ? raw : (LEADING_BLANK_LINES.exec(raw)?.[0] ?? "");
+    if (gap.length < raw.length) blocks.push({ start: line + gap.split("\n").length - 1, source: blockSource(raw) });
+    line += raw.split("\n").length - 1;
+  }
+  return blocks;
+}
+
+/** A block that holds no others, or a whole table. */
+export interface Part {
+  node: PMNode;
+  /** Where it is, in the document or in a node. */
+  at: number;
+  /** Its checkbox, when it is the first of a checklist item. */
+  checked: boolean | null;
+}
+
+/** The parts of these blocks, item by item in lists. `at`: where the first block is. */
+export function partsOf(nodes: readonly PMNode[], at = 0, item: PMNode | null = null): Part[] {
+  return nodes.flatMap((node, i) => {
+    const start = at;
+    at += node.nodeSize;
+    if (HAS_ITEMS.has(node.type.name)) return partsOf(node.children, start + 1, node);
+    return { node, at: start, checked: i === 0 && item?.type.name === "taskItem" ? Boolean(item.attrs.checked) : null };
+  });
+}
+
+/** The first and last lines of each part of `block` in its source, in the order of partsOf. Where the source can't be told apart, those of all of it. */
+export function linesOf(source: string, block: Block, lex: MergeTools["lex"]): [number, number][] {
+  const type = block[0]!.type.name;
+  const below = (start: number) => ([from, to]: [number, number]): [number, number] => [start + from, start + to];
+  const within = (text: string, node: PMNode): [number, number][] => {
+    const [blocks, nodes] = [readBlocks(text, lex), toBlocks(node.children)];
+    // An item that starts with another block than text has an empty paragraph there.
+    const empty = nodes.length === blocks.length + 1 && nodes[0]![0]!.childCount === 0;
+    if (empty) nodes.shift();
+    const all = text.split("\n").length - 1;
+    if (nodes.length !== blocks.length) return partsOf(node.children).map(() => [0, all]);
+    return [...(empty ? [[0, 0] as [number, number]] : []), ...nodes.flatMap((each, i) => linesOf(blocks[i]!.source, each, lex).map(below(blocks[i]!.start)))];
+  };
+  if (LISTS.has(type)) {
+    const items = readItems(source, lex);
+    const nodes = block.flatMap((list) => list.children);
+    if (items?.length === nodes.length) return items.flatMap((item, i) => within(item.text.join("\n"), nodes[i]!).map(below(item.start)));
+  } else if (type === "blockquote") return within(withoutQuote(source.split("\n")).join("\n"), block[0]!);
+  return partsOf(block).map(() => [0, source.split("\n").length - 1]);
+}
+
+const withoutQuote = (lines: readonly string[]) => lines.map((line) => line.replace(/^ {0,3}> ?/, ""));
 
 /** matchNodes, with the changed children between two equal ones paired in order. `same`: it isn't changed. */
 function pair(before: readonly PMNode[], after: readonly PMNode[], tools: MergeTools): { at: number; same: boolean }[] {
@@ -110,13 +166,7 @@ function keepEnds(lines: readonly string[], fresh: readonly string[]): Line[] {
  */
 function mergeBlocks(text: string, before: PMNode, after: PMNode, tools: MergeTools): Line[] | null {
   let [old, now] = [toBlocks(before.children), toBlocks(after.children)];
-  const blocks: { start: number; source: string }[] = [];
-  let line = 0;
-  for (const { type, raw } of tools.lex(text)) {
-    const gap = type === "space" ? raw : (LEADING_BLANK_LINES.exec(raw)?.[0] ?? "");
-    if (gap.length < raw.length) blocks.push({ start: line + gap.split("\n").length - 1, source: blockSource(raw) });
-    line += raw.split("\n").length - 1;
-  }
+  const blocks = readBlocks(text, tools.lex);
   // An item that starts with another block than text has an empty paragraph there.
   if (old.length === blocks.length + 1 && old[0]![0]!.childCount === 0 && now[0] && isEqual(old[0]!, now[0])) [old, now] = [old.slice(1), now.slice(1)];
   if (old.length !== blocks.length || now.length === 0) return null;
@@ -147,8 +197,8 @@ interface Item {
   number: number;
 }
 
-function readItems(source: string, tools: MergeTools): Item[] | null {
-  const tokens = tools.lex(source);
+function readItems(source: string, lex: MergeTools["lex"]): Item[] | null {
+  const tokens = lex(source);
   if (tokens.length !== 1 || !tokens[0]!.items) return null;
   let start = 0;
   const items: Item[] = [];
@@ -165,7 +215,7 @@ function readItems(source: string, tools: MergeTools): Item[] | null {
 }
 
 function mergeList(source: string, before: Block, after: Block, tools: MergeTools, nested: boolean): Line[] | null {
-  const items = readItems(source, tools);
+  const items = readItems(source, tools.lex);
   const old = before.flatMap((list) => list.children);
   const now = after.flatMap((list) => list.children.map((node) => ({ node, list })));
   if (!items || items.length !== old.length) return null;

@@ -14,6 +14,7 @@ import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { withAddresses } from "../fidelity/addresses";
 import { isBroad } from "./notes";
 import { blockKey, contentNodes, isContent, matchNodes, type Matchable } from "../fidelity/document";
+import { HAS_ITEMS } from "../fidelity/merge";
 
 /** [from, to) in the document now stands where `old` was. Of a suggestion: where `old` would go. */
 export interface Change {
@@ -64,7 +65,7 @@ const compared = (nodes: readonly PMNode[], same: Same): Compared[] =>
 
 const looks = new WeakMap<PMNode, string>();
 /** Blocks that differ only in what a reader doesn't see, such as `*` or `-` for a bullet, are the same. */
-function look(node: PMNode): string {
+export function look(node: PMNode): string {
   let key = looks.get(node);
   if (key === undefined) looks.set(node, (key = blockKey(node).replace(/"marker":"[^"]*"/g, "")));
   return key;
@@ -90,8 +91,7 @@ function related(a: PMNode, b: PMNode, sure = false): boolean {
 /** Larger runs of new and old blocks aren't paired by their words. */
 const MAX_PAIRS = 2500;
 
-/** In these, only the items that changed are marked. Tables, for now, are marked whole. */
-export const HAS_ITEMS = new Set(["bulletList", "orderedList", "taskList", "listItem", "taskItem", "blockquote"]);
+// In lists and quotes (HAS_ITEMS), only the items that changed are marked. Tables, for now, are marked whole.
 let lastId = 0;
 export const newId = () => ++lastId;
 

@@ -12,6 +12,7 @@ import { DOCUMENT_TEMPLATES, fillTemplate } from "../templates/documents";
 import type { Writer } from "../opener/document-session";
 import type { NewNote, Note } from "../notes/store";
 import type { Suggestion } from "../suggestions/store";
+import { AuthorLines, clearAuthors, placeAuthors, readAuthors, type FileAuthors, type Known } from "./authors";
 import { filterCatalog, markdownNodes, type CatalogItem } from "./catalog";
 import { codeBlockView } from "./CodeBlockView";
 import { createExtensions, isAllowedUri } from "./extensions";
@@ -51,6 +52,8 @@ export interface RichEditorProps {
   /** `text` is not in the file yet. */
   unsaved?: boolean;
   onSuggestion?(event: SuggestionEvent): void;
+  /** Who changed what last, to show beside the text. Undefined: not known yet, so what is shown stays. */
+  authors?: FileAuthors | null;
   /** ⌘Z took back what another program wrote. False: it is there again, or the user went on. */
   onOutsideUndone?(undone: boolean): void;
   /** If a merge waits, try it again: the editor is ready, or the user has settled what both changed. */
@@ -90,6 +93,9 @@ function filesBefore(state: EditorState, { baseline, codec }: { baseline: Baseli
   const mine = unsaved ? openDocument(unprovenText(state.doc, baseline, codec), codec, { previous: baseline }) : null;
   return mine?.ok ? earlierThan({ ...mine.baseline, earlier: files }, true) : files;
 }
+
+/** Typing rests this long before the lines beside the text are placed again. */
+const AUTHORS_MS = 300;
 
 const newReview = () => ({ id: -1, settled: new Set<number>(), unsaved: new Set<number>() });
 
@@ -143,6 +149,8 @@ export function RichEditor(props: RichEditorProps) {
 
   /** The suggestion on show, the numbers settled here, and those accepted but not saved yet. */
   const review = useRef(newReview());
+  const knownAuthors = useRef<{ of: FileAuthors; known: Known } | null>(null);
+  const authorsTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   /** The text it was opened with isn't in the file yet. */
   const unsavedText = useRef(props.unsaved);
   const onSettled = useRef((numbers: number[], accepted: boolean, kind: Kind = "suggested") => {
@@ -159,7 +167,7 @@ export function RichEditor(props: RichEditorProps) {
 
   // Built once per mount: the node view and image resolver never change the schema.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const extensions = useMemo(() => [...createExtensions({ codeBlockView, resolveImageSrc: props.resolveImageSrc, placeholder: props.compact ? "Empty document" : undefined }), OutsideChanges.configure({ readAgain: (doc) => reread.current(doc), onSettled: (...args) => onSettled.current(...args) }), NotePlaces], []);
+  const extensions = useMemo(() => [...createExtensions({ codeBlockView, resolveImageSrc: props.resolveImageSrc, placeholder: props.compact ? "Empty document" : undefined }), OutsideChanges.configure({ readAgain: (doc) => reread.current(doc), onSettled: (...args) => onSettled.current(...args) }), NotePlaces, AuthorLines], []);
 
   const itemsFor = (current: Menu) => filterCatalog(current.kind === "slash" ? current.query : "");
 
@@ -168,8 +176,8 @@ export function RichEditor(props: RichEditorProps) {
   // through `latest`.
   // Load the exact document the fidelity layer parsed, not a second parse by Tiptap.
   const content = useMemo(() => opened.doc.toJSON(), [opened]);
-  const latest = useRef({ handleKeys, openHref, setMenu, suggest });
-  latest.current = { handleKeys, openHref, setMenu, suggest };
+  const latest = useRef({ handleKeys, openHref, setMenu, suggest, showAuthors });
+  latest.current = { handleKeys, openHref, setMenu, suggest, showAuthors };
   const long = opened.doc.childCount >= LONG_BLOCKS;
   const caretHold = useRef<CaretHold | null>(null);
   const editorProps = useMemo<EditorProps>(
@@ -223,6 +231,7 @@ export function RichEditor(props: RichEditorProps) {
       // The first edit starts copying the document to the proof worker, in idle time.
       if (fidelity.current) prover.current?.warm(updated.state.doc);
       updateSlash(updated);
+      latest.current.showAuthors(updated, AUTHORS_MS);
     },
     // Each was settled, or edited away. Later, because the choice is noted after this.
     onTransaction: ({ editor: updated, transaction }) => {
@@ -267,6 +276,19 @@ export function RichEditor(props: RichEditorProps) {
     if (unsavedText.current) onSettled.current(there, true);
     // Until the file has what was accepted, a crash or Discard must not lose it.
     if (!outsideChanges(view.state).length && !review.current.unsaved.size) live.current.onSuggestion?.({ kind: "done", lost });
+  }
+
+  /** Beside each block, who changed it last. */
+  function showAuthors(current: Editor, wait: number) {
+    clearTimeout(authorsTimer.current);
+    if (!live.current.authors) return;
+    authorsTimer.current = setTimeout(() => {
+      const [own, { authors }] = [fidelity.current, live.current];
+      if (!authors || !own || current.isDestroyed) return;
+      if (current.view.composing) return showAuthors(current, AUTHORS_MS);
+      if (knownAuthors.current?.of !== authors) knownAuthors.current = { of: authors, known: readAuthors(authors, own.baseline, own.codec) };
+      placeAuthors(current.view, knownAuthors.current.known);
+    }, wait);
   }
 
   function updateSlash(current: Editor) {
@@ -626,6 +648,13 @@ export function RichEditor(props: RichEditorProps) {
   useEffect(() => {
     if (editor && props.notes) placeNotes(editor.view, props.notes);
   }, [editor, props.notes]);
+
+  useEffect(() => {
+    if (!editor) return;
+    if (props.authors === null) clearAuthors(editor.view);
+    else latest.current.showAuthors(editor, 0);
+    return () => clearTimeout(authorsTimer.current);
+  }, [editor, props.authors]);
 
   if (!editor) return null;
 

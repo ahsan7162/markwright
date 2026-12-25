@@ -55,13 +55,19 @@ function changedPart(before: string, after: string): { a: string[]; b: string[];
   return { a: before.slice(start, before.length - end).split("\n"), b: after.slice(start, after.length - end).split("\n"), at };
 }
 
+/** From the top. The last line has no line end, so it may be an empty one. */
+export function changedLines(before: string, after: string): Change[] {
+  if (before === after) return [];
+  const { a, b, at } = changedPart(before, after);
+  return changesIn(a, b, at);
+}
+
 /** A patch with 3 lines around each change. */
 export function patchOf(before: string, after: string, path: string): string {
   // The end of the last line isn't an empty line below it.
   if (before.endsWith("\n") && after.endsWith("\n")) [before, after] = [before.slice(0, -1), after.slice(0, -1)];
   const [a, b] = [before.split("\n"), after.split("\n")];
-  const part = changedPart(before, after);
-  const changes = before === after ? [] : changesIn(part.a, part.b, part.at);
+  const changes = changedLines(before, after);
   const hunks: Change[][] = [];
   for (const change of changes) {
     const last = hunks[hunks.length - 1];

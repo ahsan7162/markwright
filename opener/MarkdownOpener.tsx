@@ -15,6 +15,7 @@ import { GATE_MESSAGES, openDocument } from "../fidelity/document";
 import type { Quote } from "../fidelity/quote";
 import { describeChange, patchOf } from "./changes";
 import type { HistoryContract } from "../history/store";
+import { useAuthors } from "./use-authors";
 import { useNotes } from "../notes/use-notes";
 import { useSuggestion } from "../suggestions/use-suggestion";
 import { useFileWatch } from "../watch/use-file-watch";
@@ -84,6 +85,23 @@ function Banner(props: { tone: "warning" | "info" | "error"; children: React.Rea
 }
 
 const action = "rounded border border-border px-2 py-0.5 text-xs hover:bg-state-hover";
+
+const AUTHORS_KEY = "markwright:show-authors";
+function readShowAuthors(): boolean {
+  try {
+    return localStorage.getItem(AUTHORS_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+function writeShowAuthors(show: boolean) {
+  try {
+    if (show) localStorage.setItem(AUTHORS_KEY, "1");
+    else localStorage.removeItem(AUTHORS_KEY);
+  } catch {
+    // then it is only for now
+  }
+}
 
 /** Asks where to save a copy of a file that is gone, and says where it went. */
 function SaveCopy(props: { file: ResolvedFile; save(to: ResolvedFile, anyway: boolean): Promise<"saved" | "exists" | "inexact">; onOpen(copy: ResolvedFile): void }) {
@@ -201,6 +219,8 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
   const [notice, setNotice] = useState<string | null>(null);
   /** The editor (its `mountId`) where ⌘Z just took back what another program wrote. It may be off the screen, and the file loses it, too. */
   const [undone, setUndone] = useState<number | null>(null);
+  /** Lines beside the text show who changed it last. */
+  const [showAuthors, setShowAuthors] = useState(() => !card && readShowAuthors());
   /** Which changes are shown: those of the last save, all since the file was opened, or since an earlier version. */
   const [changes, setChanges] = useState<"save" | "opened" | "earlier" | null>(null);
 
@@ -251,6 +271,11 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
   const { phase, status, conflict, draft, held, history } = session;
   const { suggestion, settle, remove } = useSuggestion(card ? null : file);
   const { notes, ...noteStore } = useNotes(card ? null : file);
+  const authors = useAuthors(file, history, showAuthors && phase.kind === "ready" && !phase.gate && mode === "rich", session.kept, (cause) => setNotice(`Couldn't find out who changed what: ${cause instanceof Error ? cause.message : String(cause)}`));
+  const toggleAuthors = () => {
+    setShowAuthors(!showAuthors);
+    writeShowAuthors(!showAuthors);
+  };
   const [showNotes, setShowNotes] = useState(false);
   /** The suggestion the editor couldn't read. */
   const [unreadable, setUnreadable] = useState<number | null>(null);
@@ -472,6 +497,9 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
               </button>
             </div>
             <span className="flex-1" />
+            <button type="button" className={`${action} disabled:opacity-50 aria-pressed:bg-state-active`} hidden={!!card} aria-pressed={showAuthors} disabled={mode === "source" || gated !== null} title="A line beside each block shows who changed it last" onClick={toggleAuthors}>
+              Who changed what
+            </button>
             <button type="button" className={action} onClick={() => setChanges(null)}>
               Close
             </button>
@@ -574,6 +602,17 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
       {!autosave && status === "unsaved" && !session.draftKept ? <Banner tone="warning">{keptIn} Save to keep it.</Banner> : null}
       {notice ? <Banner tone="info">{notice}</Banner> : null}
       {undone === phase.mountId && mode === "rich" ? <Banner tone="info">You undid a change from outside Markwright. ⇧⌘Z brings it back.</Banner> : null}
+      {showAuthors && mode === "rich" && !gated ? (
+        <Banner tone="info">
+          <span>
+            Who changed it last: <span className="bbmd-by-you mx-2">you</span> <span className="bbmd-by-outside mx-2">outside Markwright</span>
+          </span>
+          <span className="text-xs text-muted-foreground">Point at a block to see when. Without a line, it is as Markwright first saw it.</span>
+          <button type="button" className={action} onClick={toggleAuthors}>
+            Hide
+          </button>
+        </Banner>
+      ) : null}
       {suggestion && (mode === "source" || gated || unreadable === suggestion.id) ? (
         <Banner tone="info">
           An agent suggested changes to this file. {mode === "source" && !gated ? "Switch to Rich to see them." : "They can't be shown, because rich editing doesn't open one of the versions."}
@@ -598,7 +637,7 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
         ) : !phase.opened.ok ? (
           <Original />
         ) : (
-          <RichEditor key={`r${phase.mountId}`} text={phase.text} opened={phase.opened} resolveImageSrc={resolveImageSrc} writer={session.writer} onDirty={session.markDirty} onOpenLink={openLink} suggestion={suggestion} unsaved={phase.startDirty} onSuggestion={onSuggestion} onMerge={session.mergeAgain} onOutsideUndone={(now) => setUndone(now ? phase.mountId : null)} compact={!!card} {...(card ? {} : { onChat: toChat, notes, onNote: noteStore.add })} />
+          <RichEditor key={`r${phase.mountId}`} text={phase.text} opened={phase.opened} resolveImageSrc={resolveImageSrc} writer={session.writer} onDirty={session.markDirty} onOpenLink={openLink} suggestion={suggestion} unsaved={phase.startDirty} onSuggestion={onSuggestion} onMerge={session.mergeAgain} authors={authors} onOutsideUndone={(now) => setUndone(now ? phase.mountId : null)} compact={!!card} {...(card ? {} : { onChat: toChat, notes, onNote: noteStore.add })} />
         )}
       </div>
     </div>

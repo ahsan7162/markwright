@@ -2,6 +2,7 @@
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BIG_CUT, MAX_AGE_MS, MAX_SIZE, MAX_VERSIONS, MERGE_MS, type Version, type VersionKind } from "../history/store";
+import type { Authors } from "../history/authors";
 import plugin from "../server";
 
 describe("earlier versions", () => {
@@ -64,6 +65,42 @@ describe("earlier versions", () => {
     expect(await texts()).toEqual(["two", "one"]);
     await add("outside", "one"); // really put back
     expect(await texts()).toEqual(["one", "two", "one"]);
+  });
+
+  it("knows who changed each line last, and when", async () => {
+    const who = async (text: string) => {
+      const { lines, changes } = (await call("history_authors", { host: "h", path: "/a.md", text })) as Authors;
+      return text.split("\n").map((line, i) => `${line}: ${lines[i]! < 0 ? "-" : `${changes[lines[i]!]!.after ? "after " : ""}${changes[lines[i]!]!.who} ${changes[lines[i]!]!.at - start}`}`);
+    };
+    const start = Date.now();
+    expect(await who("a\nb")).toEqual(["a: -", "b: -"]); // nothing kept yet
+    await add("outside", "a\nb\nc\nd"); // as it was: nobody's
+    later(1);
+    await add("you", "a\nmine\nc\nd");
+    later(1);
+    await add("outside", "new\na\nmine\nc\ntheirs\n");
+    expect(await who("new\na\nmine\nc\ntheirs\n")).toEqual(["new: outside 2", "a: -", "mine: you 1", "c: -", "theirs: outside 2", ": outside 2"]);
+    // While no editor was open. Another kind of line end is no change.
+    expect(await who("new\r\na\r\nmine\r\nclosed\r\ntheirs\r\n")).toEqual(["new\r: outside 2", "a\r: -", "mine\r: you 1", "closed\r: after outside 2", "theirs\r: outside 2", ": outside 2"]);
+
+    later(1);
+    await add("unsaved", "never in the file");
+    await add("restored", "a\nmine\nc\nd"); // gone back: each line is by who wrote it
+    expect(await who("a\nmine\nc\nd")).toEqual(["a: -", "mine: you 1", "c: -", "d: -"]);
+    later(1);
+    await add("you", "a\nmine\nc\nd2");
+    expect(await who("a\nmine\nc\nd2")).toEqual(["a: -", "mine: you 1", "c: -", "d2: you 4"]);
+  });
+
+  it("doesn't take what the user undid and what they type next for one change", async () => {
+    await add("outside", "a\nb\nc\nd");
+    await add("outside", "a2\nb2\nc\nd");
+    await add("you", "a\nb\nc\nd"); // ⌘Z
+    await add("you", "a\nb\nc\nd, mine");
+    await add("you", "a\nb\nc\nd, mine too");
+    expect(await list()).toHaveLength(4);
+    const { lines, changes } = (await call("history_authors", { host: "h", path: "/a.md", text: "a\nb\nc\nd, mine too" })) as Authors;
+    expect([lines, changes.map(({ who }) => who)]).toEqual([[-1, -1, -1, 0], ["you"]]);
   });
 
   it("lets old versions go, by number, size and age", async () => {

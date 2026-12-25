@@ -97,8 +97,8 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
   back. If an agent writes again before you decide, **Undo** still goes back to before its
   first change. If you typed in a changed block yourself, that goes, too.
 - The marks are only on screen, never in the file. They go when you close the file or switch
-  to **Source**, and changes made while the file was closed aren't marked. **History** has
-  the versions that were seen. Changed front matter shows, but isn't marked.
+  to **Source**, and changes made while the file was closed aren't marked: **Who changed what** shows those.
+  **History** has the versions that were seen. Changed front matter shows, but isn't marked.
 - An agent can **check** that a document it wrote opens for visual editing
   (`bb markwright check`). It learns why not, and which lines show only as source.
 - An agent can also **suggest** changes and leave the file alone (`bb markwright propose`).
@@ -120,13 +120,18 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
   Where Markdown can't read that style, such as `_` inside a word, it uses the usual one.
 - Bare links (`https://…`, `<https://…>`) stay bare, and in a file that mixes Windows and
   Unix line endings each line keeps its own.
+- **Who changed what** (a button under **History**) shows a line beside each block, or item of a list:
+  one blue line where you changed it last, two green ones where something outside Markwright did, also
+  while the file was closed, if **History** had a version of it by then. Point at a block to see when. It comes from the versions in **History**, so
+  without a line, a block is as it was in the oldest one. A suggestion you accept counts as yours, and
+  the lines are never in the file.
 - **History** (the clock in the header) lists earlier versions of the file. Pick one to see what changed
   since, and **Go back to this version** to bring it back; the text you had stays in the
   list. Versions are kept from the first change Markwright saves, or sees an agent make while
   the file is open. Your saves within 5 minutes count as one version.
 - Those versions are full copies of the text, in Markwright's own database in bb's data
   folder, on the machine that runs bb. Text you delete from a file stays there until its
-  version goes: after 30 days (the next time any version is kept or listed), or once the file has 100 newer ones or 20 MB of them. A file
+  version goes: after 30 days (the next time any version is kept, listed or used for **Who changed what**), or once the file has 100 newer ones or 20 MB of them. A file
   you rename or move starts a new history. Files over 2 MB have none.
 - If the file is moved or deleted while it is open, saving stops and a banner offers
   **Save a copy** (to a new file, never over an existing one) or **Put it back here**. If

@@ -4,7 +4,8 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 import type { Transaction } from "@tiptap/pm/state";
 import { isContent } from "../fidelity/document";
 import { withAddresses } from "../fidelity/addresses";
-import { allLookSame, HAS_ITEMS, hunksOf, looksSame, newId, positions, putBack, replaceDifference, words, type Change, type Hunk, type Placed } from "./outside-changes";
+import { HAS_ITEMS } from "../fidelity/merge";
+import { allLookSame, hunksOf, looksSame, newId, positions, putBack, replaceDifference, words, type Change, type Hunk, type Placed } from "./outside-changes";
 
 /** Places are those in the user's document. */
 type Step = { from: number; to: number; nodes: readonly PMNode[] } | { at: number; attrs: Record<string, unknown> };

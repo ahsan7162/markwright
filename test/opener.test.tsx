@@ -224,7 +224,7 @@ describe("file opener", () => {
       const host = createFakePluginHost({ pluginId: "markwright" });
       await plugin(host.bb);
       const method = (name: string) => (input: unknown) => host.harness.behavior.callRpc(name, input) as never;
-      const rpc = { history_add: vi.fn(method("history_add")), history_list: method("history_list"), history_get: method("history_get") };
+      const rpc = { history_add: vi.fn(method("history_add")), history_list: method("history_list"), history_get: method("history_get"), history_authors: method("history_authors") };
       for (const text of versions) await rpc.history_add({ host: "host_1", path: "/repo/README.md", kind: "outside", text });
       const { sdk, write } = fakes("# Now\n");
       const view = renderSlot(await opener(), { path: "README.md", source, Original, experimental_lineRange: null }, { sdk: sdk as never, settings: { autosave }, rpc });
