@@ -288,7 +288,7 @@ function Viewer({ file, path }: { file: ResolvedFile; path: string }) {
         <div className="bbmd-head-name flex min-w-20 flex-1 items-center gap-2">
           <Icon name="database" className="text-muted-foreground" />
           <FileLink target={file.target} className="truncate text-[13.5px] font-semibold hover:underline">{path.split("/").pop()}</FileLink>
-          <span className="bbmd-db-label" title="Nothing here can change the database">Read-only</span>
+          <span className="bbmd-db-label bbmd-head-less" title="Nothing here can change the database">Read-only</span>
         </div>
         <Segments label="View" value={tab} items={TABS} onChoose={(next) => { setTab(next); setPart(null); }} />
         {asking.button}
