@@ -92,7 +92,13 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
 - **Mermaid:** diagrams render in place through bb's own renderer. **Edit diagram**
   shows the source, and the diagram updates as you type.
 - **Links:** ⌘-click opens a link. Relative `.md` links open in this editor, and
-  `#heading` links scroll to the heading.
+  `#heading` links scroll to the heading. The names of headings are GitHub's: `#my_setup`, and `#setup-1` for
+  the second "Setup".
+- **Link suggestions:** ⌘K, or typing `[words](`, asks for the address and suggests the headings of this document
+  and the files of the project. Type `guide.md#` for the headings of that file. ↑ and ↓ pick one, Enter takes it,
+  and Tab fills it in so you can go on typing. After `[words](`, `)` ends the link, as in Markdown.
+- **Broken links:** a wavy line under a link means that its file, or the heading in it, isn't there. Web
+  addresses aren't checked, nor links that leave the project, and of a very long list only the first 100.
 - **Attach a document to a message:** type `@` in the chat box and pick one under **Attach a
   document's text**. The agent gets its text as saved when you send, so it needn't look the
   file up. Edits you haven't saved yet aren't in it. Of a very long document the agent gets

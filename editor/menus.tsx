@@ -1,5 +1,6 @@
 // Menus and popovers drawn inside the editor's own container (no portals), so
 // they stay inside the plugin root and pick up its styles.
+import type { LinkIdea } from "./broken-links";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { Editor } from "@tiptap/core";
 import type { CatalogItem } from "./catalog";
@@ -114,28 +115,62 @@ export function UrlPrompt(props: {
   initial: string;
   placeholder: string;
   validate(url: string): string | null;
-  onSubmit(url: string): void;
+  onSubmit(url: string, label?: string): void;
   onRemove?: () => void;
-  onClose(): void;
+  onClose(value: string): void;
+  suggest?(typed: string): Promise<LinkIdea[]>;
+  /** It goes on from a typed `[words](`, so `)` ends it. */
+  typed?: boolean;
 }) {
   const [value, setValue] = useState(props.initial);
+  const [ideas, setIdeas] = useState<LinkIdea[]>([]);
+  const [index, setIndex] = useState(-1);
+  const { suggest } = props;
+  const latestSuggest = useRef(suggest);
+  latestSuggest.current = suggest;
+  useEffect(() => {
+    if (value && value === props.initial) return; // a link that is there already
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void latestSuggest.current?.(value.trim()).then((found) => {
+        if (cancelled) return;
+        setIdeas(found);
+        setIndex(-1);
+      });
+    }, 120);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [value, props.initial]);
+  const apply = (url: string, label?: string) => {
+    const problem = props.validate(url);
+    if (problem) setError(problem);
+    else props.onSubmit(url, label);
+  };
   const [error, setError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => input.current?.focus(), []);
   return (
     <form
-      className="bbmd-menu flex items-center gap-2"
+      className="bbmd-menu flex flex-wrap items-center gap-2"
       style={{ ...floating(props.anchor), minWidth: 320 }}
       onSubmit={(event) => {
         event.preventDefault();
-        const problem = props.validate(value.trim());
-        if (problem) setError(problem);
-        else props.onSubmit(value.trim());
+        const idea = ideas[index];
+        if (idea) apply(idea.href, idea.label);
+        else apply(value.trim());
       }}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.preventDefault();
-          props.onClose();
+          props.onClose(value);
+        } else if (ideas.length && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+          event.preventDefault();
+          setIndex(event.key === "ArrowDown" ? (index + 1) % ideas.length : (Math.max(index, 0) + ideas.length - 1) % ideas.length);
+        } else if (event.key === "Tab" && !event.shiftKey && ideas[index]) {
+          event.preventDefault(); // to go on with `#heading`, say
+          setValue(ideas[index].href);
         }
       }}
     >
@@ -147,8 +182,11 @@ export function UrlPrompt(props: {
         ref={input}
         value={value}
         placeholder={props.placeholder}
+        {...(suggest ? { role: "combobox", autoComplete: "off", "aria-autocomplete": "list" as const, "aria-expanded": ideas.length > 0, "aria-controls": "bbmd-link-ideas", "aria-activedescendant": ideas[index] ? `bbmd-idea-${index}` : undefined } : {})}
         onChange={(event) => {
-          setValue(event.target.value);
+          const next = event.target.value;
+          if (props.typed && next.endsWith(")") && next.split(")").length > next.split("(").length) return apply(next.slice(0, -1).trim());
+          setValue(next);
           setError(null);
         }}
         className="min-w-0 flex-1 rounded border border-border bg-transparent px-2 py-1 text-sm outline-none focus:border-ring"
@@ -165,6 +203,28 @@ export function UrlPrompt(props: {
       {error ? (
         <div role="alert" className="absolute left-2 top-full mt-1 rounded bg-card px-2 py-1 text-xs text-destructive shadow">
           {error}
+        </div>
+      ) : null}
+      {ideas.length ? (
+        <div id="bbmd-link-ideas" role="listbox" aria-label="Files and headings" className="basis-full">
+          {ideas.map((idea, at) => (
+            <button
+              key={idea.href}
+              id={`bbmd-idea-${at}`}
+              type="button"
+              role="option"
+              tabIndex={-1}
+              aria-selected={at === index}
+              title={idea.href}
+              className="bbmd-menu-item"
+              onMouseMove={() => setIndex(at)}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => apply(idea.href, idea.label)}
+            >
+              <span className="truncate">{idea.label}</span>
+              {idea.hint ? <small className="truncate">{idea.hint}</small> : null}
+            </button>
+          ))}
         </div>
       ) : null}
     </form>

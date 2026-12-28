@@ -3,7 +3,7 @@ import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import { isMacOS, type Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { closeHistory, isHistoryTransaction, undoDepth } from "@tiptap/pm/history";
-import { NodeSelection, SelectionRange, type EditorState, type Selection, type Transaction } from "@tiptap/pm/state";
+import { NodeSelection, SelectionRange, TextSelection, type EditorState, type Selection, type Transaction } from "@tiptap/pm/state";
 import type { EditorProps } from "@tiptap/pm/view";
 import { adoptBaseline, createCodec, earlierThan, openDocument, readAgain, saveWithProof, saveWithRemoteProof, unprovenText, type Baseline, type Editable, type MarkdownCodec, type Saved } from "../fidelity/document";
 import { quoteOf, type Quote } from "../fidelity/quote";
@@ -16,6 +16,7 @@ import { AuthorLines, clearAuthors, placeAuthors, readAuthors, type FileAuthors,
 import { blockMenu } from "./block-menu";
 import { blockOf, blockStep, duplicateBlock, isBlockStep, moveBlock, stepFrom } from "./blocks";
 import { filterCatalog, isGuess, markdownNodes, type CatalogItem } from "./catalog";
+import { BrokenLinks, type LinkIdea, type Links } from "./broken-links";
 import { codeBlockView } from "./CodeBlockView";
 import { dragBlock, type DropLine } from "./drag-block";
 import { emojiItems, findEmoji } from "./emoji";
@@ -26,6 +27,7 @@ import { FocusMode } from "./focus-mode";
 import { addImages, filesIn, SavingImages, type SaveImages } from "./images";
 import { LineSigns, signedLine } from "./line-signs";
 import { GutterTracker, type GutterSpot } from "./gutter";
+import { headingsOf, nameIn } from "./headings";
 import { hideEditable } from "./hide-editable";
 import { ImportLinks, showImports, type Imports } from "./imports";
 import { CaretHold } from "./hold-caret";
@@ -51,7 +53,8 @@ type Menu =
   | { kind: "slash" | "emoji"; from: number; to: number; query: string; anchor: Anchor; above: boolean }
   | { kind: "insert"; at: number | null; anchor: Anchor }
   | { kind: "block"; items: CatalogItem[]; anchor: Anchor };
-type Prompt = { kind: "link" | "image"; anchor: Anchor; initial: string };
+/** `typed`: where the `[words](` is that opened it. */
+type Prompt = { kind: "link" | "image"; anchor: Anchor; initial: string; typed?: { from: number; text: string } };
 /** The open task under the pointer, where its button goes, and what came of pressing it. */
 type Task = { item: HTMLElement; top: number; left: number; state?: "sending" | "sent" | "added" };
 const TASK_TEXT = { sending: "Sending…", sent: "Sent", added: "In the chat box" };
@@ -62,6 +65,8 @@ export interface RichEditorProps {
   /** `text`, already opened by the session: the editor never parses it again on mount. */
   opened: Editable;
   resolveImageSrc(src: string): string;
+  /** The files around this one, for links to them. */
+  links?: Links;
   /** Save pasted and dropped images. Without it they are left out. */
   onImages?: SaveImages;
   writer: MutableRefObject<Writer | null>;
@@ -103,13 +108,6 @@ export type SuggestionEvent =
   | { kind: "done"; lost: number }
   /** They can't be shown. */
   | { kind: "unreadable" };
-
-const slug = (text: string) =>
-  text
-    .toLowerCase()
-    .trim()
-    .replace(/[^\p{L}\p{N}\s-]/gu, "")
-    .replace(/\s+/g, "-");
 
 /** The files to remember when another program's replaces this one. `unsaved`: the user may have edits that no file has, and ⌘Z leads back to them. */
 function filesBefore(state: EditorState, { baseline, codec }: { baseline: Baseline; codec: MarkdownCodec }, unsaved: boolean): Baseline[] | undefined {
@@ -208,7 +206,7 @@ export function RichEditor(props: RichEditorProps) {
 
   // Built once per mount: the node view and image resolver never change the schema.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const extensions = useMemo(() => [...createExtensions({ codeBlockView, resolveImageSrc: props.resolveImageSrc, placeholder: props.compact ? "Empty document" : undefined }), OutsideChanges.configure({ readAgain: (doc) => reread.current(doc), onSettled: (...args) => onSettled.current(...args) }), NotePlaces, AuthorLines, Progress, StatusLabels, Find, SavingImages, SmartPaste.configure({ onFiles: (files) => latest.current.takeFiles(files) }), FocusMode.configure({ compact: props.compact }), LineSigns.configure({ compact: props.compact }), ImportLinks.configure({ onOpen: (path) => live.current.onOpenImport?.(path) })], []);
+  const extensions = useMemo(() => [...createExtensions({ codeBlockView, resolveImageSrc: props.resolveImageSrc, placeholder: props.compact ? "Empty document" : undefined }), OutsideChanges.configure({ readAgain: (doc) => reread.current(doc), onSettled: (...args) => onSettled.current(...args) }), NotePlaces, AuthorLines, Progress, StatusLabels, Find, SavingImages, SmartPaste.configure({ onFiles: (files) => latest.current.takeFiles(files) }), FocusMode.configure({ compact: props.compact }), LineSigns.configure({ compact: props.compact }), ...(props.compact ? [] : [BrokenLinks.configure({ missing: async (hrefs) => (await live.current.links?.missing(hrefs)) ?? new Set() })]), ImportLinks.configure({ onOpen: (path) => live.current.onOpenImport?.(path) })], []);
 
   const itemsFor = (current: Menu) => (current.kind === "block" ? current.items : current.kind === "emoji" ? emojiItems(current) : filterCatalog(current.kind === "slash" ? current.query : "", recentBlocks()));
 
@@ -217,15 +215,15 @@ export function RichEditor(props: RichEditorProps) {
   // through `latest`.
   // Load the exact document the fidelity layer parsed, not a second parse by Tiptap.
   const content = useMemo(() => opened.doc.toJSON(), [opened]);
-  const latest = useRef({ handleKeys, endName, openHref, setMenu, suggest, showAuthors, takeFiles });
-  latest.current = { handleKeys, endName, openHref, setMenu, suggest, showAuthors, takeFiles };
+  const latest = useRef({ handleKeys, startLink, endName, openHref, setMenu, suggest, showAuthors, takeFiles });
+  latest.current = { handleKeys, startLink, endName, openHref, setMenu, suggest, showAuthors, takeFiles };
   const long = opened.doc.childCount >= LONG_BLOCKS;
   const caretHold = useRef<CaretHold | null>(null);
   const editorProps = useMemo<EditorProps>(
     () => ({
       attributes: { class: long ? "bbmd-prose bbmd-long" : "bbmd-prose", spellcheck: "true", "aria-label": "Document", role: "textbox", "aria-multiline": "true" },
       handleKeyDown: (_view, event) => latest.current.handleKeys(event),
-      handleTextInput: (_view, _from, _to, text) => latest.current.endName(text),
+      handleTextInput: (_view, _from, _to, text) => latest.current.endName(text) || latest.current.startLink(text),
       handleScrollToSelection: (view) => {
         if (long) (caretHold.current ??= new CaretHold()).start(view);
         return false; // ProseMirror still does the scrolling
@@ -670,9 +668,51 @@ export function RichEditor(props: RichEditorProps) {
     closeNote();
   }
 
-  function submitPrompt(url: string) {
+  /** `[words](` asks for the address, as in Markdown. */
+  function startLink(text: string): boolean {
+    if (text !== "(" || !editor || props.compact || !editor.state.selection.empty || editor.isActive("code") || editor.isActive("link")) return false;
+    const { $from, from } = editor.state.selection;
+    if ($from.parent.type.spec.code) return false;
+    const typed = /(?<![\w\]!\\])\[[^[\]]*[^[\]\s][^[\]]*\]$/.exec($from.parent.textBetween(0, $from.parentOffset, undefined, "\uFFFC"))?.[0];
+    const anchor = typed && anchorAt(editor, from, container.current);
+    if (!anchor) return false;
+    editor.view.dispatch(editor.state.tr.insertText("("));
+    setPrompt({ kind: "link", anchor, initial: "", typed: { from: from - typed.length, text: `${typed}(` } });
+    return true;
+  }
+
+  /** The words of a typed `[words](` become the link. As a step of its own, so ⌘Z gives back what was typed. */
+  function linkTyped({ from, text }: NonNullable<Prompt["typed"]>, href: string) {
+    const { state, view, schema } = editor!;
+    const to = from + text.length;
+    if (to > state.doc.content.size || state.doc.textBetween(from, to, "\n", "\uFFFC") !== text) return; // changed from outside
+    const tr = blockStep(state.tr).delete(to - 2, to).delete(from, from + 1);
+    const end = to - 3;
+    view.dispatch(tr.addMark(from, end, schema.marks.link!.create({ href })).setSelection(TextSelection.create(tr.doc, end)).removeStoredMark(schema.marks.link!));
+    view.focus(); // at once, for the key that comes next
+  }
+
+  /** Not now. What was typed stays in the text. */
+  function closePrompt(value: string) {
+    if (prompt?.typed && value) editor!.commands.insertContent({ type: "text", text: value });
+    setPrompt(null);
+    editor!.commands.focus();
+  }
+
+  /** The headings here, then what is in the project. */
+  async function linkIdeas(typed: string): Promise<LinkIdea[]> {
+    const part = typed.replace(/^#/, "").toLowerCase();
+    const headings = /[/.]/.test(typed) || (typed.includes("#") && !typed.startsWith("#")) ? [] : headingsOf(editor!.state.doc).filter(({ id, text }) => text && (id.includes(part) || text.toLowerCase().includes(part)));
+    const here = headings.map(({ id, text }) => ({ href: `#${id}`, label: text, hint: `#${id}` }));
+    if (!typed || typed.startsWith("#")) return here.slice(0, 8);
+    // Without the files, the headings are still of use.
+    return [...here.slice(0, 4), ...((await props.links?.suggest(typed).catch(() => [])) ?? [])];
+  }
+
+  function submitPrompt(url: string, label = url) {
     if (!editor || !prompt) return;
     setPrompt(null);
+    if (prompt.typed) return url ? linkTyped(prompt.typed, url) : editor.commands.focus();
     if (prompt.kind === "image") {
       const item = pendingImage.current;
       pendingImage.current = null;
@@ -681,7 +721,7 @@ export function RichEditor(props: RichEditorProps) {
     }
     const chain = editor.chain().focus();
     if (!url) chain.extendMarkRange("link").unsetLink().run();
-    else if (editor.state.selection.empty && !editor.isActive("link")) chain.insertContent({ type: "text", text: url, marks: [{ type: "link", attrs: { href: url } }] }).run();
+    else if (editor.state.selection.empty && !editor.isActive("link")) chain.insertContent({ type: "text", text: label, marks: [{ type: "link", attrs: { href: url } }] }).run();
     else chain.extendMarkRange("link").setLink({ href: url }).run();
   }
 
@@ -710,12 +750,8 @@ export function RichEditor(props: RichEditorProps) {
   function openHref(href: string) {
     if (!editor || !href) return;
     if (href.startsWith("#")) {
-      const target = decodeURIComponent(href.slice(1));
-      editor.state.doc.descendants((node, pos) => {
-        if (node.type.name !== "heading" || slug(node.textContent) !== target) return true;
-        editor.chain().focus().setTextSelection(pos + 1).scrollIntoView().run();
-        return false;
-      });
+      const at = headingsOf(editor.state.doc).find(({ id }) => id.toLowerCase() === nameIn(href))?.at;
+      if (at !== undefined) editor.chain().focus().setTextSelection(at + 1).scrollIntoView().run();
       return;
     }
     live.current.onOpenLink(href);
@@ -1171,10 +1207,9 @@ export function RichEditor(props: RichEditorProps) {
           validate={(url) => (!url || isAllowedUri(url) ? null : URL_HELP)}
           onSubmit={submitPrompt}
           onRemove={prompt.kind === "link" && prompt.initial ? () => submitPrompt("") : undefined}
-          onClose={() => {
-            setPrompt(null);
-            editor.commands.focus();
-          }}
+          onClose={closePrompt}
+          suggest={prompt.kind === "link" ? linkIdeas : undefined}
+          typed={!!prompt.typed}
         />
       ) : null}
     </div>

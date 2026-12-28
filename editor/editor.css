@@ -333,7 +333,7 @@
 /* `@docs/guide.md` in a file for agents (imports.ts). */
 .bbmd-import { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
 .bbmd-prose.bbmd-mod .bbmd-import { cursor: pointer; }
-.bbmd-import-missing { text-decoration: underline wavy #d29922; text-underline-offset: 3px; }
+.bbmd-import-missing, .bbmd-prose a .bbmd-broken-link, .bbmd-prose .bbmd-broken-link a { text-decoration: underline wavy #d29922; text-underline-offset: 3px; }
 
 /* The text a note of the user is on. */
 .bbmd-prose .bbmd-note { background: color-mix(in srgb, #d29922 16%, transparent); box-shadow: 0 2px 0 #d29922; }

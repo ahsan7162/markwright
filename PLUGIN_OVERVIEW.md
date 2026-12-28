@@ -6,6 +6,7 @@
 - **Paste that cleans up.** Web pages and Google Docs come in as clean Markdown, spreadsheet cells as a table, and a web address pasted over selected text links it.
 - **Word count and reading time.** In the toolbar, for the whole document or for the text you select.
 - **Emoji.** Type `:` and a word, such as `:party`, to pick one. The file gets the real character.
+- **Link suggestions.** Files and headings as you type a link, and a wavy line under links that lead nowhere.
 - **Paste or drop images.** They are saved in `assets/` next to the document, and never over another file.
 - **Markdown signs on your line.** An option shows the Markdown of the line you are in, and leaves the rest finished.
 - **Focus mode.** One button fades everything except the block you are writing in.
