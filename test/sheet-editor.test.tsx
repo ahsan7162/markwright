@@ -57,3 +57,12 @@ it("types, calculates, undoes and saves only what was changed", async () => {
   await waitFor(() => expect(write).toHaveBeenCalled(), { timeout: 5000 });
   expect(disk.content).toBe('name,"units"\r\npen,40\r\ncup,3\r\n');
 });
+
+it("keeps rows together when one column is sorted", async () => {
+  const { view, cell, key } = await open("name,n\nzed,1\namy,3\nbob,2\n");
+  await key("ArrowRight");
+  await key(" ", { ctrlKey: true }); // the whole column
+  await act(async () => void fireEvent.click(view.getByRole("button", { name: "Sort" })));
+  await act(async () => void fireEvent.click(view.getByRole("menuitem", { name: "A to Z" })));
+  expect(["A1", "B1", "A2", "B2", "A3", "B3", "A4", "B4"].map(cell)).toEqual(["name", "n", "zed", "1", "bob", "2", "amy", "3"]);
+});
