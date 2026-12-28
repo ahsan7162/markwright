@@ -18,6 +18,7 @@ import { blockOf, blockStep, duplicateBlock, isBlockStep, moveBlock, stepFrom } 
 import { filterCatalog, markdownNodes, type CatalogItem } from "./catalog";
 import { codeBlockView } from "./CodeBlockView";
 import { dragBlock, type DropLine } from "./drag-block";
+import { emojiItems, findEmoji } from "./emoji";
 import { createExtensions, isAllowedUri } from "./extensions";
 import { Find, find } from "./find";
 import { FindBar, type Finding } from "./FindBar";
@@ -26,7 +27,7 @@ import { GutterTracker, type GutterSpot } from "./gutter";
 import { hideEditable } from "./hide-editable";
 import { ImportLinks, showImports, type Imports } from "./imports";
 import { CaretHold } from "./hold-caret";
-import { anchorAt, CatalogMenu, detectSlash, LinkBubble, NoteForm, SelectionBar, UrlPrompt, type Anchor } from "./menus";
+import { anchorAt, CatalogMenu, detectTyped, LinkBubble, NoteForm, opensUp, SelectionBar, UrlPrompt, type Anchor } from "./menus";
 import { EXTERNAL, findSpot, isBroad, NotePlaces, placeNotes, placesOf, setPlaces, spotOf, WRITING } from "./notes";
 import { bringIn, CHOICES, clearAll, clearChanges, crossing, currentChange, dropSettled, goToChange, keepChanges, kindOf, markChanges, markClashes, markSuggestions, OutsideChanges, outsideChanges, readBlocksAgain, replaceDifference, stepGoingOn, waiting, withoutChanges, type Kind } from "./outside-changes";
 import { StatusLabels } from "./status";
@@ -44,7 +45,7 @@ const LONG_BLOCKS = 500;
 const URL_HELP = "Use an http(s) or mailto link, a #heading anchor, or a relative path.";
 
 type Menu =
-  | { kind: "slash"; from: number; to: number; query: string; anchor: Anchor }
+  | { kind: "slash" | "emoji"; from: number; to: number; query: string; anchor: Anchor; above: boolean }
   | { kind: "insert"; at: number | null; anchor: Anchor }
   | { kind: "block"; items: CatalogItem[]; anchor: Anchor };
 type Prompt = { kind: "link" | "image"; anchor: Anchor; initial: string };
@@ -204,28 +205,29 @@ export function RichEditor(props: RichEditorProps) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const extensions = useMemo(() => [...createExtensions({ codeBlockView, resolveImageSrc: props.resolveImageSrc, placeholder: props.compact ? "Empty document" : undefined }), OutsideChanges.configure({ readAgain: (doc) => reread.current(doc), onSettled: (...args) => onSettled.current(...args) }), NotePlaces, AuthorLines, Progress, StatusLabels, Find, SmartPaste, FocusMode.configure({ compact: props.compact }), ImportLinks.configure({ onOpen: (path) => live.current.onOpenImport?.(path) })], []);
 
-  const itemsFor = (current: Menu) => (current.kind === "block" ? current.items : filterCatalog(current.kind === "slash" ? current.query : ""));
+  const itemsFor = (current: Menu) => (current.kind === "block" ? current.items : current.kind === "emoji" ? emojiItems(current) : filterCatalog(current.kind === "slash" ? current.query : ""));
 
   // The same two objects on every render. When either changes, Tiptap gives the editor its
   // options again, which goes over the whole document. The handlers reach the latest render
   // through `latest`.
   // Load the exact document the fidelity layer parsed, not a second parse by Tiptap.
   const content = useMemo(() => opened.doc.toJSON(), [opened]);
-  const latest = useRef({ handleKeys, openHref, setMenu, suggest, showAuthors });
-  latest.current = { handleKeys, openHref, setMenu, suggest, showAuthors };
+  const latest = useRef({ handleKeys, endName, openHref, setMenu, suggest, showAuthors });
+  latest.current = { handleKeys, endName, openHref, setMenu, suggest, showAuthors };
   const long = opened.doc.childCount >= LONG_BLOCKS;
   const caretHold = useRef<CaretHold | null>(null);
   const editorProps = useMemo<EditorProps>(
     () => ({
       attributes: { class: long ? "bbmd-prose bbmd-long" : "bbmd-prose", spellcheck: "true", "aria-label": "Document", role: "textbox", "aria-multiline": "true" },
       handleKeyDown: (_view, event) => latest.current.handleKeys(event),
+      handleTextInput: (_view, _from, _to, text) => latest.current.endName(text),
       handleScrollToSelection: (view) => {
         if (long) (caretHold.current ??= new CaretHold()).start(view);
         return false; // ProseMirror still does the scrolling
       },
       handleDOMEvents: {
         mousedown: () => {
-          if (menuRef.current && menuRef.current.kind !== "slash") latest.current.setMenu(null);
+          if (menuRef.current && !("query" in menuRef.current)) latest.current.setMenu(null);
           return false;
         },
       },
@@ -270,7 +272,7 @@ export function RichEditor(props: RichEditorProps) {
       gutterTracker.current?.leave();
       // The first edit starts copying the document to the proof worker, in idle time.
       if (fidelity.current) prover.current?.warm(updated.state.doc);
-      updateSlash(updated);
+      updateTyped(updated, transaction);
       latest.current.showAuthors(updated, AUTHORS_MS);
     },
     // Each was settled, or edited away. Later, because the choice is noted after this.
@@ -289,7 +291,7 @@ export function RichEditor(props: RichEditorProps) {
       if (isBroad(transaction) && live.current.notes?.length) queueMicrotask(() => !updated.isDestroyed && placeNotes(updated.view, live.current.notes!));
       if (merging.current && !outsideChanges(updated.state).length) queueMicrotask(() => live.current.onMerge?.());
     },
-    onSelectionUpdate: ({ editor: updated }) => updateSlash(updated),
+    onSelectionUpdate: ({ editor: updated, transaction }) => updateTyped(updated, transaction),
     onBlur: () => {
       if (menuRef.current) setMenu(null);
     },
@@ -365,21 +367,34 @@ export function RichEditor(props: RichEditorProps) {
     }, wait);
   }
 
-  function updateSlash(current: Editor) {
+  /** Open, follow or close the menu of a typed `/` or `:`. */
+  function updateTyped(current: Editor, transaction: Transaction) {
     // An Insert menu (toolbar or +) and a block's own belong to the moment they opened; any edit or caret move closes them.
-    if (menuRef.current && menuRef.current.kind !== "slash") setMenu(null);
-    const found = live.current.compact ? null : detectSlash(current);
-    const open = menuRef.current;
+    if (menuRef.current && !("query" in menuRef.current)) setMenu(null);
+    const open = menuRef.current as Extract<Menu, { query: string }> | null;
+    let kind: "slash" | "emoji" = "slash";
+    let found = live.current.compact ? null : detectTyped(current, kind);
+    if (!found && !live.current.compact && !current.isActive("code")) {
+      kind = "emoji";
+      found = detectTyped(current, kind);
+      // A file can have `:names:` of its own, so only typing opens this. And ⌘Z after a choice is to keep the name.
+      const typed = transaction.docChanged && !isHistoryTransaction(transaction) && !transaction.getMeta(EXTERNAL) && !transaction.getMeta("paste");
+      if (found && ((!typed && open?.kind !== kind) || !findEmoji(found.query).length)) found = null;
+    }
     if (!found) {
-      if (open?.kind === "slash") setMenu(null);
+      if (open) setMenu(null);
       dismissedAt.current = null;
       return;
     }
     if (dismissedAt.current === found.from) return;
-    const anchor = anchorAt(current, found.from, container.current);
+    let anchor = anchorAt(current, found.from, container.current);
     if (!anchor) return;
-    if (open?.kind !== "slash" || open.query !== found.query) setMenuIndex(0);
-    setMenu({ kind: "slash", ...found, anchor });
+    // It stays on its side while the user types.
+    const above = open ? open.above : opensUp(current, found.from, bar.current);
+    if (above) anchor = anchorAt(current, found.from, container.current, false) ?? anchor;
+    // After ":" and one letter none is chosen yet: Enter is a new line then, also after a ":D".
+    if (open?.kind !== kind || open.query !== found.query) setMenuIndex(kind === "emoji" && found.query.length < 2 ? -1 : 0);
+    setMenu({ kind, ...found, anchor, above });
   }
 
   function choose(item: CatalogItem) {
@@ -396,6 +411,16 @@ export function RichEditor(props: RichEditorProps) {
       return;
     }
     item.run(editor);
+  }
+
+  /** The second ":" of ":tada:" chooses, too. */
+  function endName(text: string): boolean {
+    const open = menuRef.current;
+    if (text !== ":" || open?.kind !== "emoji") return false;
+    const [item] = itemsFor(open);
+    if (!item?.aliases.includes(open.query.toLowerCase())) return false;
+    choose(item);
+    return true;
   }
 
   /** Show which block the handle has. */
@@ -448,7 +473,7 @@ export function RichEditor(props: RichEditorProps) {
     if (open) {
       const items = itemsFor(open);
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-        if (items.length) setMenuIndex((indexRef.current + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length);
+        if (items.length) setMenuIndex((event.key === "ArrowDown" ? indexRef.current + 1 : Math.max(indexRef.current, 0) + items.length - 1) % items.length);
         return true;
       }
       if (event.key === "Enter" || event.key === "Tab") {
@@ -458,7 +483,7 @@ export function RichEditor(props: RichEditorProps) {
         return true;
       }
       if (event.key === "Escape") {
-        if (open.kind === "slash") dismissedAt.current = open.from;
+        if ("query" in open) dismissedAt.current = open.from;
         setMenu(null);
         return true;
       }
@@ -1073,7 +1098,7 @@ export function RichEditor(props: RichEditorProps) {
         </span>
       </div>
 
-      {menu ? <CatalogMenu label={menu.kind === "block" ? "This block" : "Insert block"} anchor={menu.anchor} items={itemsFor(menu)} index={menuIndex} query={menu.kind === "slash" ? menu.query : ""} onHover={setMenuIndex} onChoose={choose} /> : null}
+      {menu ? <CatalogMenu label={menu.kind === "block" ? "This block" : menu.kind === "emoji" ? "Emoji" : "Insert block"} anchor={menu.anchor} above={"query" in menu && menu.above} items={itemsFor(menu)} index={menuIndex} query={"query" in menu ? menu.query : ""} onHover={setMenuIndex} onChoose={choose} /> : null}
 
       {showSelectionBar ? (() => {
         const above = () => anchorAt(editor, selection.from!, container.current, false);

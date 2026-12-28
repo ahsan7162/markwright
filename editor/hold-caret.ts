@@ -11,7 +11,7 @@ const MAX_FRAMES = 12;
 /** The user scrolling or clicking always wins. */
 const USER_EVENTS = ["wheel", "touchstart", "pointerdown"] as const;
 
-function scrollerOf(element: HTMLElement): HTMLElement | null {
+export function scrollerOf(element: HTMLElement): HTMLElement | null {
   for (let node = element.parentElement; node; node = node.parentElement) {
     if (/auto|scroll/.test(getComputedStyle(node).overflowY)) return node;
   }

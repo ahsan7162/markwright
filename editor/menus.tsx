@@ -3,20 +3,27 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { Editor } from "@tiptap/core";
 import { GROUP_ORDER, type CatalogItem } from "./catalog";
+import { scrollerOf } from "./hold-caret";
 
 export interface Anchor {
   x: number;
   y: number;
 }
 
-/** `/query` typed at the start of a block or after a space, outside code. */
-export function detectSlash(editor: Editor): { from: number; to: number; query: string } | null {
+/** What opens a menu, and where: at the start of a block or after a space. A `:` can also follow a "(" or another emoji. */
+const SIGNS = {
+  slash: /(?:^|\s)\/([\w-]{0,30})$/,
+  emoji: /(?:^|[\s(\uFFFC\p{Emoji_Presentation}\uFE0F\u20E3\u{E007F}]):([\w+-]{0,50})$/u,
+};
+
+/** `/query` or `:query` typed before the caret, outside code. */
+export function detectTyped(editor: Editor, kind: keyof typeof SIGNS): { from: number; to: number; query: string } | null {
   const { selection } = editor.state;
   if (!selection.empty) return null;
   const $from = selection.$from;
   if (!$from.parent.isTextblock || $from.parent.type.spec.code) return null;
   const before = $from.parent.textBetween(0, $from.parentOffset, undefined, "￼");
-  const match = /(?:^|\s)\/([\w-]{0,30})$/.exec(before);
+  const match = SIGNS[kind].exec(before);
   if (!match) return null;
   const query = match[1]!;
   return { from: $from.pos - query.length - 1, to: $from.pos, query };
@@ -34,12 +41,23 @@ export function anchorAt(editor: Editor, pos: number, container: HTMLElement | n
   }
 }
 
+/** As in editor.css, and what is between it and its line. */
+const MENU_HEIGHT = 326;
+
+/** Whether a menu at this position goes above the line: below it is no room, and above is more. `bar`: what covers the top. */
+export function opensUp(editor: Editor, pos: number, bar: HTMLElement | null): boolean {
+  const { top, bottom } = editor.view.coordsAtPos(pos);
+  const end = Math.min(scrollerOf(editor.view.dom)?.getBoundingClientRect().bottom ?? innerHeight, innerHeight);
+  return end - bottom < MENU_HEIGHT && top - (bar?.getBoundingClientRect().bottom ?? 0) > end - bottom;
+}
+
 function floating(anchor: Anchor, above = false): CSSProperties {
   return { position: "absolute", left: Math.max(0, anchor.x), top: anchor.y, zIndex: 30, transform: above ? "translateY(-100%)" : undefined };
 }
 
 export function CatalogMenu(props: {
   anchor: Anchor;
+  above?: boolean;
   items: CatalogItem[];
   index: number;
   onHover(index: number): void;
@@ -70,7 +88,7 @@ export function CatalogMenu(props: {
         data-index={index}
         aria-selected={index === props.index}
         className="bbmd-menu-item"
-        onMouseEnter={() => props.onHover(index)}
+        onMouseMove={() => props.onHover(index)} // not when it opens under a mouse at rest
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => props.onChoose(item)}
       >
@@ -83,7 +101,7 @@ export function CatalogMenu(props: {
     );
   });
   return (
-    <div ref={list} className="bbmd-menu" role="listbox" aria-label={props.label} style={floating(props.anchor)}>
+    <div ref={list} className="bbmd-menu" role="listbox" aria-label={props.label} style={{ ...floating(props.anchor, props.above), left: `max(0px, min(${props.anchor.x}px, 100% - 250px))` }}>
       {rows.length ? rows : <div className="px-2 py-1.5 text-muted-foreground">No block matches “{props.query}”</div>}
     </div>
   );
