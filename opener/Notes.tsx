@@ -21,7 +21,19 @@ export function notesMessage(path: string, unsaved: boolean, notes: readonly Not
     room -= text.length;
     return `**Note ${id}**, ${placeText(path, quote?.lines)}${quote ? "" : " (this text has changed since)"}${room >= 0 || !quote ? quoted(text) : ""}\n\n${note.note}\n\n`;
   });
-  const ids = quotes.map(({ id }) => id);
+  return around(path, unsaved, quotes.map(({ id }) => id), parts);
+}
+
+/** The same for a file that isn't Markdown. Each note has its place, and what was there when it was written. */
+export function fileNotesMessage(path: string, unsaved: boolean, notes: readonly Note[]): string {
+  let room = MAX_QUOTE;
+  return around(path, unsaved, notes.map(({ id }) => id), notes.map(({ id, place, words, note }) => {
+    room -= words.length;
+    return `**Note ${id}**${place ? `, ${place}` : ""}${words && room >= 0 ? quoted(words) : ""}\n\n${note}\n\n`;
+  }));
+}
+
+function around(path: string, unsaved: boolean, ids: readonly number[], parts: readonly string[]): string {
   return `I left ${ids.length === 1 ? "a note" : `${ids.length} notes`} on ${placeText(path)}${unsaved ? " (not saved yet)" : ""}.\n\n${parts.join("")}Mark ${ids.length === 1 ? "it" : "each one"} as done when you have dealt with it: \`bb markwright done ${ids.join(" ")}\`.\n\n`;
 }
 
@@ -33,7 +45,7 @@ export function NoteList(props: {
   /** Why notes can't be sent or gone to now. */
   blocked: string | null;
   onSend(): Promise<void>;
-  onGo(id: number): void;
+  onGo?: ((id: number) => void) | undefined;
   onMark(id: number, state: NoteState): void;
   onRemove(id: number): void;
   onClose(): void;
@@ -52,15 +64,16 @@ export function NoteList(props: {
       onClose={props.onClose}
       body={
         <ul className="bbmd-notes">
-          {props.notes.map(({ id, state, note, words }) => (
+          {props.notes.map(({ id, state, note, words, place }) => (
             <li key={id} data-state={state}>
               <span className="bbmd-chip">
                 <Icon key={state} name={STATE_ICON[state]} className="bbmd-popped" />
                 {STATE_TEXT[state]}
               </span>
               <div>
-                <button type="button" disabled={props.blocked !== null} title={props.blocked ?? "Go to this text"} onClick={() => props.onGo(id)} className="bbmd-quoted">
-                  {words.replaceAll("\uFFFC", " ").trim().slice(0, 200) || "(no text)"}
+                <button type="button" disabled={props.blocked !== null || !props.onGo} title={props.blocked ?? "Go to this text"} onClick={() => props.onGo?.(id)} className="bbmd-quoted">
+                  {place ? <strong>{place} </strong> : null}
+                  {words.replaceAll("\uFFFC", " ").trim().slice(0, 200) || (place ? "" : "(no text)")}
                 </button>
                 <p>{note}</p>
               </div>
