@@ -1,5 +1,6 @@
 // What is pasted, as Markdown can hold it. Web pages, documents and spreadsheets put their looks on
 // the clipboard, too: some of it can't be saved, and the rest is noise in the file.
+import { filesIn } from "./images";
 import { combineTransactionSteps, Extension, getChangedRanges } from "@tiptap/core";
 import { Fragment, Slice, type Node as PMNode } from "@tiptap/pm/model";
 import { type EditorState, Plugin, TextSelection, type Transaction } from "@tiptap/pm/state";
@@ -241,11 +242,12 @@ function joinLists(before: EditorState, { doc, tr }: EditorState, transactions: 
   return tr.docChanged ? tr : null;
 }
 
-export const SmartPaste = Extension.create({
+export const SmartPaste = Extension.create<{ onFiles?: (files: File[]) => boolean }>({
   name: "smartPaste",
+  addOptions: () => ({}),
   priority: 1001, // before links, tables and code blocks
   addProseMirrorPlugins() {
-    const { editor } = this;
+    const { editor, options } = this;
     let plain = false; // ⇧⌘V: the text as it is
     return [
       new Plugin({
@@ -272,6 +274,8 @@ export const SmartPaste = Extension.create({
             return new Slice(tidyTables(content, Math.max(openStart, openEnd) <= 2), openTo(slice, openStart, "firstChild"), openTo(slice, openEnd, "lastChild"));
           },
           handlePaste(view, event, slice) {
+            const files = filesIn(event.clipboardData);
+            if (files.length && options.onFiles?.(files)) return true;
             const { selection, doc } = view.state;
             if (selection.$from.parent.type.spec.code) return false;
             const url = event.clipboardData?.getData("text/plain").trim() ?? "";

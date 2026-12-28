@@ -6,6 +6,7 @@
 - **Paste that cleans up.** Web pages and Google Docs come in as clean Markdown, spreadsheet cells as a table, and a web address pasted over selected text links it.
 - **Word count and reading time.** In the toolbar, for the whole document or for the text you select.
 - **Emoji.** Type `:` and a word, such as `:party`, to pick one. The file gets the real character.
+- **Paste or drop images.** They are saved in `assets/` next to the document, and never over another file.
 - **Markdown signs on your line.** An option shows the Markdown of the line you are in, and leaves the rest finished.
 - **Focus mode.** One button fades everything except the block you are writing in.
 - **Seventeen document templates.** An empty file offers README, meeting notes, ADR, PRD, RFC, changelog entry, bug report, runbook, PR description, incident postmortem and weekly status, and for agents `AGENTS.md`, a skill, a Cursor rule and a spec in three files (requirements, design, tasks). All but the skill and the Cursor rule can also be inserted at the cursor.

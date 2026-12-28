@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type PointerEvent as ReactPointerEvent } from "react";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import { isMacOS, type Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
@@ -23,6 +23,7 @@ import { createExtensions, isAllowedUri } from "./extensions";
 import { Find, find } from "./find";
 import { FindBar, type Finding } from "./FindBar";
 import { FocusMode } from "./focus-mode";
+import { addImages, filesIn, SavingImages, type SaveImages } from "./images";
 import { LineSigns, signedLine } from "./line-signs";
 import { GutterTracker, type GutterSpot } from "./gutter";
 import { hideEditable } from "./hide-editable";
@@ -61,6 +62,8 @@ export interface RichEditorProps {
   /** `text`, already opened by the session: the editor never parses it again on mount. */
   opened: Editable;
   resolveImageSrc(src: string): string;
+  /** Save pasted and dropped images. Without it they are left out. */
+  onImages?: SaveImages;
   writer: MutableRefObject<Writer | null>;
   onDirty(): void;
   onOpenLink(href: string): void;
@@ -205,7 +208,7 @@ export function RichEditor(props: RichEditorProps) {
 
   // Built once per mount: the node view and image resolver never change the schema.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const extensions = useMemo(() => [...createExtensions({ codeBlockView, resolveImageSrc: props.resolveImageSrc, placeholder: props.compact ? "Empty document" : undefined }), OutsideChanges.configure({ readAgain: (doc) => reread.current(doc), onSettled: (...args) => onSettled.current(...args) }), NotePlaces, AuthorLines, Progress, StatusLabels, Find, SmartPaste, FocusMode.configure({ compact: props.compact }), LineSigns.configure({ compact: props.compact }), ImportLinks.configure({ onOpen: (path) => live.current.onOpenImport?.(path) })], []);
+  const extensions = useMemo(() => [...createExtensions({ codeBlockView, resolveImageSrc: props.resolveImageSrc, placeholder: props.compact ? "Empty document" : undefined }), OutsideChanges.configure({ readAgain: (doc) => reread.current(doc), onSettled: (...args) => onSettled.current(...args) }), NotePlaces, AuthorLines, Progress, StatusLabels, Find, SavingImages, SmartPaste.configure({ onFiles: (files) => latest.current.takeFiles(files) }), FocusMode.configure({ compact: props.compact }), LineSigns.configure({ compact: props.compact }), ImportLinks.configure({ onOpen: (path) => live.current.onOpenImport?.(path) })], []);
 
   const itemsFor = (current: Menu) => (current.kind === "block" ? current.items : current.kind === "emoji" ? emojiItems(current) : filterCatalog(current.kind === "slash" ? current.query : "", recentBlocks()));
 
@@ -214,8 +217,8 @@ export function RichEditor(props: RichEditorProps) {
   // through `latest`.
   // Load the exact document the fidelity layer parsed, not a second parse by Tiptap.
   const content = useMemo(() => opened.doc.toJSON(), [opened]);
-  const latest = useRef({ handleKeys, endName, openHref, setMenu, suggest, showAuthors });
-  latest.current = { handleKeys, endName, openHref, setMenu, suggest, showAuthors };
+  const latest = useRef({ handleKeys, endName, openHref, setMenu, suggest, showAuthors, takeFiles });
+  latest.current = { handleKeys, endName, openHref, setMenu, suggest, showAuthors, takeFiles };
   const long = opened.doc.childCount >= LONG_BLOCKS;
   const caretHold = useRef<CaretHold | null>(null);
   const editorProps = useMemo<EditorProps>(
@@ -232,6 +235,8 @@ export function RichEditor(props: RichEditorProps) {
           if (menuRef.current && !("query" in menuRef.current)) latest.current.setMenu(null);
           return false;
         },
+        // dropFiles below takes these. An image that is moved within the text can come with a file, too.
+        drop: (view, event) => !view.dragging && filesIn(event.dataTransfer).length > 0,
       },
       handleClick: (view, pos, event) => {
         if (!(event.metaKey || event.ctrlKey)) return false;
@@ -680,6 +685,28 @@ export function RichEditor(props: RichEditorProps) {
     else chain.extendMarkRange("link").setLink({ href: url }).run();
   }
 
+  function takeFiles(files: File[], pos?: number): boolean {
+    if (!editor || !props.onImages) return false;
+    void addImages(editor, files, props.onImages, pos);
+    return true;
+  }
+
+  /** Files over the document, wherever in it. Without this, the browser opens a dropped one in place of bb. */
+  function overFiles(event: ReactDragEvent) {
+    if (!event.dataTransfer.types.includes("Files")) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  function dropFiles(event: ReactDragEvent) {
+    if (event.isDefaultPrevented()) return; // the editor has taken it
+    overFiles(event);
+    const files = filesIn(event.dataTransfer);
+    if (!files.length || !editor?.isEditable || editor.view.dragging) return;
+    const at = editor.view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
+    takeFiles(files, at ?? editor.state.doc.content.size);
+  }
+
   function openHref(href: string) {
     if (!editor || !href) return;
     if (href.startsWith("#")) {
@@ -956,7 +983,7 @@ export function RichEditor(props: RichEditorProps) {
 
   const { compact = false } = props;
   return (
-    <div ref={container} className="relative min-h-full" onKeyDown={findKeys}>
+    <div ref={container} className="relative min-h-full" onKeyDown={findKeys} onDragEnter={overFiles} onDragOver={overFiles} onDrop={dropFiles}>
       <div ref={bar} className="sticky top-0 z-20 bg-background" hidden={unsafe || compact}>
         <Toolbar
           editor={editor}

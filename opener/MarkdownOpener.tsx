@@ -10,6 +10,8 @@ import {
   useSdk,
   type PluginFileOpenerProps,
 } from "@get-bb/plugin-sdk/app";
+import type { SavedImage, SaveImages } from "../editor/images";
+import { saveImage } from "./images";
 import { RichEditor, type SuggestionEvent } from "../editor/RichEditor";
 import { GATE_MESSAGES, openDocument } from "../fidelity/document";
 import type { Quote } from "../fidelity/quote";
@@ -321,6 +323,21 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
     },
     [file],
   );
+
+  const addImages: SaveImages = async (files, insert) => {
+    setNotice(null);
+    const images: SavedImage[] = [];
+    const problems: string[] = [];
+    for (const image of files) {
+      try {
+        images.push(await saveImage(sdk, file!, image));
+      } catch (cause) {
+        problems.push(`Couldn't add ${image.name}: ${cause instanceof Error ? cause.message : String(cause)}`);
+      }
+    }
+    if (images.length && !insert(images)) problems.push(`Saved ${images.map(({ src }) => src).join(", ")}, but the document was loaded again meanwhile, so it isn't in the text.`);
+    if (problems.length) setNotice(problems.join(" "));
+  };
 
   const openTarget = useCallback(
     (target: ResolvedFile["target"]) => void navigate.experimental_openFilePreview({ target, location: null, opener: MARKDOWN_FILE.test(target.path) ? "rich-markdown" : undefined }),
@@ -678,7 +695,7 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
         ) : !phase.opened.ok ? (
           <Original />
         ) : (
-          <RichEditor key={`r${phase.mountId}`} text={phase.text} opened={phase.opened} resolveImageSrc={resolveImageSrc} writer={session.writer} onDirty={session.markDirty} onOpenLink={openLink} imports={agentFile?.imports} onOpenImport={openImport} suggestion={suggestion} unsaved={phase.startDirty} onSuggestion={onSuggestion} onMerge={session.mergeAgain} authors={authors} onOutsideUndone={(now) => setUndone(now ? phase.mountId : null)} compact={!!card} {...(card ? {} : { onChat: toChat, onTask: startTask, notes, onNote: noteStore.add })} />
+          <RichEditor key={`r${phase.mountId}`} text={phase.text} opened={phase.opened} resolveImageSrc={resolveImageSrc} onImages={addImages} writer={session.writer} onDirty={session.markDirty} onOpenLink={openLink} imports={agentFile?.imports} onOpenImport={openImport} suggestion={suggestion} unsaved={phase.startDirty} onSuggestion={onSuggestion} onMerge={session.mergeAgain} authors={authors} onOutsideUndone={(now) => setUndone(now ? phase.mountId : null)} compact={!!card} {...(card ? {} : { onChat: toChat, onTask: startTask, notes, onNote: noteStore.add })} />
         )}
       </div>
     </div>
