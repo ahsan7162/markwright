@@ -3,6 +3,7 @@ import type { Mark, Node as PMNode } from "@tiptap/pm/model";
 import { NodeSelection, Selection, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { canSplit } from "@tiptap/pm/transform";
 import { addColumnAfter, addColumnBefore, addRowAfter, addRowBefore, CellSelection, isInTable, selectedRect, TableMap } from "@tiptap/pm/tables";
+import { closeHistory } from "@tiptap/pm/history";
 import type { EditorView } from "@tiptap/pm/view";
 import { merged, PARA, RUN, type ParaProps, type RunProps } from "./props";
 import type { ListKind } from "./numbering";
@@ -193,6 +194,62 @@ export function changeCase(doc: Doc, how: Case) {
   for (const { from, to, text, marks } of parts.reverse()) tr.replaceWith(from, to, state.schema.text(text, marks));
   if (state.selection instanceof TextSelection) tr.setSelection(TextSelection.create(tr.doc, tr.mapping.map(anchor, anchor < head ? -1 : 1), tr.mapping.map(head, anchor < head ? 1 : -1)));
   go(doc, tr);
+}
+
+// Looks, to give them to other text.
+
+export interface Copied {
+  run: RunProps | null;
+  para: ParaProps;
+}
+export function copyLook(doc: Doc): Copied {
+  const { state } = doc.view;
+  const { $from } = state.selection;
+  const mark = (state.selection.empty ? $from.marks() : ($from.nodeAfter?.marks ?? $from.marks())).find(({ type }) => type.name === "run");
+  const only = <T extends object>(from: object, keys: T): T => Object.fromEntries(Object.keys(keys).filter((key) => key !== "was" && key !== "mark").map((key) => [key, (from as Record<string, unknown>)[key]])) as T;
+  return { run: mark ? only<RunProps>(mark.attrs, RUN) : null, para: only<ParaProps>($from.parent.isTextblock ? $from.parent.attrs : PARA, PARA) };
+}
+/** Gives the text the formatting that was copied. */
+export function brush(doc: Doc, { run, para }: Copied) {
+  setRun(doc, run ?? { ...PARA_RUN });
+  const { view } = doc;
+  const { from, to } = view.state.selection;
+  const { tr } = view.state;
+  view.state.doc.nodesBetween(from, to, (node, pos) => {
+    // A part of a paragraph only takes the look of the text.
+    if (node.type.name === "paragraph" && from <= pos + 1 && to >= pos + node.nodeSize - 1) tr.setNodeMarkup(pos, null, { ...node.attrs, ...para, mark: node.attrs.mark, was: node.attrs.was, brk: node.attrs.brk });
+  });
+  if (tr.docChanged) view.dispatch(tr);
+}
+const PARA_RUN = { font: null, size: null, b: null, i: null, u: null, strike: null, v: null, color: null, hl: null, caps: null, small: null, style: null } satisfies Partial<RunProps>;
+
+/** ⇧F3 as in Word: small, large, and each word with a capital, for what is selected or the word at the caret. */
+export function cycleCase(doc: Doc) {
+  const { state } = doc.view;
+  const { selection } = state;
+  if (!selection.empty) return changeCase(doc, nextCase(state.doc.textBetween(selection.from, selection.to, " ")));
+  const { $from } = selection;
+  if (!$from.parent.isTextblock) return;
+  const text = $from.parent.textBetween(0, $from.parent.content.size, "\ufffc", "\ufffc");
+  const before = /[\p{L}\p{M}\p{N}’']*$/u.exec(text.slice(0, $from.parentOffset))![0].length;
+  const after = /^[\p{L}\p{M}\p{N}’']*/u.exec(text.slice($from.parentOffset))![0].length;
+  if (!before && !after) return;
+  doc.view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, $from.pos - before, $from.pos + after)));
+  changeCase(doc, nextCase(text.slice($from.parentOffset - before, $from.parentOffset + after)));
+  doc.view.dispatch(doc.view.state.tr.setSelection(TextSelection.create(doc.view.state.doc, Math.min($from.pos, doc.view.state.selection.to))));
+}
+const nextCase = (text: string): Case => (text === text.toLowerCase() ? "upper" : text === text.toUpperCase() ? "title" : "lower");
+
+/** Moves the paragraphs, or the table, over what is before or after them. */
+export function moveBlocks(doc: Doc, by: 1 | -1) {
+  const { state } = doc.view;
+  if (state.selection instanceof CellSelection) return;
+  const range = state.selection.$from.blockRange(state.selection.$to);
+  const other = range?.parent.maybeChild(by < 0 ? range.startIndex - 1 : range.endIndex);
+  if (!range || !other || ["header", "footer"].includes(other.type.name)) return;
+  const size = other.nodeSize;
+  // What moves in the text is the other one, so the selection stays where it is.
+  go(doc, by < 0 ? state.tr.delete(range.start - size, range.start).insert(range.end - size, other) : state.tr.delete(range.end, range.end + size).insert(range.start, other));
 }
 
 // Lists.
@@ -546,6 +603,23 @@ const linkLook = ({ styles }: WordFile): Partial<RunProps> => {
   const style = [...styles.all.values()].find(({ name, type }) => type === "character" && name === "Hyperlink");
   return style ? { style: style.id } : { color: "#0563c1", u: "single" };
 };
+/** Makes a link of the address right before `pos`, once it is typed. It is a step of its own to take back. */
+export function linkTyped(doc: Doc, pos: number) {
+  const { state } = doc.view;
+  const $pos = state.doc.resolve(pos);
+  const word = /(?:^|[\s(“"\ufffc])((?:https?:\/\/|www\.)[^\s\ufffc]+|[^\s@\ufffc(“"]+@[^\s@\ufffc]+\.[a-z]{2,})$/i.exec($pos.parent.textBetween(0, $pos.parentOffset, "\ufffc", "\ufffc"))?.[1];
+  // A full stop after it is the sentence's.
+  const text = word?.replace(/[.,;:!?”"'’)\]]+$/, "");
+  const href = text && addressOf(text);
+  if (!href) return;
+  const from = pos - word!.length;
+  const to = from + text.length;
+  const { link, run } = state.schema.marks;
+  if (state.doc.rangeHasMark(from, to, link!)) return;
+  const own = runOf(state.doc.nodeAt(from)!.marks)?.attrs;
+  const { storedMarks } = state;
+  doc.view.dispatch(closeHistory(state.tr.addMark(from, to, link!.create({ href })).addMark(from, to, run!.create({ rpr: null, ...RUN, ...own, ...linkLook(doc.file) })).setStoredMarks(storedMarks)));
+}
 export function setLink(doc: Doc, href: string, text: string) {
   const { state } = doc.view;
   const { schema } = state;
