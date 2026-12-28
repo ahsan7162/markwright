@@ -9,7 +9,8 @@ export function markdownNodes(editor: Editor, markdown: string) {
   return createCodec(editor).parse(markdown).toJSON().content ?? [];
 }
 
-export type CatalogGroup = "Text" | "Lists" | "Advanced" | "Diagrams" | "Callouts" | "Media" | "Templates";
+/** The last three are those of a block's own menu. */
+export type CatalogGroup = "Text" | "Lists" | "Advanced" | "Diagrams" | "Callouts" | "Media" | "Templates" | "Block" | "Turn into" | "Turn the list into";
 
 export interface CatalogItem {
   id: string;

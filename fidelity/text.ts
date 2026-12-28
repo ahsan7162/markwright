@@ -34,7 +34,8 @@ const MAX_SHIFT = 100;
  * `original` keeps its own, and a new line gets that of the line above it.
  */
 export function joinFile(parts: Omit<FileParts, "body">, body: string, original: string): string {
-  const text = parts.frontMatter + body;
+  // A divider that is now at the top, with another one below, would be front matter. Not after an empty line.
+  const text = parts.frontMatter + (!parts.frontMatter && FRONT_MATTER.test(body) ? "\n" : "") + body;
   const before = original.slice(parts.bom.length);
   const ends = before.match(/\r\n|\r|\n/g) ?? ["\n"];
   if (ends.every((end) => end === ends[0])) return parts.bom + (ends[0] === "\n" ? text : text.replace(/\n/g, ends[0]!));

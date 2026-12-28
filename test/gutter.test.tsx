@@ -104,7 +104,7 @@ describe("gutter tracker", () => {
     flushFrames();
     expect(posAtCoords).toHaveBeenCalledTimes(1);
     expect(rects()).toBe(1);
-    expect(spots).toEqual([{ top: 2 * ROW, left: 48 - 32, after: endOf(2) }]);
+    expect(spots).toEqual([{ top: 2 * ROW, left: 48 - 46, after: endOf(2), block: endOf(1) }]);
     tracker.dispose();
     done();
   });
@@ -121,10 +121,10 @@ describe("gutter tracker", () => {
     moveTo(1, 10);
     flushFrames();
     expect(posAtCoords).toHaveBeenCalledTimes(1);
-    moveTo(3);
+    moveTo(4);
     flushFrames();
     expect(posAtCoords).toHaveBeenCalledTimes(2);
-    expect(spots.at(-1)).toEqual({ top: 3 * ROW, left: 16, after: endOf(3) });
+    expect(spots.at(-1)).toEqual({ top: 4 * ROW, left: 2, after: endOf(4), block: endOf(3) });
     done();
   });
 

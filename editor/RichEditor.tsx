@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type PointerEvent as ReactPointerEvent } from "react";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import { isMacOS, type Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
@@ -13,8 +13,11 @@ import type { Writer } from "../opener/document-session";
 import type { NewNote, Note } from "../notes/store";
 import type { Suggestion } from "../suggestions/store";
 import { AuthorLines, clearAuthors, placeAuthors, readAuthors, type FileAuthors, type Known } from "./authors";
+import { blockMenu } from "./block-menu";
+import { blockStep, isBlockStep, moveBlock } from "./blocks";
 import { filterCatalog, markdownNodes, type CatalogItem } from "./catalog";
 import { codeBlockView } from "./CodeBlockView";
+import { dragBlock, type DropLine } from "./drag-block";
 import { createExtensions, isAllowedUri } from "./extensions";
 import { Find, find } from "./find";
 import { FindBar, type Finding } from "./FindBar";
@@ -40,7 +43,8 @@ const URL_HELP = "Use an http(s) or mailto link, a #heading anchor, or a relativ
 
 type Menu =
   | { kind: "slash"; from: number; to: number; query: string; anchor: Anchor }
-  | { kind: "insert"; at: number | null; anchor: Anchor };
+  | { kind: "insert"; at: number | null; anchor: Anchor }
+  | { kind: "block"; items: CatalogItem[]; anchor: Anchor };
 type Prompt = { kind: "link" | "image"; anchor: Anchor; initial: string };
 /** The open task under the pointer, where its button goes, and what came of pressing it. */
 type Task = { item: HTMLElement; top: number; left: number; state?: "sending" | "sent" | "added" };
@@ -133,6 +137,7 @@ export function RichEditor(props: RichEditorProps) {
   const setMenu = (next: Menu | null) => {
     menuRef.current = next;
     setMenuState(next);
+    if (next?.kind !== "block") setHeld(null);
   };
   const [menuIndex, setMenuIndexState] = useState(0);
   const indexRef = useRef(0);
@@ -149,6 +154,13 @@ export function RichEditor(props: RichEditorProps) {
   const gutterTracker = useRef<GutterTracker | null>(null);
   const surface = useRef<HTMLDivElement>(null);
   const gutterButton = useRef<HTMLButtonElement>(null);
+  const handle = useRef<HTMLButtonElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  /** Around the block that is dragged, or whose menu is open. */
+  const [held, setHeld] = useState<(DropLine & { height: number }) | null>(null);
+  const [drop, setDrop] = useState<DropLine | null>(null);
+  /** `cancel`: while the handle is pressed. `moved`: it was a drag, so the click that follows is none. */
+  const drag = useRef<{ cancel: (() => void) | null; moved: boolean }>({ cancel: null, moved: false });
   const [task, setTask] = useState<Task | null>(null);
   const taskButton = useRef<HTMLButtonElement>(null);
   const sending = useRef(false);
@@ -190,7 +202,7 @@ export function RichEditor(props: RichEditorProps) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const extensions = useMemo(() => [...createExtensions({ codeBlockView, resolveImageSrc: props.resolveImageSrc, placeholder: props.compact ? "Empty document" : undefined }), OutsideChanges.configure({ readAgain: (doc) => reread.current(doc), onSettled: (...args) => onSettled.current(...args) }), NotePlaces, AuthorLines, Progress, StatusLabels, Find, ImportLinks.configure({ onOpen: (path) => live.current.onOpenImport?.(path) })], []);
 
-  const itemsFor = (current: Menu) => filterCatalog(current.kind === "slash" ? current.query : "");
+  const itemsFor = (current: Menu) => (current.kind === "block" ? current.items : filterCatalog(current.kind === "slash" ? current.query : ""));
 
   // The same two objects on every render. When either changes, Tiptap gives the editor its
   // options again, which goes over the whole document. The handlers reach the latest render
@@ -211,7 +223,7 @@ export function RichEditor(props: RichEditorProps) {
       },
       handleDOMEvents: {
         mousedown: () => {
-          if (menuRef.current?.kind === "insert") latest.current.setMenu(null);
+          if (menuRef.current && menuRef.current.kind !== "slash") latest.current.setMenu(null);
           return false;
         },
       },
@@ -252,6 +264,8 @@ export function RichEditor(props: RichEditorProps) {
       if (!isHistoryTransaction(transaction)) live.current.onOutsideUndone?.(false);
       followTemplate(updated, transaction);
       setTask(null); // it may be somewhere else now
+      setGutter(null);
+      gutterTracker.current?.leave();
       // The first edit starts copying the document to the proof worker, in idle time.
       if (fidelity.current) prover.current?.warm(updated.state.doc);
       updateSlash(updated);
@@ -261,9 +275,9 @@ export function RichEditor(props: RichEditorProps) {
     onTransaction: ({ editor: updated, transaction }) => {
       const crossed = crossing(transaction, updated.state);
       const own = fidelity.current;
+      // So that the way back has the exact sources, too, once this is saved.
+      if ((crossed || isBlockStep(transaction)) && own) own.baseline = { ...own.baseline, earlier: earlierThan(own.baseline, waiting(updated.state).length > 0) };
       if (crossed && own) {
-        // So that the way back has the exact sources, too, once this is saved.
-        own.baseline = { ...own.baseline, earlier: earlierThan(own.baseline, waiting(updated.state).length > 0) };
         // ⇧⌘Z can also lead back, when it does "Undo all" again.
         live.current.onOutsideUndone?.(crossed.undone && !transaction.getMeta("history$").redo);
       }
@@ -348,8 +362,8 @@ export function RichEditor(props: RichEditorProps) {
   }
 
   function updateSlash(current: Editor) {
-    // An Insert menu (toolbar or +) belongs to the moment it opened; any edit or caret move closes it.
-    if (menuRef.current?.kind === "insert") setMenu(null);
+    // An Insert menu (toolbar or +) and a block's own belong to the moment they opened; any edit or caret move closes them.
+    if (menuRef.current && menuRef.current.kind !== "slash") setMenu(null);
     const found = live.current.compact ? null : detectSlash(current);
     const open = menuRef.current;
     if (!found) {
@@ -378,6 +392,50 @@ export function RichEditor(props: RichEditorProps) {
       return;
     }
     item.run(editor);
+  }
+
+  /** Show which block the handle has. */
+  function hold(block: number): boolean {
+    const [element, box] = [editor!.view.nodeDOM(block), container.current?.getBoundingClientRect()];
+    if (!(element instanceof HTMLElement) || !box) return false;
+    const { top, left, width, height } = element.getBoundingClientRect();
+    setHeld({ top: top - box.top, left: left - box.left, width, height });
+    return true;
+  }
+
+  function pressHandle(event: ReactPointerEvent) {
+    drag.current.moved = false;
+    if (!editor || !gutter || event.button !== 0) return;
+    const { view } = editor;
+    const { block } = gutter;
+    drag.current.cancel = dragBlock(view, block, { container: container.current!, bar: bar.current!, press: event.nativeEvent }, {
+      start: () => {
+        drag.current.moved = true;
+        setMenu(null);
+        hold(block);
+      },
+      line: (next) => setDrop((now) => (now && next && now.top === next.top && now.left === next.left && now.width === next.width ? now : next)),
+      end: (to) => {
+        drag.current.cancel = null;
+        if (!drag.current.moved) return;
+        setHeld(null);
+        setDrop(null);
+        setGutter(null);
+        gutterTracker.current?.leave();
+        if (to === null) return;
+        view.dispatch(moveBlock(blockStep(view.state.tr), block, to));
+        view.focus();
+      },
+    });
+  }
+
+  function openBlockMenu() {
+    const dragged = drag.current.moved;
+    drag.current.moved = false;
+    if (dragged || !editor || !gutter || !hold(gutter.block)) return;
+    editor.view.focus(); // the arrow keys and Enter work from there
+    setMenuIndex(0);
+    setMenu({ kind: "block", items: blockMenu(editor.state.doc, gutter.block), anchor: { x: gutter.left + 22, y: gutter.top + 28 } });
   }
 
   function handleKeys(event: KeyboardEvent): boolean {
@@ -746,10 +804,12 @@ export function RichEditor(props: RichEditorProps) {
   useEffect(() => {
     if (!editor) return;
     const tracker = new GutterTracker(editor, () => container.current, (next) =>
-      setGutter((current) => (current && current.top === next.top && current.after === next.after && current.left === next.left ? current : next)),
+      setGutter((current) => (current && current.top === next.top && current.after === next.after && current.left === next.left && current.block === next.block ? current : next)),
     );
     gutterTracker.current = tracker;
+    const { current: held } = drag;
     return () => {
+      held.cancel?.();
       tracker.dispose();
       if (gutterTracker.current === tracker) gutterTracker.current = null;
     };
@@ -803,7 +863,8 @@ export function RichEditor(props: RichEditorProps) {
   // The "+" sits beside the text but outside the editor surface, so moving onto it
   // leaves the surface. Hide it only when the pointer goes somewhere else.
   const leaveGutter = (to: EventTarget | null) => {
-    if (to instanceof Node && [surface, gutterButton, taskButton].some(({ current }) => current?.contains(to))) return;
+    if (drag.current.cancel) return;
+    if (to instanceof Node && [surface, gutterButton, handle, taskButton].some(({ current }) => current?.contains(to))) return;
     gutterTracker.current?.leave();
     setGutter(null);
     setTask(null);
@@ -830,7 +891,7 @@ export function RichEditor(props: RichEditorProps) {
   const { compact = false } = props;
   return (
     <div ref={container} className="relative min-h-full" onKeyDown={findKeys}>
-      <div className="sticky top-0 z-20 bg-background" hidden={unsafe || compact}>
+      <div ref={bar} className="sticky top-0 z-20 bg-background" hidden={unsafe || compact}>
         <Toolbar
           editor={editor}
           onLink={() => openPrompt("link", String(editor.getAttributes("link").href ?? ""))}
@@ -888,6 +949,7 @@ export function RichEditor(props: RichEditorProps) {
         className={compact ? "relative px-4 pt-3" : "relative mx-auto max-w-3xl px-12 pt-6"}
         onMouseLeave={(event) => leaveGutter(event.relatedTarget)}
         onMouseMove={(event) => {
+          if (drag.current.cancel) return;
           gutterTracker.current?.move(event.clientY);
           pointAtTask(event);
         }}
@@ -900,7 +962,7 @@ export function RichEditor(props: RichEditorProps) {
         ref={gutterButton}
         type="button"
         className="bbmd-gutter"
-        hidden={!gutter || !!menu || unsafe || compact}
+        hidden={!gutter || !!menu || !!held || unsafe || compact}
         onMouseLeave={(event) => leaveGutter(event.relatedTarget)}
         style={gutter ? { top: gutter.top, left: gutter.left } : undefined}
         title="Insert a block below"
@@ -909,11 +971,30 @@ export function RichEditor(props: RichEditorProps) {
         onClick={() => {
           if (!gutter) return;
           setMenuIndex(0);
-          setMenu({ kind: "insert", at: gutter.after, anchor: { x: gutter.left + 28, y: gutter.top + 28 } });
+          setMenu({ kind: "insert", at: gutter.after, anchor: { x: gutter.left + 22, y: gutter.top + 28 } });
         }}
       >
         +
       </button>
+
+      <button
+        ref={handle}
+        type="button"
+        className="bbmd-gutter bbmd-handle"
+        hidden={!gutter || !!menu || unsafe || compact}
+        onMouseLeave={(event) => leaveGutter(event.relatedTarget)}
+        style={gutter ? { top: gutter.top, left: gutter.left + 20 } : undefined}
+        title="Drag to move, click for more"
+        aria-label="Move or change this block"
+        aria-haspopup="listbox"
+        onMouseDown={(event) => event.preventDefault()}
+        onPointerDown={pressHandle}
+        onClick={openBlockMenu}
+      >
+        ⠿
+      </button>
+      <div className="bbmd-held" hidden={!held} style={held ?? undefined} />
+      <div className="bbmd-drop" hidden={!drop} style={drop ?? undefined} />
 
       <button
         ref={taskButton}
@@ -962,7 +1043,7 @@ export function RichEditor(props: RichEditorProps) {
         </span>
       </div>
 
-      {menu ? <CatalogMenu anchor={menu.anchor} items={itemsFor(menu)} index={menuIndex} query={menu.kind === "slash" ? menu.query : ""} onHover={setMenuIndex} onChoose={choose} /> : null}
+      {menu ? <CatalogMenu label={menu.kind === "block" ? "This block" : "Insert block"} anchor={menu.anchor} items={itemsFor(menu)} index={menuIndex} query={menu.kind === "slash" ? menu.query : ""} onHover={setMenuIndex} onChoose={choose} /> : null}
 
       {showSelectionBar ? (() => {
         const above = () => anchorAt(editor, selection.from!, container.current, false);

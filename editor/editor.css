@@ -229,11 +229,10 @@
 .bbmd-menu-item[aria-selected="true"], .bbmd-menu-item:hover { background: var(--accent, var(--muted)); }
 .bbmd-menu-item small { margin-left: auto; color: var(--muted-foreground); font-size: 11px; }
 
-/* Block gutter (+ inserter) */
+/* Beside a block: "+", and the handle to move it */
 .bbmd-gutter {
   position: absolute;
-  left: -34px;
-  width: 26px;
+  width: 20px;
   height: 26px;
   display: flex;
   align-items: center;
@@ -244,6 +243,11 @@
 }
 .bbmd-gutter:hover { background: var(--muted); color: var(--foreground); }
 .bbmd-gutter[hidden], .bbmd-task[hidden] { display: none; }
+.bbmd-handle { cursor: grab; touch-action: none; user-select: none; font-size: 14px; }
+.bbmd-handle:active { cursor: grabbing; }
+/* The block it has, and where that would go. */
+.bbmd-held { position: absolute; border-radius: 4px; background: color-mix(in srgb, #388bfd 14%, transparent); pointer-events: none; }
+.bbmd-drop { position: absolute; height: 4px; margin-top: -2px; border-radius: 2px; background: #388bfd; pointer-events: none; }
 
 /* "Send to agent", at the right of an open task. Its words cover the end of the line only while it is pointed at or has something to say. */
 .bbmd-task {

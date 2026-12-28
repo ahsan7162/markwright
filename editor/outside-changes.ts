@@ -12,6 +12,7 @@ import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/p
 import { ReplaceStep, Transform } from "@tiptap/pm/transform";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { withAddresses } from "../fidelity/addresses";
+import { movedBy } from "./blocks";
 import { isBroad } from "./notes";
 import { blockKey, contentNodes, isContent, matchNodes, type Matchable } from "../fidelity/document";
 import { HAS_ITEMS } from "../fidelity/merge";
@@ -315,6 +316,8 @@ function follow(change: Change, tr: Transform, wider = true): Change | null {
     const [$from, $to] = [tr.doc.resolve(from), tr.doc.resolve(to)];
     return $from.sameParent($to) && $from.parent.type.name === change.parent && (to > from || change.old.length) ? { ...change, from, to } : null;
   };
+  const by = movedBy(tr, change.from, change.to);
+  if (by !== null) return at(change.from + by, change.to + by);
   const from = tr.mapping.map(change.from, 1);
   const to = change.to === change.from ? from : tr.mapping.map(change.to, -1);
   if (from > to) return null;
@@ -328,7 +331,7 @@ function follow(change: Change, tr: Transform, wider = true): Change | null {
  */
 function followLoosely(change: Change, tr: Transaction): Change | null {
   const [from, to] = [tr.mapping.mapResult(change.from, 1), tr.mapping.mapResult(change.to, -1)];
-  const next = from.deletedAcross || to.deletedAcross ? null : follow(change, tr);
+  const next = (from.deletedAcross || to.deletedAcross) && movedBy(tr, change.from, change.to) === null ? null : follow(change, tr);
   return next && !isThere(tr.doc, next) ? next : null;
 }
 
@@ -426,7 +429,7 @@ export const OutsideChanges = Extension.create<Options>({
           if (!action && (!tr.docChanged || !(state.changes.length || state.aside.length || isHistoryTransaction(tr)))) return state;
           let { changes, kind, aside, current } = state;
           const loosely = isBroad(tr);
-          const followed = (all: readonly Change[]) => all.map((change) => (loosely ? followLoosely : follow)(change, tr)).filter((change) => change !== null);
+          const followed = (all: readonly Change[]) => all.map((change) => (loosely ? followLoosely : follow)(change, tr)).filter((change) => change !== null).sort((a, b) => a.from - b.from); // a moved block can be before another now
           const crossed = crossing(tr, now);
           if (action && "changes" in action) {
             aside = action.kind !== "clash" ? [] : kind === "clash" ? followed(aside) : kind === "outside" ? followed(changes) : [];

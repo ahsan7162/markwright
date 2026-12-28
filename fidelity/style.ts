@@ -10,6 +10,9 @@ type Attrs = Record<string, unknown>;
 const LISTS = new Set(["bulletList", "orderedList", "taskList"]);
 const EMPHASIS: Record<string, string> = { bold: "**", italic: "*", strike: "~~" };
 
+/** Null for a new list, and for one that was of the other kind before and still has the marker of that: `-` can't number. */
+export const markerOf = ({ type, attrs }: PMNode): string | null => (attrs.marker !== null && (type.name === "orderedList") === /^[.)]$/.test(attrs.marker) ? attrs.marker : null);
+
 /** The same node with other attributes on it, on what's in it, and on its marks. */
 function restyle(node: PMNode, attrsOf: (node: PMNode, parent: PMNode | null, index: number) => Attrs | null, markOf: (mark: Mark, node: PMNode) => Mark, parent: PMNode | null = null, index = 0): PMNode {
   const marks = node.marks.map((mark) => markOf(mark, node));
@@ -57,7 +60,7 @@ function survey(block: PMNode): Survey {
     else if (type.name === "codeBlock") add("fence", attrs.written && attrs.written[0]);
     else if (LISTS.has(type.name)) {
       const numbered = type.name === "orderedList";
-      add(numbered ? "number" : list ? "inner bullet" : "bullet", attrs.marker);
+      add(numbered ? "number" : list ? "inner bullet" : "bullet", markerOf(node));
       add(numbered ? "number gap" : "gap", attrs.gap);
       add(list ? "width" : "indent", list && attrs.indent !== null ? textColumn(list, index) + attrs.indent : attrs.indent);
       node.forEach((item, _, i) => item.forEach((child) => visit(child, node, i)));
@@ -107,7 +110,7 @@ export function inFileStyle(blocks: readonly PMNode[]): readonly PMNode[] {
           return { written: line ? (attrs.level === 1 ? "=" : "-").repeat(Math.max(3, node.textContent.length)) : "#" };
         }
         if (type.name === "codeBlock" && attrs.written === null) return { written: (inFile("fence") ?? "`").repeat(3) };
-        if (!LISTS.has(type.name) || (attrs.marker !== null && attrs.gap !== null && attrs.indent !== null)) return null;
+        if (!LISTS.has(type.name) || (markerOf(node) !== null && attrs.gap !== null && attrs.indent !== null)) return null;
         const outer = parent && listOf.get(parent);
         const numbered = type.name === "orderedList";
         const bullet = () => (outer ? (near("inner bullet") ?? (outer.list.type.name === "orderedList" ? null : outer.list.attrs.marker)) : null) ?? inFile("bullet") ?? "-";
@@ -117,7 +120,7 @@ export function inFileStyle(blocks: readonly PMNode[]): readonly PMNode[] {
           return Math.min(3, Math.max(0, Number(near("width") ?? 0) - textColumn(outer.list, outer.index)));
         };
         return {
-          marker: attrs.marker ?? (numbered ? (inFile("number") ?? ".") : bullet()),
+          marker: markerOf(node) ?? (numbered ? (inFile("number") ?? ".") : bullet()),
           gap: attrs.gap ?? Number(inFile(numbered ? "number gap" : "gap") ?? 1),
           indent: attrs.indent ?? indent(),
         };

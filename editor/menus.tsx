@@ -45,6 +45,7 @@ export function CatalogMenu(props: {
   onHover(index: number): void;
   onChoose(item: CatalogItem): void;
   query?: string;
+  label: string;
 }) {
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -82,7 +83,7 @@ export function CatalogMenu(props: {
     );
   });
   return (
-    <div ref={list} className="bbmd-menu" role="listbox" aria-label="Insert block" style={floating(props.anchor)}>
+    <div ref={list} className="bbmd-menu" role="listbox" aria-label={props.label} style={floating(props.anchor)}>
       {rows.length ? rows : <div className="px-2 py-1.5 text-muted-foreground">No block matches “{props.query}”</div>}
     </div>
   );

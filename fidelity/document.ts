@@ -628,7 +628,8 @@ function reusedBody(current: PMNode[], baseline: Baseline, codec: MarkdownCodec,
   const write = (c: number, end: number): string => {
     const nodes = current.slice(c, end);
     if (!wholeBlocks && nodes.length === 1) {
-      for (const file of suggested ? [suggested, ...earlier] : earlier) {
+      // Last, this file itself: the block was moved, or copied.
+      for (const file of [...(suggested ? [suggested] : []), ...earlier, baseline]) {
         const same = file.segments.find((segment) => segment.nodes.length === 1 && segment.nodes[0]!.eq(nodes[0]!));
         if (same) return same.raw.replace(LINE_ENDS, "");
       }

@@ -6,6 +6,7 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import type { NewNote, Note } from "../notes/store";
+import { isMove, movedBy } from "./blocks";
 
 export interface Place {
   /** Of the note. `WRITING`: the one the user is writing now. */
@@ -39,7 +40,7 @@ export const NotePlaces = Extension.create({
           const outside = isBroad(tr);
           const places = (set ?? state.places.map((place) => follow(place, tr, outside))).filter(({ from, to }) => from < to);
           if (!places.length) return NONE;
-          return { places, marks: set || outside ? DecorationSet.create(tr.doc, places.map(({ from, to, title }) => Decoration.inline(from, to, { class: "bbmd-note", ...(title && { title }) }))) : state.marks.map(tr.mapping, tr.doc) };
+          return { places, marks: set || outside || isMove(tr) ? DecorationSet.create(tr.doc, places.map(({ from, to, title }) => Decoration.inline(from, to, { class: "bbmd-note", ...(title && { title }) }))) : state.marks.map(tr.mapping, tr.doc) };
         },
       },
       props: { decorations: (state) => pluginKey.getState(state)?.marks },
@@ -48,6 +49,8 @@ export const NotePlaces = Extension.create({
 });
 
 function follow(place: Place, tr: Transaction, outside: boolean): Place {
+  const by = movedBy(tr, place.from, place.to);
+  if (by !== null) return { ...place, from: place.from + by, to: place.to + by };
   const next = { ...place, from: tr.mapping.map(place.from, 1), to: tr.mapping.map(place.to, -1) };
   if (!outside) return next;
   const spot = spotOf(tr.before, place.from, place.to);

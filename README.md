@@ -35,6 +35,13 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
   - ⌘K link, ⌘\\ clear formatting, ⌘⌥1–6 headings
   - ⌘F find, ⌘⌥F replace (Ctrl+F and Ctrl+H on Windows and Linux)
   - Markdown shortcuts (`# `, `- `, `[ ] `, `> `, ```` ``` ````) still work
+- **Move, copy or change a block:** point at it and use the **⠿** handle beside it. Drag it to move the
+  block; a blue line shows where it goes, and Esc stops. Click it to duplicate or delete the block, or to
+  turn it into text, a heading, a quote, a list or a code block. In a list it takes one item, with all
+  that is inside it. A block goes above or below another one: not into a quote, a table or an item,
+  though an item can go into the list inside another item. The menu offers only what loses nothing, so
+  tables, diagrams and callouts can only be duplicated or deleted. Turning one item into another kind
+  of list turns the whole list.
 - **Find and replace:** ⌘F while you are in the document, or **⌕ Find** in the toolbar. Enter goes to the next
   match, ⇧Enter to the one before, **Aa** minds upper and lower case. **▸** opens the replace field.
   Replaced words stay bold or linked, and one ⌘Z takes **Replace all** back. Raw HTML, reference

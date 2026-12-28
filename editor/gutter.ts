@@ -1,22 +1,48 @@
-// The "+" gutter beside the block under the pointer.
+// The "+" and the handle beside the block under the pointer.
 // Mouse moves come far more often than frames, and each lookup is a hit test plus
 // layout reads, so the tracker measures at most once per animation frame, and not
 // at all while the pointer stays inside the block it found last.
 import type { Editor } from "@tiptap/core";
-import type { Node as PMNode } from "@tiptap/pm/model";
+import type { Node as PMNode, ResolvedPos } from "@tiptap/pm/model";
+import type { EditorView } from "@tiptap/pm/view";
+import { blockAt, isList } from "./blocks";
 
-/** Where the "+" sits, relative to the container, and where a new block goes. */
+/** Where the "+" sits, relative to the container, where a new block goes, and where the block of the handle starts. */
 export interface GutterSpot {
   top: number;
   left: number;
   after: number;
+  block: number;
+}
+
+/** What is in the document at this height, whatever the pointer is beside. Null outside of it, and between two blocks or items. */
+export function posAtHeight(view: EditorView, clientY: number): ResolvedPos | null {
+  const { left, right } = view.dom.getBoundingClientRect();
+  const look = (x: number): ResolvedPos | null => {
+    const hit = view.posAtCoords({ left: x, top: clientY });
+    const $pos = hit && view.state.doc.resolve(hit.pos);
+    if (!$pos || $pos.depth) return $pos;
+    return hit.inside < 0 ? null : view.state.doc.resolve(hit.inside); // a divider, or HTML
+  };
+  const $pos = look(left + 4);
+  if (!isList($pos?.node(1))) return $pos;
+  // Items inside others start further right, but all end there.
+  const $item = look(right - 4);
+  return $item && !isList($item.parent) ? $item : null;
+}
+
+/** The element of the block's own line: of an item, without the items inside it. */
+export function lineOf(view: EditorView, block: number): HTMLElement | null {
+  const node = view.state.doc.nodeAt(block);
+  const element = view.nodeDOM(node?.type.name === "listItem" || node?.type.name === "taskItem" ? block + 1 : block);
+  return element instanceof HTMLElement ? element : null;
 }
 
 interface Found {
   doc: PMNode;
   width: number;
   height: number;
-  /** The block's top and bottom, relative to the container. */
+  /** The top and bottom of the part of the block that was pointed at, relative to the container. */
   top: number;
   bottom: number;
 }
@@ -62,18 +88,17 @@ export class GutterTracker {
     const y = this.clientY - box.top;
     const found = this.found;
     if (found && found.doc === doc && found.width === box.width && found.height === box.height && y >= found.top && y < found.bottom) return;
-    const dom = view.dom.getBoundingClientRect();
-    const hit = view.posAtCoords({ left: dom.left + 4, top: this.clientY });
-    if (!hit) return;
-    const $pos = doc.resolve(hit.pos);
-    if ($pos.depth < 1) return;
-    const start = $pos.before(1);
-    const node = doc.nodeAt(start);
-    const element = view.nodeDOM(start);
-    if (!node || !(element instanceof HTMLElement)) return;
-    const rect = element.getBoundingClientRect();
-    const top = rect.top - box.top;
-    this.found = { doc, width: box.width, height: box.height, top, bottom: rect.bottom - box.top };
-    this.onSpot({ top, left: dom.left - box.left - 32, after: start + node.nodeSize });
+    const $pos = posAtHeight(view, this.clientY);
+    if (!$pos) return;
+    const block = blockAt($pos);
+    const start = $pos.depth ? $pos.before(1) : block;
+    const line = lineOf(view, block);
+    // An item can go on below the items inside it.
+    const part = block === start || $pos.depth <= doc.resolve(block).depth + 1 ? line : view.nodeDOM($pos.before(doc.resolve(block).depth + 2));
+    if (!line || !(part instanceof HTMLElement)) return;
+    const rect = part.getBoundingClientRect();
+    const top = (part === line ? rect : line.getBoundingClientRect()).top - box.top;
+    this.found = { doc, width: box.width, height: box.height, top: rect.top - box.top, bottom: rect.bottom - box.top };
+    this.onSpot({ top, left: view.dom.getBoundingClientRect().left - box.left - 46, after: start + doc.nodeAt(start)!.nodeSize, block });
   }
 }
