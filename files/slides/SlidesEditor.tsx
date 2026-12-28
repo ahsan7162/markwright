@@ -1,4 +1,5 @@
 // Presentations: PowerPoint files. The XML of the slides is what is edited, so all that isn't shown here stays in the file.
+import { isFlag, isNumber, useKept } from "../../opener/place";
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useBbNavigate } from "@get-bb/plugin-sdk/app";
 import { Icon } from "../../editor/icons";
@@ -26,15 +27,17 @@ const NARROW = 640;
 const cm = (emu: number) => String(Math.round(emu / 36000) / 10);
 const marksOf = () => (typeof Highlight === "undefined" ? undefined : (CSS.highlights as unknown as Map<string, Highlight>));
 
+const isZoom = (value: unknown): value is number | "fit" => value === "fit" || isNumber(value);
+
 export function Editor(props: EditorProps) {
   const s = useSlides(props);
   const { deck, slide, slides } = s;
   const { openUrl } = useBbNavigate();
   const root = useRef<HTMLDivElement>(null);
   const [narrow, setNarrow] = useState(false);
-  const [strip, setStrip] = useState(true);
-  const [notes, setNotes] = useState(true);
-  const [zoom, setZoom] = useState<number | "fit">("fit");
+  const [strip, setStrip] = useKept(props.place, "strip", isFlag, true);
+  const [notes, setNotes] = useState(() => props.place.was("notes", isFlag) ?? true);
+  const [zoom, setZoom] = useKept(props.place, "zoom", isZoom, "fit");
   const [scale, setScale] = useState(1);
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; slides: boolean } | null>(null);
   const [linking, setLinking] = useState<At | null>(null);
@@ -46,7 +49,7 @@ export function Editor(props: EditorProps) {
     const measure = () => setNarrow(element.clientWidth > 0 && element.clientWidth < NARROW);
     measure();
     // Little height is for the slide.
-    if (element.clientHeight && element.clientHeight < 520) setNotes(false);
+    if (element.clientHeight && element.clientHeight < 520 && props.place.was("notes", isFlag) === undefined) setNotes(false);
     if (typeof ResizeObserver === "undefined") return;
     const seen = new ResizeObserver(measure);
     seen.observe(element);
@@ -149,7 +152,7 @@ export function Editor(props: EditorProps) {
       </div>
       <div className="bbmd-status-bar">
         <button type="button" aria-pressed={strip} data-tip="Show or hide the small slides" onClick={() => setStrip(!strip)}><Icon name="slides" /> {slide ? `Slide ${s.index + 1} of ${slides.length}` : "No slides"}</button>
-        <button type="button" aria-pressed={notes} onClick={() => setNotes(!notes)}><Icon name="notes" /> Notes</button>
+        <button type="button" aria-pressed={notes} onClick={() => { setNotes(!notes); props.place.keep({ notes: !notes }); }}><Icon name="notes" /> Notes</button>
         {slide && deck.isHidden(slide.path) ? <span>Hidden</span> : null}
         <span className="bbmd-slide-size">{cm(deck.size().width)} × {cm(deck.size().height)} cm</span>
         <span className="bbmd-slide-zoom">
