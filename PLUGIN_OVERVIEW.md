@@ -14,11 +14,13 @@
 
 Each kind of file has its own editor in the same window. Turn off the ones you don't want in the settings. An editor is only loaded when you open a file of its kind.
 
-- **Sheets** (`.xlsx`, `.csv`): formulas, charts, filters, colour rules, frozen rows, comments and several sheets.
+All of them open where you left off, tell you when an agent changed the open file and take that back, and send a question to the chat with the exact cell, paragraph or shape. Press ⌘/ to find any tool by its name.
+
+- **Sheets** (`.xlsx`, `.csv`): formulas, charts, filters, colour rules, frozen rows, comments, several sheets, and what is in a column at a glance.
 - **Word documents** (`.docx`): styles, lists, tables, pictures, footnotes, comments and tracked changes, on the document's own page.
 - **Presentations** (`.pptx`): slides, shapes, pictures, tables and speaker notes, and presenting full screen.
-- **JSON:** as a tree, a table or text. An edit changes only its own place.
-- **SQLite databases:** look through rows and structure, and run queries. Nothing in the database can be changed.
+- **JSON:** as a tree, a table or text. An edit changes only its own place. Files with JSON on each line (`.jsonl`) open as a table.
+- **SQLite databases:** look through rows and structure, run queries, and sort, filter and add up the results. Nothing in the database can be changed.
 - **Text files and logs**, with find and replace and tools for lines.
 
 What an editor doesn't show, such as macros, stays in the file as it is.
