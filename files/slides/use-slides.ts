@@ -1,4 +1,5 @@
 // The state of the editor and all that can be done in it. The canvas, the small slides and the tools share it.
+import { isText } from "../../opener/place";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { EditorProps } from "../editor";
 import { NS, REL, imageType } from "../office/package";
@@ -36,12 +37,13 @@ export type LineChange = { color?: string | null; width?: number; dash?: string;
 let clip: { id: string; copied: Copied } | null = null;
 export const CLIP_TYPE = "application/x-markwright-shapes";
 
-export function useSlides({ text, onDirty, onChat, onNotice }: EditorProps) {
+export function useSlides({ text, onDirty, onChat, onNotice, place: kept }: EditorProps) {
   const [deck] = useState(() => new Deck(text));
   const version = useSyncExternalStore(deck.onChange, () => deck.version);
   const slides = deck.slides();
-  const [slideId, setSlideId] = useState<string | null>(slides[0]?.id ?? null);
-  const [chosen, setChosen] = useState<readonly string[]>(slides[0] ? [slides[0].id] : []);
+  const [slideId, setSlideId] = useState<string | null>(() => (slides.find(({ id }) => id === kept.was("slide", isText)) ?? slides[0])?.id ?? null);
+  const [chosen, setChosen] = useState<readonly string[]>(slideId ? [slideId] : []);
+  useEffect(() => kept.keep({ slide: slideId ?? undefined }), [kept, slideId]);
   const [wanted, setKeys] = useState<readonly string[]>([]);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [cells, setCells] = useState<Cells | null>(null);
