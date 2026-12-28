@@ -53,6 +53,8 @@ import { markTicked, Progress } from "./progress";
 import { keepRecent, recentBlocks } from "./recent";
 import { celebrate, sweep } from "./ticked";
 import { Icon } from "./icons";
+import { useMoreTools } from "../files/kit/finder";
+import type { Entry } from "../files/kit/popup";
 import { TableTools, Toolbar } from "./Toolbar";
 import { Templates, Welcome } from "./Welcome";
 
@@ -62,6 +64,8 @@ import { Templates, Welcome } from "./Welcome";
  * message too: about 80 ms per 1,000 blocks when they are all laid out.
  */
 const LONG_BLOCKS = 500;
+/** Blocks that the search for a tool finds in the toolbar already. */
+const TOOLBAR_HAS = new Set(["text", "quote", "table", "image"]);
 const URL_HELP = "Use an http(s) or mailto link, a #heading anchor, or a relative path.";
 
 type Menu =
@@ -525,9 +529,14 @@ export function RichEditor(props: RichEditorProps) {
     if (open.kind === "insert" && open.at !== null) {
       editor.chain().focus().insertContentAt(open.at, { type: "paragraph" }).setTextSelection(open.at + 1).run();
     }
+    put(item, target);
+  }
+
+  function put(item: CatalogItem, target: Editor) {
+    if (!editor) return;
     if (item.needs === "url") {
       pendingImage.current = item;
-      if (open.kind === "slash") target.chain().focus().run();
+      if (target !== editor) target.chain().focus().run();
       openPrompt("image", "");
       return;
     }
@@ -627,6 +636,19 @@ export function RichEditor(props: RichEditorProps) {
     setMenuIndex(0);
     setMenu({ kind: "block", items: blockMenu(editor.state.doc, gutter.block), anchor: { x: gutter.left + 22, y: gutter.top + 28 } });
   }
+
+  // What the search for a tool finds besides the toolbar.
+  useMoreTools((): Entry[] => {
+    if (!editor?.isEditable) return [];
+    const block = blockOf(editor.state.selection);
+    const own = block === null ? [] : blockMenu(editor.state.doc, block);
+    const entries = (items: CatalogItem[]) => items.map((item): Entry => ({ label: item.label, keys: item.id === "duplicate" ? "⌘D" : undefined, run: () => put(item, editor) }));
+    return [
+      { label: "This block", items: entries(own.filter(({ group }) => group === "Block")) },
+      { label: "Turn this block into", items: entries([...own.filter(({ group }) => group !== "Block"), ...(own.some(({ id }) => /^h\d$/.test(id)) ? CATALOG.filter(({ id }) => /^h[4-6]$/.test(id)) : [])]) },
+      { label: "Insert", items: entries(CATALOG.filter(({ id, group }) => group !== "Lists" && !TOOLBAR_HAS.has(id) && !/^h\d$/.test(id))) },
+    ];
+  });
 
   function handleKeys(event: KeyboardEvent): boolean {
     const mod = event.metaKey || event.ctrlKey;
