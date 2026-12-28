@@ -179,8 +179,8 @@ function OpenFile({ path, source, Original, load, icon, autosave, visible }: Plu
         session.writer.current?.command?.("find");
       }}
     >
-      <div data-tools className="flex items-center gap-1.5 border-b border-border py-2 pl-4 pr-3">
-        <div className="flex min-w-20 flex-1 items-center gap-2">
+      <div data-tools className="bbmd-head flex items-center gap-1.5 border-b border-border py-2 pl-4 pr-3">
+        <div className="bbmd-head-name flex min-w-20 flex-1 items-center gap-2">
           <Icon name={icon} className="text-muted-foreground" />
           <FileLink target={file.target} className="truncate text-[13.5px] font-semibold hover:underline">{path.split("/").pop()}</FileLink>
         </div>
@@ -191,7 +191,7 @@ function OpenFile({ path, source, Original, load, icon, autosave, visible }: Plu
         <button type="button" className={square} aria-label="History" aria-expanded={changes === "earlier"} title="History: see earlier versions of this file" onClick={() => setChanges((shown) => (shown === "earlier" ? null : "earlier"))}>
           <Icon name="history" />
         </button>
-        <button type="button" className={square} aria-label="Open in your editor" title="Open in the app your computer uses for it" onClick={() => navigate.experimental_openFileExternally({ target: file.target, location: null })}>
+        <button type="button" className={`${square} bbmd-head-less`} aria-label="Open in your editor" title="Open in the app your computer uses for it" onClick={() => navigate.experimental_openFileExternally({ target: file.target, location: null })}>
           <Icon name="open" className="bbmd-go" />
         </button>
       </div>
