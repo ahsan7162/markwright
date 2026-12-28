@@ -97,18 +97,20 @@ export function FindBar({ editor, finding, onFinding }: { editor: Editor; findin
         </button>
         <input ref={input} aria-label="Find" placeholder="Find" spellCheck={false} value={text} onChange={(event) => setText(event.target.value)} onKeyDown={onEnter((event) => go(event.shiftKey ? -1 : 1))} className={field} />
         <HowToFind how={how} onHow={setHow} />
-        <span aria-live="polite" className="min-w-16 text-center text-xs text-muted-foreground">
-          {did?.doc === editor.state.doc ? did.text : !text ? "" : bad ? "Not a pattern" : total ? `${now + 1} of ${total}` : "No results"}
+        <span className="ml-auto flex items-center gap-1">
+          <span aria-live="polite" className="min-w-16 text-center text-xs text-muted-foreground">
+            {did?.doc === editor.state.doc ? did.text : !text ? "" : bad ? "Not a pattern" : total ? `${now + 1} of ${total}` : "No results"}
+          </span>
+          <button type="button" className={square} disabled={!total} title="Previous (⇧Enter, ⇧⌘G)" aria-label="Previous match" onClick={() => go(-1)}>
+            <Icon name="up" />
+          </button>
+          <button type="button" className={square} disabled={!total} title="Next (Enter, ⌘G)" aria-label="Next match" onClick={() => go(1)}>
+            <Icon name="down" />
+          </button>
+          <button type="button" className={square} title="Close (Esc)" aria-label="Close find" onClick={close}>
+            <Icon name="close" />
+          </button>
         </span>
-        <button type="button" className={square} disabled={!total} title="Previous (⇧Enter, ⇧⌘G)" aria-label="Previous match" onClick={() => go(-1)}>
-          <Icon name="up" />
-        </button>
-        <button type="button" className={square} disabled={!total} title="Next (Enter, ⌘G)" aria-label="Next match" onClick={() => go(1)}>
-          <Icon name="down" />
-        </button>
-        <button type="button" className={square} title="Close (Esc)" aria-label="Close find" onClick={close}>
-          <Icon name="close" />
-        </button>
       </div>
       <div className="mt-1.5 flex flex-wrap items-center gap-1 pl-8" hidden={!finding?.replace}>
         <input aria-label="Replace with" placeholder="Replace with" spellCheck={false} value={other} onChange={(event) => setOther(event.target.value)} onKeyDown={onEnter(replace)} className={field} />
