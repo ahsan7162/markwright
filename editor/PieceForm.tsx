@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from "react";
-import { floating, type Anchor } from "./menus";
+import { usePopover, type Anchor } from "./menus";
 import type { PieceForm as Form } from "./raw-pieces";
 
 /** Changes a footnote, a formula or a reference link. `onApply` says what is wrong, if something is. */
@@ -9,13 +9,15 @@ export function PieceForm(props: { anchor: Anchor; form: Form; onApply(values: s
   const [error, setError] = useState<string | null>(null);
   const first = useRef<HTMLElement | null>(null);
   useEffect(() => first.current?.focus(), []);
-  const look = "block w-full rounded border border-border bg-transparent px-2 py-1 text-sm outline-none focus:border-ring";
+  const place = usePopover<HTMLFormElement>(props.anchor);
+  const look = "bbmd-field block w-full";
   const submit = () => setError(props.onApply(values));
   return (
     <form
+      ref={place.ref}
       aria-label={form.title}
       className="bbmd-menu"
-      style={{ ...floating(props.anchor), left: `max(0px, min(${props.anchor.x}px, 100% - 380px))`, width: 380, maxWidth: "100%" }}
+      style={{ ...place.style, width: 380 }}
       onSubmit={(event) => {
         event.preventDefault();
         submit();
@@ -52,14 +54,14 @@ export function PieceForm(props: { anchor: Anchor; form: Form; onApply(values: s
       {error ? <p role="alert" className="px-1 text-xs text-destructive">{error}</p> : null}
       <div className="flex justify-end gap-1 px-1 pt-1">
         {props.onOpen ? (
-          <button type="button" className="mr-auto rounded px-2 py-0.5 text-sm hover:bg-state-hover" onClick={props.onOpen}>
+          <button type="button" className="bbmd-tool mr-auto" onClick={props.onOpen}>
             Open
           </button>
         ) : null}
-        <button type="button" className="rounded px-2 py-0.5 text-sm hover:bg-state-hover" onClick={props.onClose}>
+        <button type="button" className="bbmd-tool" onClick={props.onClose}>
           Cancel
         </button>
-        <button type="submit" title="Apply (⌘Enter)" className="rounded border border-border px-2 py-0.5 text-sm hover:bg-state-hover">
+        <button type="submit" title="Apply (⌘Enter)" className="bbmd-tool bbmd-main">
           Apply
         </button>
       </div>

@@ -1,9 +1,12 @@
 // Small things that answer the user: a burst for a finished list, names with shortcuts, and notes with an Undo.
-import { act, cleanup, fireEvent } from "@testing-library/react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import type { Editor } from "@tiptap/core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { blockMenu } from "../editor/block-menu";
+import { CATALOG } from "../editor/catalog";
+import { ICONS } from "../editor/icons";
+import { LinkBubble } from "../editor/menus";
 import { wordsAndKeys } from "../editor/Tips";
 
 Element.prototype.scrollIntoView = () => {};
@@ -104,4 +107,22 @@ it("greets on an empty page, and goes when there is text", async () => {
   act(() => dom.editor.view.dispatch(dom.editor.state.tr.insertText("x", 1)));
   expect(view.queryByText("Start writing, or press / for blocks")).toBeNull();
   view.lifecycle.unmount();
+});
+
+it("keeps a popover on the page however wide it turns out", () => {
+  const wide = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(300);
+  const page = vi.spyOn(HTMLElement.prototype, "offsetParent", "get").mockReturnValue({ clientWidth: 589 } as Element);
+  const at = (x: number) => {
+    const view = render(<LinkBubble anchor={{ x, y: 0 }} href="a.md" onOpen={() => {}} onEdit={() => {}} onRemove={() => {}} />);
+    const { left } = (view.container.firstElementChild as HTMLElement).style;
+    view.unmount();
+    return left;
+  };
+  expect([40, 500, -20].map(at)).toEqual(["40px", "281px", "8px"]);
+  wide.mockRestore();
+  page.mockRestore();
+});
+
+it("has a picture for every block to insert but the headings, which show their level", () => {
+  expect(CATALOG.filter(({ id }) => !(id in ICONS)).map(({ id }) => id)).toEqual(["h1", "h2", "h3", "h4", "h5", "h6"]);
 });

@@ -1,11 +1,13 @@
 // Menus and popovers drawn inside the editor's own container (no portals), so
 // they stay inside the plugin root and pick up its styles.
-import { experimental_Icon as Icon } from "@get-bb/plugin-sdk/app";
+import { experimental_Diff as Diff } from "@get-bb/plugin-sdk/app";
 import type { LinkIdea } from "./broken-links";
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import type { Editor } from "@tiptap/core";
 import type { CatalogItem } from "./catalog";
 import { scrollerOf } from "./hold-caret";
+import { Icon, type IconName } from "./icons";
+import { leaveCopy } from "./leave";
 
 export interface Anchor {
   x: number;
@@ -54,8 +56,28 @@ export function opensUp(editor: Editor, pos: number, bar: HTMLElement | null): b
   return end - bottom < MENU_HEIGHT && top - (bar?.getBoundingClientRect().bottom ?? 0) > end - bottom;
 }
 
-export function floating(anchor: Anchor, above = false): CSSProperties {
-  return { position: "absolute", left: Math.max(0, anchor.x), top: anchor.y, zIndex: 30, transform: above ? "translateY(-100%)" : undefined, transformOrigin: above ? "0 0" : undefined };
+/** The least room between a popover and the edge of the page. */
+const EDGE = 8;
+
+/**
+ * What goes on a popover: it opens at `anchor`, but moves over so that all of it is on the page, however wide it
+ * turns out. When it closes, a copy of it fades out. Not one that came by typing, which happens all day.
+ */
+export function usePopover<T extends HTMLElement>(anchor: Anchor, { above = false, typed = false } = {}): { ref: RefObject<T | null>; style: CSSProperties } {
+  const ref = useRef<T>(null);
+  useLayoutEffect(() => {
+    const [element, page] = [ref.current!, ref.current!.offsetParent];
+    element.style.left = `${Math.max(EDGE, Math.min(anchor.x, (page?.clientWidth ?? Infinity) - element.offsetWidth - EDGE))}px`;
+  });
+  useLayoutEffect(() => {
+    const element = ref.current!;
+    return () => {
+      // On a long page every element added or removed makes bb restyle the whole page.
+      if (typed || element.parentElement?.querySelector(".bbmd-long")) return;
+      leaveCopy(element, (still) => [{ opacity: 1 }, still ? { opacity: 0 } : { opacity: 0, scale: 0.97 }], 100);
+    };
+  }, [typed]);
+  return { ref, style: { position: "absolute", top: anchor.y, zIndex: 30, transform: above ? "translateY(-100%)" : undefined, transformOrigin: above ? "0 0" : undefined } };
 }
 
 export function CatalogMenu(props: {
@@ -70,7 +92,7 @@ export function CatalogMenu(props: {
   typed?: boolean;
   label: string;
 }) {
-  const list = useRef<HTMLDivElement>(null);
+  const { ref: list, style } = usePopover<HTMLDivElement>(props.anchor, props);
   useEffect(() => {
     list.current?.querySelector<HTMLElement>(`[data-index="${props.index}"]`)?.scrollIntoView({ block: "nearest" });
   }, [props.index]);
@@ -106,7 +128,7 @@ export function CatalogMenu(props: {
     );
   });
   return (
-    <div ref={list} className={`bbmd-menu ${props.typed ? "bbmd-typed" : ""}`} role="listbox" aria-label={props.label} style={{ ...floating(props.anchor, props.above), left: `max(0px, min(${props.anchor.x}px, 100% - 250px))` }}>
+    <div ref={list} className={`bbmd-menu ${props.typed ? "bbmd-typed" : ""}`} role="listbox" aria-label={props.label} style={style}>
       {rows.length ? rows : <div className="px-2 py-1.5 text-muted-foreground">No block matches “{props.query}”. Try “table”, “code” or “list”.</div>}
     </div>
   );
@@ -153,11 +175,13 @@ export function UrlPrompt(props: {
   };
   const [error, setError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const place = usePopover<HTMLFormElement>(props.anchor);
   useEffect(() => input.current?.focus(), []);
   return (
     <form
+      ref={place.ref}
       className="bbmd-menu flex flex-wrap items-center gap-2"
-      style={{ ...floating(props.anchor), minWidth: 320 }}
+      style={{ ...place.style, width: 360 }}
       onSubmit={(event) => {
         event.preventDefault();
         const idea = ideas[index];
@@ -192,19 +216,19 @@ export function UrlPrompt(props: {
           setValue(next);
           setError(null);
         }}
-        className="min-w-0 flex-1 rounded border border-border bg-transparent px-2 py-1 text-sm outline-none focus:border-ring"
+        className="bbmd-field min-w-0 flex-1"
         aria-invalid={error !== null}
       />
-      <button type="submit" className="rounded px-2 py-1 text-sm hover:bg-state-hover">
+      <button type="submit" className="bbmd-tool bbmd-main">
         Apply
       </button>
       {props.onRemove ? (
-        <button type="button" className="rounded px-2 py-1 text-sm text-destructive hover:bg-state-hover" onClick={props.onRemove}>
+        <button type="button" className="bbmd-tool bbmd-danger" onClick={props.onRemove}>
           Remove
         </button>
       ) : null}
       {error ? (
-        <div role="alert" className="absolute left-2 top-full mt-1 rounded bg-card px-2 py-1 text-xs text-destructive shadow">
+        <div role="alert" className="basis-full px-1 text-xs text-destructive">
           {error}
         </div>
       ) : null}
@@ -235,19 +259,20 @@ export function UrlPrompt(props: {
 }
 
 export function LinkBubble(props: { anchor: Anchor; href: string; onOpen(): void; onEdit(): void; onRemove(): void }) {
+  const place = usePopover<HTMLDivElement>(props.anchor);
   return (
-    <div className="bbmd-menu flex items-center gap-1" style={{ ...floating(props.anchor), minWidth: 0 }} onMouseDown={(event) => event.preventDefault()}>
-      <span className="max-w-[260px] truncate px-1 text-xs text-muted-foreground" title={props.href}>
-        {props.href}
-      </span>
-      <button type="button" className="rounded px-2 py-0.5 text-xs hover:bg-state-hover" onClick={props.onOpen}>
-        Open
+    <div ref={place.ref} className="bbmd-menu bbmd-pill" style={place.style} onMouseDown={(event) => event.preventDefault()}>
+      <button type="button" title={props.href} aria-label={`Open ${props.href}`} className="bbmd-tool min-w-0" onClick={props.onOpen}>
+        <Icon name={/^[a-z][\w+.-]*:/i.test(props.href) ? "web" : props.href.startsWith("#") ? "signs" : "file"} />
+        <span className="max-w-[260px] truncate">{props.href}</span>
+        <Icon name="open" className="bbmd-go" />
       </button>
-      <button type="button" className="rounded px-2 py-0.5 text-xs hover:bg-state-hover" onClick={props.onEdit}>
-        Edit
+      <span aria-hidden className="bbmd-divider" />
+      <button type="button" className="bbmd-tool" onClick={props.onEdit}>
+        <Icon name="edit" /> Edit
       </button>
-      <button type="button" className="rounded px-2 py-0.5 text-xs text-destructive hover:bg-state-hover" onClick={props.onRemove}>
-        Remove
+      <button type="button" className="bbmd-tool bbmd-danger" onClick={props.onRemove}>
+        <Icon name="close" /> Remove
       </button>
     </div>
   );
@@ -263,46 +288,42 @@ export function SelectionBar(props: { anchor: Anchor; measure(): Anchor | null; 
     return () => clearTimeout(timer);
   }, [quoted]);
   const [anchor, setAnchor] = useState(props.anchor);
-  // Again once the page is laid out: in a table the toolbar has more buttons, maybe a row more.
+  // Again once the page is laid out: the bar above the text may be higher then.
   useLayoutEffect(() => setAnchor(props.measure() ?? props.anchor), [props.anchor]);
-  const button = (label: ReactNode, title: string, active: boolean, run: () => void, className = "") => (
-    <button
-      type="button"
-      title={title}
-      aria-label={title}
-      aria-pressed={active}
-      className={`min-w-7 rounded px-1.5 py-0.5 text-sm hover:bg-state-hover aria-pressed:bg-state-active ${className}`}
-      onClick={run}
-    >
-      {label}
+  const place = usePopover<HTMLDivElement>(anchor, { above: !props.below });
+  const button = (icon: IconName, title: string, active: boolean, run: () => void) => (
+    <button type="button" title={title} aria-label={title} aria-pressed={active} className="bbmd-tool bbmd-square" onClick={run}>
+      <Icon name={icon} />
     </button>
   );
-  const chat = "rounded px-1.5 py-0.5 text-sm hover:bg-state-hover";
+  const chain = () => editor.chain().focus();
   return (
-    <div className="bbmd-menu flex flex-wrap items-center gap-0.5 whitespace-nowrap" style={{ ...floating(anchor, !props.below), left: `max(0px, min(${anchor.x}px, 100% - ${(props.format ? 180 : 10) + (onChat ? 170 : 0) + (onNote ? 75 : 0)}px))`, minWidth: 0 }} onMouseDown={(event) => event.preventDefault()}>
+    <div ref={place.ref} className="bbmd-menu bbmd-pill" style={place.style} onMouseDown={(event) => event.preventDefault()}>
       {props.format ? (
         <>
-          {button("B", "Bold (⌘B)", editor.isActive("bold"), () => editor.chain().focus().toggleBold().run(), "font-bold")}
-          {button("I", "Italic (⌘I)", editor.isActive("italic"), () => editor.chain().focus().toggleItalic().run(), "italic")}
-          {button("S", "Strikethrough (⌘⇧X)", editor.isActive("strike"), () => editor.chain().focus().toggleStrike().run(), "line-through")}
-          {button("<>", "Inline code (⌘E)", editor.isActive("code"), () => editor.chain().focus().toggleCode().run(), "font-mono text-xs")}
-          {button(<Icon name="Link" aria-hidden className="bbmd-icon" />, "Link (⌘K)", editor.isActive("link"), props.onLink)}
-          {button("H", "Highlight (⌘⇧H)", editor.isActive("mark"), () => editor.chain().focus().toggleMark("mark").run(), "bbmd-highlight-button")}
+          {button("bold", "Bold (⌘B)", editor.isActive("bold"), () => chain().toggleBold().run())}
+          {button("italic", "Italic (⌘I)", editor.isActive("italic"), () => chain().toggleItalic().run())}
+          {button("strike", "Strikethrough (⌘⇧X)", editor.isActive("strike"), () => chain().toggleStrike().run())}
+          {button("inline-code", "Inline code (⌘E)", editor.isActive("code"), () => chain().toggleCode().run())}
+          {button("link", "Link (⌘K)", editor.isActive("link"), props.onLink)}
+          {button("highlight", "Highlight (⌘⇧H)", editor.isActive("mark"), () => chain().toggleMark("mark").run())}
         </>
       ) : null}
+      {props.format && (onChat || onNote) ? <span aria-hidden className="bbmd-divider" /> : null}
       {onChat ? (
         <>
-          <button type="button" title="Put this in the chat box, with its lines" className={chat} onClick={() => void onChat(false).then(setQuoted)}>
+          <button type="button" title="Put this in the chat box, with its lines" className="bbmd-tool" onClick={() => void onChat(false).then(setQuoted)}>
+            <Icon key={String(quoted)} name={quoted ? "tick" : "chat"} className={quoted ? "bbmd-popped" : ""} />
             <span aria-live="polite">{quoted ? "Added to chat" : "Quote in chat"}</span>
           </button>
-          <button type="button" title="Put this in the chat box and type a question" className={chat} onClick={() => void onChat(true)}>
-            Ask agent
+          <button type="button" title="Put this in the chat box and type a question" className="bbmd-tool" onClick={() => void onChat(true)}>
+            <Icon name="ask" /> Ask agent
           </button>
         </>
       ) : null}
       {onNote ? (
-        <button type="button" title="Leave a note here, and send all your notes at once later" className={chat} onClick={onNote}>
-          Add note
+        <button type="button" title="Leave a note here, and send all your notes at once later" className="bbmd-tool" onClick={onNote}>
+          <Icon name="note" /> Add note
         </button>
       ) : null}
     </div>
@@ -315,6 +336,7 @@ export function NoteForm(props: { anchor: Anchor; onSubmit(note: string): Promis
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
+  const place = usePopover<HTMLFormElement>(props.anchor);
   useEffect(() => input.current?.focus(), []);
   const submit = async () => {
     if (busy || !note.trim()) return;
@@ -328,9 +350,10 @@ export function NoteForm(props: { anchor: Anchor; onSubmit(note: string): Promis
   };
   return (
     <form
+      ref={place.ref}
       aria-label="New note"
       className="bbmd-menu"
-      style={{ ...floating(props.anchor), left: `max(0px, min(${props.anchor.x}px, 100% - 300px))`, width: 300, maxWidth: "100%" }}
+      style={{ ...place.style, width: 320 }}
       onSubmit={(event) => {
         event.preventDefault();
         void submit();
@@ -349,17 +372,35 @@ export function NoteForm(props: { anchor: Anchor; onSubmit(note: string): Promis
         placeholder="What should change here?"
         value={note}
         onChange={(event) => setNote(event.target.value)}
-        className="block w-full resize-y rounded border font-sans border-border bg-transparent px-2 py-1 text-sm outline-none focus:border-ring"
+        className="bbmd-field block w-full resize-y font-sans"
       />
       {error ? <p role="alert" className="px-1 pt-1 text-xs text-destructive">{error}</p> : null}
-      <div className="flex justify-end gap-1 pt-1">
-        <button type="button" className="rounded px-2 py-0.5 text-sm hover:bg-state-hover" onClick={props.onClose}>
+      <div className="flex justify-end gap-1 pt-1.5">
+        <button type="button" className="bbmd-tool" onClick={props.onClose}>
           Cancel
         </button>
-        <button type="submit" title="Add note (⌘Enter)" disabled={busy || !note.trim()} className="rounded border border-border px-2 py-0.5 text-sm hover:bg-state-hover disabled:opacity-50">
+        <button type="submit" title="Add note (⌘Enter)" disabled={busy || !note.trim()} className="bbmd-tool bbmd-main">
           Add note
         </button>
       </div>
     </form>
+  );
+}
+
+/** What a block was in the last commit, with the way back to it. */
+export function CommittedBox(props: { anchor: Anchor; patch: string | null; back: string; onBack(): void; onClose(): void }) {
+  const place = usePopover<HTMLDivElement>(props.anchor);
+  return (
+    <div ref={place.ref} role="dialog" aria-label="Since the last commit" className="bbmd-menu" style={{ ...place.style, width: "calc(100% - 16px)" }} onKeyDown={(event) => event.key === "Escape" && props.onClose()}>
+      <div className="max-h-[40vh] overflow-auto">{props.patch ? <Diff patch={props.patch} path="block.md" /> : <p className="px-2 text-xs text-muted-foreground">Only its place changed.</p>}</div>
+      <div className="flex justify-end gap-1 pt-1.5">
+        <button type="button" autoFocus className="bbmd-tool" onClick={props.onClose}>
+          Close
+        </button>
+        <button type="button" className="bbmd-tool bbmd-main" onClick={props.onBack}>
+          <Icon name="undo" /> {props.back}
+        </button>
+      </div>
+    </div>
   );
 }

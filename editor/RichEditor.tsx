@@ -1,4 +1,3 @@
-import { experimental_Diff as Diff } from "@get-bb/plugin-sdk/app";
 import { useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type PointerEvent as ReactPointerEvent } from "react";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import { isMacOS, type Editor } from "@tiptap/core";
@@ -35,7 +34,7 @@ import { headingsOf, nameIn } from "./headings";
 import { hideEditable } from "./hide-editable";
 import { ImportLinks, showImports, type Imports } from "./imports";
 import { CaretHold } from "./hold-caret";
-import { anchorAt, CatalogMenu, detectTyped, LinkBubble, NoteForm, opensUp, SelectionBar, UrlPrompt, type Anchor, floating } from "./menus";
+import { anchorAt, CatalogMenu, CommittedBox, detectTyped, LinkBubble, NoteForm, opensUp, SelectionBar, UrlPrompt, type Anchor } from "./menus";
 import { EXTERNAL, findSpot, isBroad, NotePlaces, placeNotes, placesOf, setPlaces, spotOf, WRITING } from "./notes";
 import { bringIn, CHOICES, clearAll, clearChanges, crossing, currentChange, dropSettled, goToChange, keepChanges, kindOf, markChanges, markClashes, markSuggestions, OutsideChanges, outsideChanges, readBlocksAgain, replaceDifference, stepGoingOn, waiting, withoutChanges, type Kind } from "./outside-changes";
 import { componentItems, type DocsTool } from "./component-catalog";
@@ -1474,19 +1473,7 @@ export function RichEditor(props: RichEditorProps) {
 
       {piece ? <PieceForm key={piece.form.title} anchor={piece.anchor} form={piece.form} onApply={applyPiece} onOpen={piece.form.href ? () => openHref(piece.form.href!) : undefined} onClose={closePiece} /> : null}
 
-      {committed ? (
-        <div role="dialog" aria-label="Since the last commit" className="bbmd-menu bbmd-git-box" style={{ ...floating(committed.anchor), left: 8, right: 8, width: "auto" }} onKeyDown={(event) => event.key === "Escape" && setCommitted(null)}>
-          <div className="max-h-[40vh] overflow-auto">{committed.patch ? <Diff patch={committed.patch} path="block.md" /> : <p className="px-2 text-xs text-muted-foreground">Only its place changed.</p>}</div>
-          <div className="flex justify-end gap-1 px-1 pt-1">
-            <button type="button" autoFocus className="rounded px-2 py-0.5 text-sm hover:bg-state-hover" onClick={() => setCommitted(null)}>
-              Close
-            </button>
-            <button type="button" className="rounded border border-border px-2 py-0.5 text-sm hover:bg-state-hover" onClick={putCommittedBack}>
-              {committed.change.old[0] === committed.change.old[1] ? "Remove this" : "Put this back"}
-            </button>
-          </div>
-        </div>
-      ) : null}
+      {committed ? <CommittedBox anchor={committed.anchor} patch={committed.patch} back={committed.change.old[0] === committed.change.old[1] ? "Remove this" : "Put this back"} onBack={putCommittedBack} onClose={() => setCommitted(null)} /> : null}
 
       {noting ? <NoteForm anchor={noting} onSubmit={addNote} onClose={closeNote} /> : null}
 

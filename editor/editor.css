@@ -6,6 +6,7 @@
   --bbmd-normal: 180ms;
   --bbmd-panel: 240ms;
   --bbmd-ease: cubic-bezier(0.23, 1, 0.32, 1); /* starts fast, lands softly */
+  --bbmd-spring: cubic-bezier(0.34, 1.56, 0.64, 1); /* a little too far, and back */
   --bbmd-move: 1;
 }
 @media (prefers-reduced-motion: reduce) { :root { --bbmd-move: 0; } }
@@ -57,11 +58,27 @@
 .bbmd-tip[hidden] { display: none; }
 
 /* Icons do a small move under a mouse. */
-.bbmd-icon { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; transition: scale var(--bbmd-normal) var(--bbmd-ease), rotate var(--bbmd-normal) var(--bbmd-ease), translate var(--bbmd-normal) var(--bbmd-ease); }
+.bbmd-icon { display: inline-block; flex: none; width: 16px; height: 16px; vertical-align: -3px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; transition: scale var(--bbmd-normal) var(--bbmd-ease), rotate var(--bbmd-normal) var(--bbmd-ease), translate var(--bbmd-normal) var(--bbmd-ease); }
 @media (hover: hover) and (pointer: fine) {
   button:hover > .bbmd-icon { scale: calc(1 + 0.08 * var(--bbmd-move)); }
-  button[title="Open in your editor"]:hover > .bbmd-icon { translate: calc(1px * var(--bbmd-move)) calc(-1px * var(--bbmd-move)); }
+  button:hover > .bbmd-icon.bbmd-go { translate: calc(1px * var(--bbmd-move)) calc(-1px * var(--bbmd-move)); }
 }
+.bbmd-popped { animation: bbmd-pop var(--bbmd-panel) var(--bbmd-spring); }
+
+/* A button in a bar, a menu or a panel: a picture, words or both. */
+.bbmd-tool { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; min-width: 28px; padding: 0 9px; border-radius: 7px; color: var(--muted-foreground); font: 500 12.5px/1 var(--font-sans, system-ui, sans-serif); white-space: nowrap; cursor: pointer; }
+.bbmd-app .bbmd-tool { transition: background-color var(--bbmd-fast), color var(--bbmd-fast), scale var(--bbmd-fast) var(--bbmd-ease); }
+.bbmd-tool.bbmd-square { width: 28px; padding: 0; }
+.bbmd-tool > .bbmd-go { width: 12px; height: 12px; opacity: 0.6; }
+.bbmd-tool:hover:not(:disabled) { background: var(--state-hover, var(--muted)); color: var(--foreground); }
+.bbmd-tool:is([aria-pressed="true"], [aria-expanded="true"]) { background: color-mix(in srgb, var(--primary) 16%, transparent); color: color-mix(in srgb, var(--primary) 70%, var(--foreground)); }
+.bbmd-tool:disabled { opacity: 0.35; cursor: default; }
+.bbmd-tool.bbmd-main { background: var(--primary); color: var(--primary-foreground); }
+.bbmd-tool.bbmd-main:hover:not(:disabled) { background: color-mix(in srgb, var(--primary) 88%, var(--foreground)); color: var(--primary-foreground); }
+.bbmd-tool.bbmd-danger:hover:not(:disabled) { background: color-mix(in srgb, var(--destructive, #f85149) 14%, transparent); color: var(--destructive, #f85149); }
+.bbmd-divider { flex: none; width: 1px; height: 16px; margin: 0 4px; background: var(--border); }
+.bbmd-field { padding: 5px 9px; border: 1px solid var(--border); border-radius: 7px; background: transparent; font-size: 13px; line-height: 1.5; outline: none; transition: border-color var(--bbmd-fast), box-shadow var(--bbmd-fast); }
+.bbmd-field:focus { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent); }
 [aria-expanded="true"] > .bbmd-icon.bbmd-plus { rotate: calc(45deg * var(--bbmd-move)); }
 .bbmd-gutter.bbmd-plus { transition: rotate var(--bbmd-normal) var(--bbmd-ease), scale var(--bbmd-fast) var(--bbmd-ease); }
 .bbmd-gutter.bbmd-plus[aria-expanded="true"] { rotate: calc(45deg * var(--bbmd-move)); }
@@ -126,21 +143,21 @@
 .bbmd-prose li > p { margin: 0; }
 .bbmd-prose li + li { margin-top: 0.2em; }
 .bbmd-prose ul[data-type="taskList"] { list-style: none; padding-left: 0.25em; }
-.bbmd-prose ul[data-type="taskList"] > li { display: flex; gap: 0.5em; align-items: flex-start; }
-.bbmd-prose ul[data-type="taskList"] > li > label { margin-top: 0.35em; line-height: 1; user-select: none; }
-.bbmd-prose ul[data-type="taskList"] > li > div { flex: 1; min-width: 0; }
-.bbmd-prose ul[data-type="taskList"] > li > div { text-decoration: line-through transparent; transition: color 150ms, text-decoration-color 150ms; }
-.bbmd-prose ul[data-type="taskList"] > li[data-checked="true"] > div { color: var(--muted-foreground); text-decoration-color: currentColor; transition: color 300ms, text-decoration-color 40ms 260ms; }
+.bbmd-prose li[data-checked] { display: flex; gap: 0.5em; align-items: flex-start; }
+.bbmd-prose li[data-checked] > label { margin-top: 0.35em; line-height: 1; user-select: none; }
+.bbmd-prose li[data-checked] > div { flex: 1; min-width: 0; }
+.bbmd-prose li[data-checked] > div { text-decoration: line-through transparent; transition: color 150ms, text-decoration-color 150ms; }
+.bbmd-prose li[data-checked="true"] > div { color: var(--muted-foreground); text-decoration-color: currentColor; transition: color 300ms, text-decoration-color 40ms 260ms; }
 /* The box is drawn here, so that its tick can draw itself. */
 @media not (forced-colors: active) {
-  .bbmd-prose ul[data-type="taskList"] > li > label > input { appearance: none; display: block; position: relative; width: 15px; height: 15px; margin: 0; border: 1.5px solid var(--muted-foreground); border-radius: 4px; cursor: pointer; transition: background-color 120ms, border-color 120ms; }
-  .bbmd-prose ul[data-type="taskList"] > li > label > input::before {
+  .bbmd-prose li[data-checked] > label > input { appearance: none; display: block; position: relative; width: 15px; height: 15px; margin: 0; border: 1.5px solid var(--muted-foreground); border-radius: 4px; cursor: pointer; transition: background-color 120ms, border-color 120ms; }
+  .bbmd-prose li[data-checked] > label > input::before {
     content: ""; position: absolute; inset: 0.5px; background: var(--primary-foreground, #fff); clip-path: inset(0 100% 0 0); transition: clip-path 120ms;
     mask: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.5 5 9l4.5-5.5'/%3E%3C/svg%3E");
   }
-  .bbmd-prose ul[data-type="taskList"] > li > label > input:checked { background-color: var(--primary); border-color: var(--primary); }
-  .bbmd-prose ul[data-type="taskList"] > li > label > input:checked::before { clip-path: inset(0); transition: clip-path 240ms ease-out 60ms; }
-  .bbmd-prose ul[data-type="taskList"] > li > label > input:focus-visible { outline: 2px solid var(--ring, var(--primary)); outline-offset: 1px; }
+  .bbmd-prose li[data-checked] > label > input:checked { background-color: var(--primary); border-color: var(--primary); }
+  .bbmd-prose li[data-checked] > label > input:checked::before { clip-path: inset(0); transition: clip-path 240ms ease-out 60ms; }
+  .bbmd-prose li[data-checked] > label > input:focus-visible { outline: 2px solid var(--ring, var(--primary)); outline-offset: 1px; }
 }
 .bbmd-prose blockquote {
   border-left: 3px solid var(--border);
@@ -466,17 +483,20 @@
 
 /* Menus (slash, insert) */
 .bbmd-menu {
-  min-width: 240px;
+  width: max-content;
+  max-width: calc(100% - 16px);
   max-height: 320px;
   overflow-y: auto;
   background: var(--popover, var(--card));
   color: var(--popover-foreground, var(--foreground));
   border: 1px solid var(--border);
-  border-radius: calc(var(--radius) + 2px);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
-  padding: 4px;
+  border-radius: 11px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 10px 32px rgb(0 0 0 / 0.2);
+  padding: 6px;
   font-size: 13px;
 }
+.bbmd-menu[role="listbox"] { min-width: 240px; }
+.bbmd-pill { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 4px; }
 .bbmd-menu { animation: bbmd-open 150ms var(--bbmd-ease); transform-origin: 0 0; }
 .bbmd-menu.bbmd-typed { animation: bbmd-fade var(--bbmd-fast) ease-out; }
 .bbmd-menu-group { padding: 6px 8px 2px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted-foreground); }
