@@ -112,6 +112,8 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
 - **Since the last commit:** in a Git project, a line at the right edge marks each block that is new or changed since the
   last commit, and a short red one where something was deleted. Point at the block and press ± to see what was there, and to
   put it back. The ± in the toolbar turns the marks off.
+- **bb's command menu:** ⇧⌘P has the commands of the document you were in last: switch to the source (⌥⌘U), show the
+  outline (⌥⌘O), insert a table (⌥⌘T), a checklist or a code block, find, and save. bb's settings change the shortcuts.
 - **Outline:** ☰ shows the headings beside the text, with the one you are at. Click one to go there. Drag one, or press
   ⌥↑ or ⌥↓ on it, to move its whole section.
 - **Fold a section:** point at a heading and press ▾ at its right end. Only the view changes, and a section opens again

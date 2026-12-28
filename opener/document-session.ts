@@ -1,6 +1,7 @@
 // One open file: load, autosave with compare-and-swap, notice outside edits.
 // The visible editor (rich or source) registers a Writer; the session never
 // touches editor state directly.
+import type { EditorCommand } from "../editor/RichEditor";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { useSdk } from "@get-bb/plugin-sdk/app";
 import { MAX_RICH_BYTES, openFile as readFile, type GateReason, type Opened } from "../fidelity/document";
@@ -99,6 +100,8 @@ export interface Writer {
   textForSave?(): Promise<{ text: string; proven: boolean; problem?: string }>;
   /** Take the last change back. */
   undo?(): void;
+  /** One of bb's command menu (commands.ts). */
+  command?(command: EditorCommand): void;
   /**
    * Show new disk text without remounting; false asks the session to remount instead. ⌘Z takes it back
    * when it is new to the user: "outside" is what another program wrote, and what changed is marked;

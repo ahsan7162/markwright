@@ -80,6 +80,7 @@ export function SectionEditor(props: { chosen: ChosenSection; writer: MutableRef
         return { ...result, text: excerpt.whole(result.text) };
       },
       undo: () => own().undo?.(),
+      command: (command) => own().command?.(command),
       applyExternal: (text, how) => {
         const now = excerpt.moveTo(text);
         return now !== null && own().applyExternal(now, how);

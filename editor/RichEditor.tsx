@@ -18,7 +18,7 @@ import { AuthorLines, clearAuthors, placeAuthors, readAuthors, type FileAuthors,
 import { blockMenu } from "./block-menu";
 import { commitChangeAt, CommitMarks, markCommitted, putBack, type CommitChange } from "./committed";
 import { blockOf, blockStep, duplicateBlock, isBlockStep, moveBlock, stepFrom } from "./blocks";
-import { filterCatalog, isGuess, markdownNodes, type CatalogItem } from "./catalog";
+import { CATALOG, filterCatalog, isGuess, markdownNodes, type CatalogItem } from "./catalog";
 import { BrokenLinks, type LinkIdea, type Links } from "./broken-links";
 import { codeBlockView } from "./CodeBlockView";
 import { dragBlock, type DropLine } from "./drag-block";
@@ -71,6 +71,9 @@ type Prompt = { kind: "link" | "image"; anchor: Anchor; initial: string; typed?:
 /** The open task under the pointer, where its button goes, and what came of pressing it. */
 type Task = { item: HTMLElement; top: number; left: number; state?: "sending" | "sent" | "added" };
 const TASK_TEXT = { sending: "Sending…", sent: "Sent", added: "In the chat box" };
+
+/** What bb's command menu can ask of the editor. The blocks are named as in the catalog. */
+export type EditorCommand = "find" | "outline" | "table" | "checklist" | "code";
 
 export interface RichEditorProps {
   /** Full file text at mount; a new text remounts the editor (parent keys it). */
@@ -259,8 +262,8 @@ export function RichEditor(props: RichEditorProps) {
   // through `latest`.
   // Load the exact document the fidelity layer parsed, not a second parse by Tiptap.
   const content = useMemo(() => opened.doc.toJSON(), [opened]);
-  const latest = useRef({ openPiece, handleKeys, startLink, endName, openHref, setMenu, suggest, showAuthors, showCommitted, takeFiles });
-  latest.current = { openPiece, handleKeys, startLink, endName, openHref, setMenu, suggest, showAuthors, showCommitted, takeFiles };
+  const latest = useRef({ openPiece, handleKeys, startLink, endName, openHref, setMenu, suggest, showAuthors, showCommitted, takeFiles, openFind, showOutline });
+  latest.current = { openPiece, handleKeys, startLink, endName, openHref, setMenu, suggest, showAuthors, showCommitted, takeFiles, openFind, showOutline };
   const long = opened.doc.childCount >= LONG_BLOCKS;
   const caretHold = useRef<CaretHold | null>(null);
   const editorProps = useMemo<EditorProps>(
@@ -686,6 +689,12 @@ export function RichEditor(props: RichEditorProps) {
     return true;
   }
 
+  function showOutline(on = !outline) {
+    asked.current = true;
+    setOutline(on);
+    keepOption(OUTLINE_KEY, on);
+  }
+
   function openFind(replace: boolean) {
     if (!editor) return;
     const { selection: selected, doc } = editor.state;
@@ -1027,6 +1036,11 @@ export function RichEditor(props: RichEditorProps) {
         const placed = places.map(({ id, from, to }) => ({ id, quote: quoteOf(doc, { ranges: [new SelectionRange(doc.resolve(from), doc.resolve(to))] }, text, baseline, codec) }));
         return { text, quotes: [...placed, ...ids.filter((id) => !places.some((place) => place.id === id)).map((id) => ({ id, quote: null }))] };
       },
+      command: (command) => {
+        if (command === "find") latest.current.openFind(false);
+        else if (command === "outline") latest.current.showOutline();
+        else glowAdded(editor, () => CATALOG.find(({ id }) => id === command)!.run(editor));
+      },
       goToNote: (id) => {
         const note = live.current.notes?.find((one) => one.id === id);
         const place = placesOf(editor.state).find((one) => one.id === id) ?? (note && findSpot(editor.state.doc, note));
@@ -1185,11 +1199,6 @@ export function RichEditor(props: RichEditorProps) {
   const gitChange = gutter && !compact && editor.isEditable ? commitChangeAt(editor.state, gutter.block) : null;
   const fold = gutter && !compact ? isFolded(editor.state, gutter.block) : null;
   const outlineFloats = room.width < OUTLINE_BESIDE;
-  const showOutline = (on: boolean) => {
-    asked.current = true;
-    setOutline(on);
-    keepOption(OUTLINE_KEY, on);
-  };
   return (
     <div ref={container} className="relative min-h-full" onKeyDown={findKeys} onDragEnter={overFiles} onDragOver={overFiles} onDrop={dropFiles}>
       <div ref={bar} className="sticky top-0 z-20 bg-background" hidden={unsafe || compact}>
@@ -1216,7 +1225,7 @@ export function RichEditor(props: RichEditorProps) {
             setCommitted(null);
             showCommitted(editor, 0);
           }}
-          onOutline={() => showOutline(!outline)}
+          onOutline={() => showOutline()}
         />
         <FindBar editor={editor} finding={finding} onFinding={setFinding} />
       </div>

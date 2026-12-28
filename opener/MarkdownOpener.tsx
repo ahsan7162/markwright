@@ -15,6 +15,7 @@ import type { SavedImage, SaveImages } from "../editor/images";
 import { toolOf } from "./docs-tool";
 import { SectionEditor, SectionList, type ChosenSection } from "./SectionEditor";
 import { canPreview, SourceEditor } from "./SourceEditor";
+import { useCommands } from "./commands";
 import { useCommitted } from "./use-committed";
 import { saveImage } from "./images";
 import { linksOf } from "./links";
@@ -440,6 +441,16 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
     setMode("rich");
   };
 
+  const isUsed = useCommands(visible && !card && phase.kind === "ready", {
+    can: (command) => (command === "source" ? !sourceOnly || mode === "source" : command === "save" ? !session.isSaved() : mode === "rich" && (section !== null || (phase.kind === "ready" && !phase.gate))),
+    run: (command) => {
+      if (command === "save") saveNow();
+      else if (command !== "source") session.writer.current?.command?.(command);
+      else if (mode === "rich") toSource();
+      else toRich();
+    },
+  });
+
   const header = useMemo(
     () => (file ? <FileLink target={file.target} className="truncate text-sm font-medium hover:underline">{path.split("/").pop()}</FileLink> : <span className="truncate text-sm">{path}</span>),
     [file, path],
@@ -467,6 +478,8 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
 
   return (
     <div
+      onPointerDownCapture={isUsed}
+      onFocusCapture={isUsed}
       className={card ? "bbmd-app flex max-h-[28rem] flex-col" : "bbmd-app flex h-full min-h-0 flex-col bg-background"}
       onPointerEnter={() => {
         session.look();
