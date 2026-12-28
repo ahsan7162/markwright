@@ -4,7 +4,7 @@ import { Markdown } from "@get-bb/plugin-sdk/app";
 import { memo, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { splitFile } from "../fidelity/text";
 import type { Writer } from "./document-session";
-import { SourceLines, type Syntax } from "./source-lines";
+import { asShown, SourceLines, withLineEnds, type Syntax } from "./source-lines";
 
 /** Longer ones don't wrap, so that each line has a place of its own and only those on screen are drawn. */
 const WRAPS = 300_000;
@@ -47,9 +47,9 @@ export interface Plain {
 
 export function SourceEditor(props: { text: string; writer: MutableRefObject<Writer | null>; onDirty(): void; beside: boolean; plain?: Plain }) {
   const { plain } = props;
-  const [value, setValue] = useState(props.text);
-  const valueRef = useRef(value);
-  valueRef.current = value;
+  /** The text with the line ends of the file. The field has only `\n`. */
+  const written = useRef(props.text);
+  const [value, setValue] = useState(() => asShown(props.text));
   const [short] = useState(() => canPreview(props.text));
   const wraps = short && plain?.wrap !== false;
   const scroller = useRef<HTMLDivElement>(null);
@@ -62,10 +62,11 @@ export function SourceEditor(props: { text: string; writer: MutableRefObject<Wri
   const later = useDeferredValue(value);
   useEffect(() => {
     props.writer.current = {
-      getText: () => valueRef.current,
+      getText: () => written.current,
       applyExternal: (text, how) => {
         if (how === "chosen") return false;
-        setValue(text);
+        written.current = text;
+        setValue(asShown(text));
         return true;
       },
       saved: () => {},
@@ -109,8 +110,8 @@ export function SourceEditor(props: { text: string; writer: MutableRefObject<Wri
   }, [value, wraps]);
   useEffect(() => told.current?.onText?.(value), [value]);
 
-  const written = useMemo(() => value.split("\n"), [value]);
-  const count = written.length;
+  const split = useMemo(() => value.split("\n"), [value]);
+  const count = split.length;
   const gutter = `${Math.max(3, String(count).length) + 2}ch`;
   return (
     <div className="bbmd-source" data-beside={props.beside || undefined}>
@@ -125,7 +126,7 @@ export function SourceEditor(props: { text: string; writer: MutableRefObject<Wri
           if (preview.current) preview.current.scrollTop = (at.scrollTop / Math.max(1, at.scrollHeight - at.clientHeight)) * (preview.current.scrollHeight - preview.current.clientHeight);
         }}
       >
-        <div className="bbmd-source-text" style={wraps ? undefined : { height: count * LINE + PADDING * 2, minWidth: `calc(${written.reduce((most, line) => Math.max(most, line.length), 0) + 4}ch + ${gutter} + 36px)` }}>
+        <div className="bbmd-source-text" style={wraps ? undefined : { height: count * LINE + PADDING * 2, minWidth: `max(100%, calc(${split.reduce((most, line) => Math.max(most, line.length), 0) + 4}ch + ${gutter} + 36px))` }}>
           <div ref={drawn} aria-hidden className="bbmd-source-drawn" />
           <textarea
             ref={plain?.area}
@@ -134,6 +135,7 @@ export function SourceEditor(props: { text: string; writer: MutableRefObject<Wri
             wrap={wraps ? "soft" : "off"}
             value={value}
             onChange={(event) => {
+              written.current = withLineEnds(written.current, event.target.value);
               setValue(event.target.value);
               props.onDirty();
             }}
