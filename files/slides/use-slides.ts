@@ -541,7 +541,12 @@ export function useSlides({ text, onDirty, onChat, onNotice, place: kept }: Edit
     quote: (ask: boolean) => {
       if (!slide) return;
       const words = handle?.selected() || (selected.length ? selected.map((node) => textOf(node) || `[${node.name || "Shape"}]`).join("\n") : nodes.map(textOf).filter(Boolean).join("\n"));
-      onChat(`slide ${index + 1}`, words, ask);
+      const which = selected.map((node) => {
+        const nv = nvOf(shownOf(node));
+        return `“${node.name || "Shape"}” (id ${nv?.getAttribute("id") ?? "?"})`;
+      });
+      const cell = cells && which.length === 1 ? `, row ${cells.top + 1}, column ${cells.left + 1}` : "";
+      onChat(`slide ${index + 1}${which.length ? `, ${which.length === 1 ? "shape" : "shapes"} ${which.join(", ")}` : ""}${cell}`, words, ask);
     },
     worldOf: (key: string) => places().get(key),
   };
