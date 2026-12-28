@@ -106,7 +106,6 @@
 .bbmd-sheet-tabs > button::after { content: ""; position: absolute; left: 9px; right: 9px; bottom: 2px; height: 2px; border-radius: 1px; background: var(--tab, transparent); }
 .bbmd-sheet-tabs > button[data-drop] { box-shadow: inset 2px 0 0 var(--primary); }
 .bbmd-sheet-tabs > input { height: 26px; padding: 0 9px; border: 1px solid var(--primary); border-radius: 7px; background: transparent; color: var(--foreground); font-size: 12.5px; outline: none; }
-.bbmd-totals { display: flex; gap: 14px; font-variant-numeric: tabular-nums; overflow: hidden; }
 .bbmd-sheet-locked { display: inline-flex; align-items: center; gap: 5px; }
 .bbmd-zoom { display: inline-flex; align-items: center; }
 .bbmd-zoom button { height: 24px; min-width: 22px; display: grid; place-items: center; border-radius: 6px; }
