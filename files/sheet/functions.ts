@@ -352,7 +352,8 @@ Object.assign(FUNCTIONS, {
     }, 1))));
   }),
   SUBTOTAL: whole(([kind, ...rest], ctx) => {
-    const work = NOT_HIDDEN[num(oneOf(kind, ctx)) % 100];
+    const code = num(oneOf(kind, ctx));
+    const work = NOT_HIDDEN[code % 100];
     if (!work) return E.value;
     let filled = 0;
     const all: number[] = [];
@@ -360,6 +361,7 @@ Object.assign(FUNCTIONS, {
       const ref = area(arg);
       if (isGrid(ref)) return E.value;
       ctx.each(ref, (value, row, col) => {
+        if (ctx.hidden(ref.sheet, row, code > 100)) return;
         if (/^\s*SUBTOTAL\(/i.test(ctx.formula(ref.sheet, row, col) ?? "")) return; // one in another isn't counted twice
         if (value instanceof CellError) throw value;
         if (value !== null) filled += 1;
