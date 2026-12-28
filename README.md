@@ -198,8 +198,9 @@ Each kind has its own editor in the same window, with the same saving, **History
 | Presentations | `.pptx` `.pptm` | edit and present |
 | SQLite databases | `.sqlite` `.sqlite3` `.db` `.db3` | look and query, never change |
 
-**Turn a kind off** in the plugin's settings and bb shows those files itself. An editor's code is only loaded when you
-open a file of its kind, so the ones you don't use cost nothing.
+**Turn a kind off** in the plugin's settings and bb shows those files itself, to read only. To edit them in another
+editor, such as bb's own for code, choose it under **Settings → File openers**. An editor's code is only loaded when you
+open a file of its kind.
 
 **A save changes only what you edited here, too.** In an Excel, Word or PowerPoint file, the parts that nobody touched
 are copied over as they are, so what Markwright doesn't show, such as macros or pivot tables, is still in the file.
