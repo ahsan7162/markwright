@@ -1,0 +1,108 @@
+// The toolbar of an editor, and the bar to find and replace.
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Icon } from "../../editor/icons";
+import { Tips } from "../../editor/Tips";
+
+export const Divider = () => <span aria-hidden className="bbmd-divider" />;
+
+/** Tools go on to a second row where there is no room. `end`: at the right. */
+export function Bar({ label, children, end }: { label: string; children: ReactNode; end?: ReactNode }) {
+  const bar = useRef<HTMLDivElement>(null);
+  const [dom, setDom] = useState<HTMLElement | null>(null);
+  useEffect(() => setDom(bar.current!.parentElement), []);
+  return (
+    <div ref={bar} className="bbmd-bar bbmd-file-bar relative border-b border-border">
+      {dom ? <Tips bar={bar} dom={dom} /> : null}
+      <div role="toolbar" aria-label={label} className="bbmd-tools">
+        {children}
+        {end ? <span className="bbmd-tools-end">{end}</span> : null}
+      </div>
+    </div>
+  );
+}
+
+/** A number with − and + beside it, such as the size of the text. An empty one is "more than one". */
+export function NumberTool(props: { label: string; value: number | null; min: number; max: number; step?: number; disabled?: boolean; onChange(value: number): void }) {
+  const [text, setText] = useState<string | null>(null);
+  const { value, min, max, step = 1 } = props;
+  const set = (next: number) => Number.isFinite(next) && props.onChange(Math.min(max, Math.max(min, next)));
+  const commit = () => {
+    if (text !== null && text.trim() !== "" && Number(text) !== value) set(Number(text));
+    setText(null);
+  };
+  return (
+    <span role="group" aria-label={props.label} className="bbmd-number" data-tip={props.label}>
+      <button type="button" aria-label={`${props.label}: less`} disabled={props.disabled} onMouseDown={(event) => event.preventDefault()} onClick={() => set((value ?? min) - step)}><Icon name="minus" /></button>
+      <input aria-label={props.label} inputMode="decimal" disabled={props.disabled} value={text ?? (value === null ? "" : String(Math.round(value * 100) / 100))} onChange={(event) => setText(event.target.value)} onFocus={(event) => event.target.select()} onBlur={commit} onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.key === "Enter") event.currentTarget.blur();
+        else if (event.key === "Escape") setText(null);
+        else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+          event.preventDefault();
+          setText(null);
+          set((value ?? min) + (event.key === "ArrowUp" ? step : -step));
+        }
+      }} />
+      <button type="button" aria-label={`${props.label}: more`} disabled={props.disabled} onMouseDown={(event) => event.preventDefault()} onClick={() => set((value ?? min) + step)}><Icon name="plus" /></button>
+    </span>
+  );
+}
+
+export interface FindState {
+  /** Matches, and which of them is chosen, from 0. */
+  total: number;
+  at: number;
+}
+
+/** Looks the same in every editor. The editor finds, and says what it found. `focus`: a new number puts the caret in it. */
+export function FindReplace(props: { open: boolean; focus: number; found: FindState; onFind(text: string, matchCase: boolean): void; onGo(by: 1 | -1): void; onReplace?(text: string): void; onReplaceAll?(text: string): void; onClose(): void }) {
+  const { found, open } = props;
+  const [text, setText] = useState("");
+  const [other, setOther] = useState("");
+  const [matchCase, setMatchCase] = useState(false);
+  const [replacing, setReplacing] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const find = useRef(props.onFind);
+  find.current = props.onFind;
+  useEffect(() => {
+    if (!open) return;
+    input.current?.focus();
+    input.current?.select();
+  }, [open, props.focus]);
+  useEffect(() => {
+    if (open) find.current(text, matchCase);
+  }, [open, text, matchCase]);
+  const onEnter = (does: (event: KeyboardEvent) => void) => (event: KeyboardEvent) => {
+    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    does(event);
+  };
+  const square = "bbmd-tool bbmd-square";
+  return (
+    <div role="search" aria-label="Find in this file" hidden={!open} className="bbmd-find" onKeyDown={(event) => {
+      event.stopPropagation(); // the editor below has keys of its own
+      if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+      event.preventDefault();
+      props.onClose();
+    }}>
+      <div className="flex flex-wrap items-center gap-1">
+        {props.onReplace ? (
+          <button type="button" className={`${square} bbmd-turns`} aria-expanded={replacing} title="Show or hide Replace" aria-label="Replace" onClick={() => setReplacing(!replacing)}><Icon name="chevron" /></button>
+        ) : null}
+        <input ref={input} aria-label="Find" placeholder="Find" spellCheck={false} value={text} onChange={(event) => setText(event.target.value)} onKeyDown={onEnter((event) => props.onGo(event.shiftKey ? -1 : 1))} className="bbmd-field min-w-24 flex-1" />
+        <button type="button" className={square} aria-pressed={matchCase} title="Match case" aria-label="Match case" onClick={() => setMatchCase(!matchCase)}>Aa</button>
+        <span aria-live="polite" className="min-w-16 text-center text-xs text-muted-foreground">{!text ? "" : found.total ? `${found.at + 1} of ${found.total}` : "No results"}</span>
+        <button type="button" className={square} disabled={!found.total} title="Previous (⇧Enter)" aria-label="Previous match" onClick={() => props.onGo(-1)}><Icon name="up" /></button>
+        <button type="button" className={square} disabled={!found.total} title="Next (Enter)" aria-label="Next match" onClick={() => props.onGo(1)}><Icon name="down" /></button>
+        <button type="button" className={square} title="Close (Esc)" aria-label="Close find" onClick={props.onClose}><Icon name="close" /></button>
+      </div>
+      {props.onReplace ? (
+        <div className="mt-1.5 flex flex-wrap items-center gap-1 pl-8" hidden={!replacing}>
+          <input aria-label="Replace with" placeholder="Replace with" spellCheck={false} value={other} onChange={(event) => setOther(event.target.value)} onKeyDown={onEnter(() => props.onReplace!(other))} className="bbmd-field min-w-24 flex-1" />
+          <button type="button" className="bbmd-tool" disabled={!found.total} onClick={() => props.onReplace!(other)}>Replace</button>
+          <button type="button" className="bbmd-tool" disabled={!found.total} title="⌘Z takes them all back" onClick={() => props.onReplaceAll?.(other)}>Replace all</button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
