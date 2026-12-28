@@ -17,7 +17,11 @@ import { Icon } from "../editor/icons";
 import type { SavedImage, SaveImages } from "../editor/images";
 import { toolOf } from "./docs-tool";
 import { SectionEditor, SectionList, type ChosenSection } from "./SectionEditor";
-import { canPreview, SourceEditor } from "./SourceEditor";
+import { canPreview } from "./SourceEditor";
+import { MARKDOWN } from "./source-lines";
+import { useFinder } from "../files/kit/finder";
+import { SourcePane } from "../files/kit/SourcePane";
+import { nextKey } from "../editor/query";
 import { useCommands } from "./commands";
 import { ExportBar } from "./ExportBar";
 import { useCommitted } from "./use-committed";
@@ -147,6 +151,8 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
     writeShowAuthors(!showAuthors);
   };
   const [showNotes, setShowNotes] = useState(false);
+  const frame = useRef<HTMLDivElement>(null);
+  const finder = useFinder(frame);
   const agentFile = useAgentFile(sdk, card ? null : file, history.now, visible);
   const [showAgentFile, setShowAgentFile] = useState(false);
   /** The suggestion the editor couldn't read. */
@@ -358,7 +364,7 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
   };
 
   const isUsed = useCommands(visible && !card && phase.kind === "ready", {
-    can: (command) => (command === "source" ? !sourceOnly || mode === "source" : command === "save" ? !session.isSaved() : mode === "rich" && (section !== null || (phase.kind === "ready" && !phase.gate))),
+    can: (command) => (command === "source" ? !sourceOnly || mode === "source" : command === "save" ? !session.isSaved() : (command === "find" && mode === "source") || mode === "rich" && (section !== null || (phase.kind === "ready" && !phase.gate))),
     run: (command) => {
       if (command === "save") saveNow();
       else if (command !== "source") session.writer.current?.command?.(command);
@@ -391,6 +397,7 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
 
   return (
     <div
+      ref={frame}
       onPointerDownCapture={isUsed}
       onFocusCapture={isUsed}
       className={card ? "bbmd-app flex max-h-[28rem] flex-col" : "bbmd-app flex h-full min-h-0 flex-col bg-background"}
@@ -399,13 +406,20 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
         agentFile?.look();
       }}
       onKeyDownCapture={(event) => {
+        if (!card && finder.onKey(event)) return;
         if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
           event.preventDefault();
           saveNow();
         }
       }}
+      onKeyDown={(event) => {
+        // With Find closed, "the next match" opens it with what it had.
+        if (card || !nextKey(event) || event.defaultPrevented) return;
+        event.preventDefault();
+        session.writer.current?.command?.("find");
+      }}
     >
-      <div className={`flex items-center gap-1.5 border-b border-border ${card ? "px-3 py-1.5" : "py-2 pl-4 pr-3"}`}>
+      <div data-tools className={`flex items-center gap-1.5 border-b border-border ${card ? "px-3 py-1.5" : "py-2 pl-4 pr-3"}`}>
         <div className="flex min-w-20 flex-1 items-center gap-2">
           {card ? null : <Icon name={agentFile ? "template-agents" : "file"} className="text-muted-foreground" />}
           {header}
@@ -439,6 +453,7 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
             Open in tab
           </button>
         ) : null}
+        {card ? null : finder.button}
         <button type="button" className={square} aria-label="History" hidden={!!card} aria-expanded={changes === "earlier"} title="History: see earlier versions of this file" onClick={() => setChanges((shown) => (shown === "earlier" ? null : "earlier"))}>
           <Icon name="history" />
         </button>
@@ -554,15 +569,29 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
       {card ? null : <ChatBox box={chatBox} />}
       <div ref={page} data-mode={mode} className="bbmd-view min-h-0 flex-1 overflow-y-auto">
         {mode === "source" ? (
-          <SourceEditor key={`s${phase.mountId}`} text={sourceSeed.mountId === phase.mountId ? sourceSeed.text : phase.text} writer={session.writer} onDirty={session.markDirty} beside={beside} />
-        ) : section ? (
-          <SectionEditor key={`p${section.mountId}`} chosen={section} writer={session.writer} resolveImageSrc={resolveImageSrc} onImages={addImages} links={links} tool={toolOf(file)?.tool} onDirty={session.markDirty} onOpenLink={openLink} onOpenImport={openImport} onMerge={session.mergeAgain} />
+          <SourcePane
+            key={`s${phase.mountId}`}
+            label="Markdown source"
+            syntax={MARKDOWN}
+            text={sourceSeed.mountId === phase.mountId ? sourceSeed.text : phase.text}
+            writer={session.writer}
+            onDirty={session.markDirty}
+            beside={beside && !card}
+            place={placeIn(file)}
+            onChat={card ? undefined : (where, text, ask) => {
+              const [first, last = first] = where.match(/\d+/g)!.map(Number);
+              return toChat({ text, lines: [first!, last!] }, session.writer.current!.getText(), ask);
+            }}
+          />
+        ) : section ? finder.around(
+          <SectionEditor key={`p${section.mountId}`} chosen={section} writer={session.writer} resolveImageSrc={resolveImageSrc} onImages={addImages} links={links} tool={toolOf(file)?.tool} onDirty={session.markDirty} onOpenLink={openLink} onOpenImport={openImport} onMerge={session.mergeAgain} />,
         ) : !phase.opened.ok ? (
           <Original />
-        ) : (
-          <RichEditor key={`r${phase.mountId}`} text={phase.text} opened={phase.opened} before={replaced} resolveImageSrc={resolveImageSrc} onImages={addImages} links={links} tool={toolOf(file)?.tool} writer={session.writer} onDirty={session.markDirty} onOpenLink={openLink} imports={agentFile?.imports} onOpenImport={openImport} suggestion={suggestion} unsaved={phase.startDirty} onSuggestion={onSuggestion} onMerge={session.mergeAgain} authors={authors} onOutsideUndone={(now) => setUndone(now ? phase.mountId : null)} compact={!!card} confetti={settings.values?.confetti !== false} committed={committed} {...(card ? {} : { onChat: toChat, onTask: startTask, notes, onNote: noteStore.add })} />
+        ) : finder.around(
+          <RichEditor key={`r${phase.mountId}`} text={phase.text} opened={phase.opened} before={replaced} resolveImageSrc={resolveImageSrc} onImages={addImages} links={links} tool={toolOf(file)?.tool} writer={session.writer} onDirty={session.markDirty} onOpenLink={openLink} imports={agentFile?.imports} onOpenImport={openImport} suggestion={suggestion} unsaved={phase.startDirty} onSuggestion={onSuggestion} onMerge={session.mergeAgain} authors={authors} onOutsideUndone={(now) => setUndone(now ? phase.mountId : null)} compact={!!card} confetti={settings.values?.confetti !== false} committed={committed} {...(card ? {} : { onChat: toChat, onTask: startTask, notes, onNote: noteStore.add })} />,
         )}
       </div>
+      {finder.list}
     </div>
   );
 }
