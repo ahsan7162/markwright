@@ -179,7 +179,7 @@ function OpenFile({ path, source, Original, load, icon, autosave, visible }: Plu
         session.writer.current?.command?.("find");
       }}
     >
-      <div className="flex items-center gap-1.5 border-b border-border py-2 pl-4 pr-3">
+      <div data-tools className="flex items-center gap-1.5 border-b border-border py-2 pl-4 pr-3">
         <div className="flex min-w-20 flex-1 items-center gap-2">
           <Icon name={icon} className="text-muted-foreground" />
           <FileLink target={file.target} className="truncate text-[13.5px] font-semibold hover:underline">{path.split("/").pop()}</FileLink>
