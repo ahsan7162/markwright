@@ -131,8 +131,11 @@ describe("a presentation", () => {
     expect(view.inspection.composer.focusCount).toBe(0);
     fireEvent.keyDown(stage(), { key: "Tab" });
     fireEvent.click(view.getByRole("button", { name: /^Ask agent/ }));
-    expect(view.inspection.composer).toMatchObject({ focusCount: 1, submits: [] });
-    expect(view.inspection.composer.text).toBe("a.pptx (slide 1)\n> Quarterly review\n> All teams\n\na.pptx (slide 1)\n> Quarterly review\n\n");
+    const question = view.getByLabelText("What the agent should do here");
+    fireEvent.change(question, { target: { value: "Shorter?" } });
+    fireEvent.keyDown(question, { key: "Enter", ctrlKey: true });
+    await waitFor(() => expect(view.inspection.composer).toMatchObject({ focusCount: 1, submits: [] }));
+    expect(view.inspection.composer.text).toBe("a.pptx (slide 1)\n> Quarterly review\n> All teams\n\na.pptx (slide 1, shape “Title 1” (id 2))\n> Quarterly review\n\nShorter?\n\n");
     expect(write).not.toHaveBeenCalled();
   });
 });
