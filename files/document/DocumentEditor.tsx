@@ -6,12 +6,13 @@ import { redo, undo } from "@tiptap/pm/history";
 import { endFind, find, foundIn, goToMatch, replaceAll, replaceMatch } from "../../editor/find";
 import type { EditorProps } from "../editor";
 import { FindReplace } from "../kit/bar";
+import { useMoreTools } from "../kit/finder";
 import { Menu, type At, type Entry } from "../kit/popup";
 import { headingAbove, overview, structureKey, structureOf, wordsIn, type Heading } from "./structure";
 import { isSafe, linkRange, setRun, shownAt, type Doc, type Shown } from "./commands";
 import { CommentForm, LinkForm, LinkView, NoteForm, AltForm } from "./forms";
 import type { Ask } from "./keys";
-import { menuAt } from "./menu";
+import { itemsFor, menuAt } from "./menu";
 import { openEditor, type Opened } from "./open";
 import { textOf } from "./paste";
 import type { ParaProps, RunProps } from "./props";
@@ -279,6 +280,7 @@ function DocumentPage(props: EditorProps & { top: Place | null; onText(text: str
     opened?.view.focus();
   };
 
+  useMoreTools(() => (opened ? itemsFor(opened, { ask: (what) => setOpen({ kind: what, at: caret(opened) }), alt: () => setOpen({ kind: "alt", at: caret(opened) }), chat }) : []));
   return (
     <div className="bbmd-doc">
       {opened && shown ? (
