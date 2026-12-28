@@ -27,7 +27,8 @@ import { GATE_MESSAGES, openFile } from "../fidelity/document";
 import type { Quote } from "../fidelity/quote";
 import { AgentPanel, useAgentFile } from "./AgentPanel";
 import { Banner } from "./Banner";
-import { Panel, Segments } from "./Panel";
+import { Segments } from "./Panel";
+import { ChangesPanel, ChatBox, ConflictBanner, DraftBanner, keptIn, Loading, SaveProblem, SaveState, useTabVisible, type Changes } from "./shell";
 import { importedFile } from "./agent-file";
 import { describeChange, patchOf } from "./changes";
 import type { HistoryContract } from "../history/store";
@@ -39,15 +40,6 @@ import { useDocumentSession, type SaveStatus, type Writer } from "./document-ses
 import { EarlierVersions } from "./EarlierVersions";
 import { MAX_QUOTE, NoteList, notesMessage, placeText, quoted } from "./Notes";
 import { dirname, fileAt, joinRelative, MARKDOWN_FILE, resolveFile, shownPath, type ResolvedFile } from "./resolve-file";
-
-const STATUS_TEXT: Record<SaveStatus, string> = {
-  saved: "Saved",
-  unsaved: "Unsaved",
-  saving: "Saving…",
-  conflict: "Changed on disk",
-  failed: "Save failed",
-  held: "Not saved",
-};
 
 const action = "bbmd-tool bbmd-lined";
 const square = "bbmd-tool bbmd-square";
@@ -67,102 +59,6 @@ function writeShowAuthors(show: boolean) {
     else localStorage.removeItem(AUTHORS_KEY);
   } catch {
     // then it is only for now
-  }
-}
-
-/** Asks where to save a copy of a file that is gone, and says where it went. */
-function SaveCopy(props: { file: ResolvedFile; save(to: ResolvedFile, anyway: boolean): Promise<"saved" | "exists" | "inexact">; onOpen(copy: ResolvedFile): void }) {
-  const [path, setPath] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [anyway, setAnyway] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [copy, setCopy] = useState<ResolvedFile | null>(null);
-
-  const submit = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const to = fileAt(props.file, path!);
-      const result = await props.save(to, anyway);
-      if (result === "saved") {
-        setCopy(to);
-        setPath(null);
-        toast(`Saved a copy as ${to.absPath.split("/").pop()}.`);
-        props.onOpen(to);
-      } else {
-        setAnyway(result === "inexact");
-        setError(result === "exists" ? "There is already a file with that name." : "One change can't be written exactly as you see it here.");
-      }
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    }
-    setBusy(false);
-  };
-
-  if (path === null) {
-    return (
-      <>
-        {copy ? (
-          <span role="status">
-            Saved a copy:{" "}
-            <button type="button" className="underline" onClick={() => props.onOpen(copy)}>
-              {shownPath(copy)}
-            </button>
-          </span>
-        ) : null}
-        <button type="button" className={action} onClick={() => setPath(shownPath(props.file).replace(MARKDOWN_FILE, "-copy.$1"))}>
-          {copy ? "Save another copy" : "Save a copy"}
-        </button>
-      </>
-    );
-  }
-  return (
-    <form
-      className="flex min-w-0 basis-full flex-wrap items-center gap-2"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!busy) void submit();
-      }}
-    >
-      <input
-        autoFocus
-        aria-label="Save the copy as"
-        value={path}
-        spellCheck={false}
-        aria-invalid={error !== null}
-        onChange={(event) => {
-          setPath(event.target.value);
-          setError(null);
-        }}
-        onKeyDown={(event) => event.key === "Escape" && setPath(null)}
-        className="min-w-40 flex-1 rounded border border-border bg-transparent px-2 py-0.5 text-sm outline-none focus:border-ring"
-      />
-      <button type="submit" className={action} disabled={busy}>
-        {anyway ? "Save copy anyway" : "Save copy"}
-      </button>
-      <button type="button" className={action} onClick={() => setPath(null)}>
-        Cancel
-      </button>
-      {error ? <span role="alert" className="basis-full text-xs text-destructive">{error}</span> : null}
-    </form>
-  );
-}
-
-/** Hands out the chat box of this panel. On its own, because it renders again with every key typed there. */
-function ChatBox({ box }: { box: MutableRefObject<ReturnType<typeof useComposer> | null> }) {
-  const composer = useComposer();
-  useEffect(() => {
-    box.current = composer;
-  }, [box, composer]);
-  return null;
-}
-
-/** Whether this panel tab is showing. Hosts without the hook count as always showing. */
-function useTabVisible(): boolean {
-  try {
-    return experimental_useTabVisible();
-  } catch {
-    return true;
   }
 }
 
@@ -194,7 +90,7 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
   /** Lines beside the text show who changed it last. */
   const [showAuthors, setShowAuthors] = useState(() => !card && readShowAuthors());
   /** Which changes are shown: those of the last save, all since the file was opened, or since an earlier version. */
-  const [changes, setChanges] = useState<"save" | "opened" | "earlier" | null>(null);
+  const [changes, setChanges] = useState<Changes | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -279,8 +175,6 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
   const mountId = phase.kind === "ready" ? phase.mountId : null;
   useEffect(() => setSection((now) => (now?.mountId === mountId ? now : null)), [mountId]);
   const lastSave = useMemo(() => (history.beforeSave === null ? null : describeChange(history.beforeSave, history.now)), [history]);
-  const shownFrom = changes === "save" ? history.beforeSave : history.opened;
-  const patch = useMemo(() => (changes && changes !== "earlier" && shownFrom !== null && shownFrom !== history.now ? patchOf(shownFrom, history.now, path) : null), [changes, shownFrom, history.now, path]);
 
   const previewRef = useRef(previewBase);
   previewRef.current = previewBase;
@@ -345,8 +239,6 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
     (copy: ResolvedFile) => void navigate.experimental_openFilePreview({ target: copy.target, location: null, opener: "rich-markdown" }),
     [navigate],
   );
-
-  const keptIn = session.draftKept ? "Your text is kept in this tab and in a local draft." : "Your text is kept in this tab only, so don't close it yet.";
 
   const saveNow = () => void session.save();
   /** The text to compare with, once another takes its place here. */
@@ -469,17 +361,7 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
       </div>
     );
   }
-  if (!file || phase.kind === "loading" || previewBase === undefined) {
-    if (card) return card.loading;
-    return (
-      <div className="bbmd-loading mx-auto max-w-3xl px-12 pt-16" role="status">
-        <span className="sr-only">Loading…</span>
-        {[40, 92, 86, 60, 90, 72].map((width, i) => (
-          <div key={i} aria-hidden style={{ width: `${width}%`, height: i ? 12 : 24 }} />
-        ))}
-      </div>
-    );
-  }
+  if (!file || phase.kind === "loading" || previewBase === undefined) return card ? card.loading : <Loading />;
 
   const gated = section ? null : phase.gate;
   /** The editor asks about each place both changed. The source view can only take a whole version. */
@@ -506,31 +388,7 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
           {card ? null : <Icon name={agentFile ? "template-agents" : "file"} className="text-muted-foreground" />}
           {header}
         </div>
-        {/* Always the same elements, for the same reason as Save below. */}
-        <span aria-live="polite" className="flex min-w-0">
-          <button
-            type="button"
-            disabled={history.beforeSave === null && history.opened === history.now}
-            aria-expanded={changes !== null}
-            title={status === "saved" && lastSave ? `Saved: ${lastSave.summary}\n${lastSave.example}\n\nClick to see what changed` : "See what changed"}
-            onClick={() => setChanges((shown) => (shown ? null : history.beforeSave === null ? "opened" : "save"))}
-            className={`bbmd-status-button ${status === "failed" ? "bbmd-shake" : ""} ${status === "conflict" || status === "failed" || status === "held" ? "text-destructive" : "text-muted-foreground"}`}
-          >
-            {/* One picture that changes, so nothing is added to the page. */}
-            <svg aria-hidden viewBox="0 0 12 12" className="bbmd-state" data-state={gated && mode === "rich" ? "none" : status}>
-              <circle cx="6" cy="6" r="3" />
-              <path d="M2.5 6.5 5 9l4.5-5.5" pathLength="1" />
-            </svg>
-            {gated && mode === "rich" ? "Read-only preview" : status === "saved" && lastSave ? `Saved: ${lastSave.summary}` : status === "conflict" && conflict?.diskText === null ? "File is missing" : STATUS_TEXT[status]}
-          </button>
-        </span>
-        {/* Hidden, not removed, while saved: on a long page, every element added or removed makes bb restyle the whole page. */}
-        <button type="button" className="bbmd-tool bbmd-main bbmd-appear" onClick={saveNow} title="Save (⌘S)" hidden={status !== "unsaved" && status !== "failed"}>
-          Save
-        </button>
-        <button type="button" className="bbmd-tool bbmd-appear" onClick={session.discard} title="Throw away your unsaved changes" hidden={autosave || (status !== "unsaved" && status !== "failed" && status !== "held")}>
-          Discard
-        </button>
+        <SaveState session={session} autosave={autosave} readOnly={gated !== null && mode === "rich"} lastSave={lastSave} open={changes !== null} onChanges={() => setChanges((shown) => (shown ? null : history.beforeSave === null ? "opened" : "save"))} />
         <button type="button" className="bbmd-tool shrink-0" aria-expanded={showNotes} title="Your notes for the agent" hidden={notes.length === 0} onClick={() => setShowNotes((shown) => !shown)}>
           <Icon name="note" />
           Notes {notes.filter(({ state }) => state !== "done").length || "✓"}
@@ -573,38 +431,17 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
       {exporting ? <ExportBar sdk={sdk} file={file} mdx={mdx} text={() => session.writer.current?.getText() ?? phase.text} selected={() => (mode === "rich" ? (session.writer.current?.selected?.() ?? null) : null)} onClose={() => setExporting(false)} /> : null}
 
       {changes ? (
-        <Panel label="What changed" icon="history" onClose={() => setChanges(null)} body={
-          changes === "earlier" ? (
-            <EarlierVersions
-              key={`${file.hostId}:${file.absPath}`}
-              file={file}
-              now={history.now}
-              blocked={conflict !== null}
-              onRestore={(text) => {
-                setChanges(null);
-                setComparing(false);
-                replace(() => void session.restoreVersion(text));
-                toast("Went back to an earlier version.");
-              }}
-            />
-          ) : patch ? <Diff patch={patch} path={path} /> : <p className="bbmd-panel-note">{shownFrom === null ? "The file was changed outside Markwright since the last save." : "Nothing has changed."}</p>
-        }>
-          <Segments
-            label="Changes"
-            value={changes}
-            items={[
-              { value: "save", label: "Last save", disabled: history.beforeSave === null },
-              { value: "opened", label: "Since I opened this file" },
-              { value: "earlier", label: "Earlier versions" },
-            ]}
-            onChoose={(from) => setChanges(from)}
-          />
-          <span className="flex-1" />
+        <ChangesPanel shown={changes} onShow={setChanges} file={file} path={path} session={session} onRestore={(text) => {
+          setChanges(null);
+          setComparing(false);
+          replace(() => void session.restoreVersion(text));
+          toast("Went back to an earlier version.");
+        }}>
           <button type="button" aria-label="Who changed what" className="bbmd-tool" hidden={!!card} aria-pressed={showAuthors} disabled={mode === "source" || gated !== null} title="A line beside each block shows who changed it last" onClick={toggleAuthors}>
             <Icon name="you" />
             <span className="bbmd-wide">Who changed what</span>
           </button>
-        </Panel>
+        </ChangesPanel>
       ) : null}
 
       {showAgentFile && agentFile ? <AgentPanel facts={agentFile.facts} imports={agentFile.imports} onOpen={openImport} onClose={() => setShowAgentFile(false)} /> : null}
@@ -621,44 +458,10 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
         />
       ) : null}
 
-      {conflict ? (
-        <Banner tone="warning">
-          <span className="font-medium">{conflict.diskText === null ? "This file was moved or deleted, so nothing is being saved." : asks ? "You and another program changed the same text." : "This file changed on disk while you were editing."}</span>
-          {asks ? "Choose for each place: yours is blue, theirs is green. Nothing is saved until then." : null}
-          {conflict.diskText !== null ? (
-            <>
-              <button type="button" className={action} onClick={() => setComparing((value) => !value)}>
-                {comparing ? "Hide changes" : "Compare"}
-              </button>
-              {asks ? null : (
-                <button type="button" className={action} onClick={() => {
-                  const mine = session.writer.current?.getText() ?? conflict.mine;
-                  setComparing(false);
-                  session.takeTheirs();
-                  undoable("Took the version on disk.", mine);
-                }}>
-                  Use theirs
-                </button>
-              )}
-            </>
-          ) : null}
-          {conflict.diskText === null ? <SaveCopy file={file} save={session.saveCopy} onOpen={openCopy} /> : null}
-          {asks ? null : (
-            <button type="button" className={action} onClick={() => { setComparing(false); session.keepMine(); }}>
-              {conflict.diskText === null ? "Put it back here" : "Keep mine"}
-            </button>
-          )}
-        </Banner>
-      ) : null}
-      {conflict && comparing && conflict.diskText !== null ? (
-        <div className="max-h-[40vh] overflow-auto border-b border-border">
-          <p className="px-4 pt-2 text-xs text-muted-foreground">Lines marked + are your unsaved version; − is what's on disk now.</p>
-          <Diff patch={patchOf(conflict.diskText, conflict.mine, path)} path={path} />
-        </div>
-      ) : null}
+      <ConflictBanner file={file} path={path} session={session} asks={asks} comparing={comparing} onCompare={setComparing} onOpenCopy={openCopy} onTook={(mine) => undoable("Took the version on disk.", mine)} />
       {held && mode === "rich" ? (
         <Banner tone="warning">
-          <span className="font-medium">{held.problem ? `This change would break the file for sites that build it: ${held.problem}.` : "This change can't be saved exactly: Markdown would read it differently."}</span> {keptIn}
+          <span className="font-medium">{held.problem ? `This change would break the file for sites that build it: ${held.problem}.` : "This change can't be saved exactly: Markdown would read it differently."}</span> {keptIn(session)}
           {conflict ? null : (
             <button type="button" className={action} onClick={() => setComparing((value) => !value)}>
               {comparing ? "Hide changes" : "Show me"}
@@ -681,22 +484,11 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
           {held.before === held.text ? <p className="px-4 py-2 text-sm">The file would stay as it is.</p> : <Diff patch={patchOf(held.before, held.text, path)} path={path} />}
         </div>
       ) : null}
-      {draft && !conflict && !held ? (
-        <Banner tone="info">
-          {draft.discarded ? "Your unsaved changes were thrown away." : "Unsaved changes from an earlier session were kept."}
-          <button type="button" className={action} onClick={() => {
-            const shown = session.writer.current?.getText() ?? phase.text;
-            replace(() => void (session.restoreDraft() && undoable("Draft restored.", shown)));
-          }}>
-            {draft.discarded ? "Bring them back" : "Restore"}
-          </button>
-          <button type="button" className={action} onClick={session.discardDraft}>
-            {draft.discarded ? "OK" : "Discard"}
-          </button>
-        </Banner>
-      ) : null}
-      {status === "failed" ? <Banner tone="error">Couldn't save. {keptIn} <button type="button" className={action} onClick={saveNow}>Retry</button></Banner> : null}
-      {!autosave && status === "unsaved" && !session.draftKept ? <Banner tone="warning">{keptIn} Save to keep it.</Banner> : null}
+      {held ? null : <DraftBanner session={session} onRestore={() => {
+        const shown = session.writer.current?.getText() ?? phase.text;
+        replace(() => void (session.restoreDraft() && undoable("Draft restored.", shown)));
+      }} />}
+      <SaveProblem session={session} autosave={autosave} />
       {notice ? <Banner tone="info">{notice}</Banner> : null}
       {undone === phase.mountId && mode === "rich" ? <Banner tone="info">You undid a change from outside Markwright. ⇧⌘Z brings it back.</Banner> : null}
       {showAuthors && mode === "rich" && !gated ? (
