@@ -32,8 +32,12 @@
 .bbmd-dialog footer { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--border); }
 .bbmd-dialog select.bbmd-field { height: 32px; }
 
-.bbmd-file-bar .bbmd-tools { padding: 6px 10px; }
-.bbmd-file-bar .bbmd-tools > .bbmd-picker { max-width: 150px; }
+.bbmd-file-bar .bbmd-tools { flex-wrap: nowrap; align-items: flex-start; padding: 6px 10px; }
+.bbmd-tools-room { flex: 1; min-width: 0; }
+.bbmd-tools-room[data-closed] { height: 28px; overflow: hidden; }
+.bbmd-tools-rows { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; row-gap: 4px; }
+.bbmd-file-bar .bbmd-tools-end { flex: none; }
+.bbmd-file-bar .bbmd-tools-rows > .bbmd-picker { max-width: 150px; }
 .bbmd-number { display: inline-flex; align-items: center; height: 28px; border-radius: 7px; color: var(--muted-foreground); }
 .bbmd-number > button { display: grid; place-items: center; width: 22px; height: 28px; border-radius: 7px; }
 .bbmd-number > button:hover:enabled { background: var(--state-hover, var(--muted)); color: var(--foreground); }
