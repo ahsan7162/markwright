@@ -3,6 +3,7 @@
 import type { Editor } from "@tiptap/core";
 import { createCodec } from "../fidelity/document";
 import { DOCUMENT_TEMPLATES, fillTemplate } from "../templates/documents";
+import { freeNumber } from "./references";
 
 /** Markdown → nodes through the repaired codec (Tiptap's own parse rejects empty list items such as `- `). */
 export function markdownNodes(editor: Editor, markdown: string) {
@@ -23,6 +24,8 @@ export interface CatalogItem {
   /** "image" asks for a URL first; everything else runs immediately. */
   needs?: "url";
   run(editor: Editor, value?: string): void;
+  /** What it puts in has a form to fill in. */
+  edits?: boolean;
 }
 
 export const MERMAID_TEMPLATES: { id: string; label: string; code: string }[] = [
@@ -81,6 +84,24 @@ export const CATALOG: CatalogItem[] = [
   { id: "numbered", label: "Numbered list", glyph: "1.", group: "Lists", aliases: ["ol", "ordered"], hint: "1.", run: (e) => e.chain().focus().toggleOrderedList().run() },
   { id: "checklist", label: "Checklist", glyph: "☑", group: "Lists", aliases: ["todo", "task", "checkbox"], hint: "[ ]", run: (e) => e.chain().focus().toggleTaskList().run() },
   { id: "table", label: "Table", glyph: "⊞", group: "Advanced", aliases: ["grid", "columns", "rows"], run: (e) => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
+  {
+    id: "footnote",
+    label: "Footnote",
+    glyph: "¹",
+    group: "Advanced",
+    aliases: ["note-below", "reference", "citation-note"],
+    hint: "[^1]",
+    edits: true,
+    run: (e) => {
+      const name = `[^${freeNumber(e.state)}]`;
+      e.chain()
+        .focus()
+        .insertContent({ type: "rawTextInline", attrs: { kind: "reference", raw: name } })
+        .command(({ tr }) => !!tr.insert(tr.doc.content.size, e.schema.nodes.rawTextBlock!.create({ kind: "footnote", raw: `${name}: Note` })))
+        .run();
+    },
+  },
+  { id: "formula", label: "Formula", glyph: "∑", group: "Advanced", aliases: ["math", "latex", "equation", "katex"], hint: "$$", edits: true, run: (e) => e.chain().focus().insertContent({ type: "rawTextBlock", attrs: { kind: "math", raw: "$$\nE = mc^2\n$$" } }).run() },
   { id: "code", label: "Code block", glyph: "</>", group: "Advanced", aliases: ["snippet", "pre", "fence"], hint: "```", run: (e) => e.chain().focus().setCodeBlock().run() },
   ...MERMAID_TEMPLATES.map<CatalogItem>((template) => ({
     id: `mermaid-${template.id}`,

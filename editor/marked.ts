@@ -68,6 +68,11 @@ export function referenceLabel(raw: string): string | null {
   return match ? labelOf(match[2] || match[1]!) : null;
 }
 
+/** What `[text][name]`, `[name][]` or `[name]` shows. Null: it is none. */
+export function referenceText(raw: string): string | null {
+  return (REFERENCE.exec(raw) ?? SHORT_REFERENCE.exec(raw))?.[1] ?? null;
+}
+
 type RawToken = Tokens.Generic & { kind: RawKind };
 const rawToken = (type: "rawTextInline" | "rawTextBlock", kind: RawKind, raw: string): RawToken => ({ type, kind, raw, text: raw });
 

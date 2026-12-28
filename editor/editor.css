@@ -201,7 +201,11 @@
 
 /* Markdown kept as its source text. An entity shows as its character, `&nbsp;` as a space. */
 .bbmd-raw-entity { white-space: pre-wrap; }
-.bbmd-raw-reference { color: var(--primary); overflow-wrap: anywhere; }
+.bbmd-raw-reference { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; cursor: pointer; }
+/* A footnote's number. The text has its name; which number that is comes from references.ts. */
+.bbmd-raw-reference[data-bbmd-raw^="[^"] { font-size: 11px; line-height: 0; position: relative; top: -0.5em; padding: 0 2px; text-decoration: none; }
+.bbmd-raw-reference[data-number] { font-size: 0; }
+.bbmd-raw-reference[data-number]::before { content: attr(data-number); font-size: 11px; }
 .bbmd-prose pre.bbmd-raw-text {
   font-size: 12px;
   color: var(--muted-foreground);
@@ -210,6 +214,19 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.bbmd-prose pre.bbmd-raw-footnote { border-color: transparent; padding: 0 2px 0 2em; font: 13px/1.6 var(--font-sans, system-ui, sans-serif); cursor: pointer; }
+.bbmd-raw-footnote[data-number]::before { content: attr(data-number) "."; float: left; margin-left: -1.6em; }
+.bbmd-prose pre.bbmd-raw-definition { cursor: pointer; }
+.bbmd-prose :is(.bbmd-raw-footnote, .bbmd-raw-definition, .bbmd-math-block):hover { background: var(--muted); }
+
+/* A formula takes the place of its source (math.ts). Not of what Find found in it. */
+.bbmd-math { cursor: pointer; border-radius: 4px; }
+.bbmd-math:not(.bbmd-math-block) :is(div, p):not(.katex *) { display: inline; margin: 0; font: inherit; }
+.bbmd-math-block { padding: 0.3em 0; overflow-x: auto; }
+.bbmd-math-source:not(.bbmd-found, .bbmd-math-open) { display: none; }
+/* In bold, only the source is in the <strong>. */
+.bbmd-math:has(+ .bbmd-math-open, + * > .bbmd-math-open:first-child) { display: none; }
+
 /* The lines that say where references go, one after the other: a quiet list, not a box each. */
 .bbmd-prose pre.bbmd-raw-definition { margin: 0; padding: 0 2px; border-color: transparent; }
 .bbmd-long > .bbmd-raw-definition { contain-intrinsic-size: auto 1.5em; }

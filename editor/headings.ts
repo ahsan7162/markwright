@@ -34,7 +34,7 @@ class Names {
   }
 }
 
-const plain = (token: Token): string =>
+export const plain = (token: Token): string =>
   "tokens" in token && token.tokens ? token.tokens.map(plain).join("") : token.type === "html" || token.type === "image" ? "" : ("text" in token ? String(token.text) : "").replace(/&#?\w+;/g, "");
 
 const markdown = createMarked();

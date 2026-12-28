@@ -35,6 +35,10 @@ import { CaretHold } from "./hold-caret";
 import { anchorAt, CatalogMenu, detectTyped, LinkBubble, NoteForm, opensUp, SelectionBar, UrlPrompt, type Anchor } from "./menus";
 import { EXTERNAL, findSpot, isBroad, NotePlaces, placeNotes, placesOf, setPlaces, spotOf, WRITING } from "./notes";
 import { bringIn, CHOICES, clearAll, clearChanges, crossing, currentChange, dropSettled, goToChange, keepChanges, kindOf, markChanges, markClashes, markSuggestions, OutsideChanges, outsideChanges, readBlocksAgain, replaceDifference, stepGoingOn, waiting, withoutChanges, type Kind } from "./outside-changes";
+import { MathDrawings } from "./math";
+import { PieceForm } from "./PieceForm";
+import { pieceForm, type PieceForm as PieceFields } from "./raw-pieces";
+import { References } from "./references";
 import { StatusLabels } from "./status";
 import { applySteps, threeWay } from "./three-way";
 import { SmartPaste } from "./paste";
@@ -157,6 +161,7 @@ export function RichEditor(props: RichEditorProps) {
   const dismissedAt = useRef<number | null>(null);
   const [prompt, setPrompt] = useState<Prompt | null>(null);
   const pendingImage = useRef<CatalogItem | null>(null);
+  const [piece, setPiece] = useState<{ form: PieceFields; doc: PMNode; anchor: Anchor } | null>(null);
   /** Where the form for a new note is. */
   const [noting, setNoting] = useState<Anchor | null>(null);
   const [gutter, setGutter] = useState<GutterSpot | null>(null);
@@ -209,7 +214,7 @@ export function RichEditor(props: RichEditorProps) {
 
   // Built once per mount: the node view and image resolver never change the schema.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const extensions = useMemo(() => [...createExtensions({ codeBlockView, resolveImageSrc: props.resolveImageSrc, placeholder: props.compact ? "Empty document" : undefined }), OutsideChanges.configure({ readAgain: (doc) => reread.current(doc), onSettled: (...args) => onSettled.current(...args) }), NotePlaces, AuthorLines, Glow, Progress, StatusLabels, Find, SavingImages, SmartPaste.configure({ onFiles: (files) => latest.current.takeFiles(files) }), FocusMode.configure({ compact: props.compact }), LineSigns.configure({ compact: props.compact }), ...(props.compact ? [] : [BrokenLinks.configure({ missing: async (hrefs) => (await live.current.links?.missing(hrefs)) ?? new Set() })]), ImportLinks.configure({ onOpen: (path) => live.current.onOpenImport?.(path) })], []);
+  const extensions = useMemo(() => [...createExtensions({ codeBlockView, resolveImageSrc: props.resolveImageSrc, placeholder: props.compact ? "Empty document" : undefined }), OutsideChanges.configure({ readAgain: (doc) => reread.current(doc), onSettled: (...args) => onSettled.current(...args) }), NotePlaces, AuthorLines, Glow, References, MathDrawings.configure({ onEdit: (at) => latest.current.openPiece(at) }), Progress, StatusLabels, Find, SavingImages, SmartPaste.configure({ onFiles: (files) => latest.current.takeFiles(files) }), FocusMode.configure({ compact: props.compact }), LineSigns.configure({ compact: props.compact }), ...(props.compact ? [] : [BrokenLinks.configure({ missing: async (hrefs) => (await live.current.links?.missing(hrefs)) ?? new Set() })]), ImportLinks.configure({ onOpen: (path) => live.current.onOpenImport?.(path) })], []);
 
   const itemsFor = (current: Menu) => (current.kind === "block" ? current.items : current.kind === "emoji" ? emojiItems(current) : filterCatalog(current.kind === "slash" ? current.query : "", recentBlocks()));
 
@@ -218,8 +223,8 @@ export function RichEditor(props: RichEditorProps) {
   // through `latest`.
   // Load the exact document the fidelity layer parsed, not a second parse by Tiptap.
   const content = useMemo(() => opened.doc.toJSON(), [opened]);
-  const latest = useRef({ handleKeys, startLink, endName, openHref, setMenu, suggest, showAuthors, takeFiles });
-  latest.current = { handleKeys, startLink, endName, openHref, setMenu, suggest, showAuthors, takeFiles };
+  const latest = useRef({ openPiece, handleKeys, startLink, endName, openHref, setMenu, suggest, showAuthors, takeFiles });
+  latest.current = { openPiece, handleKeys, startLink, endName, openHref, setMenu, suggest, showAuthors, takeFiles };
   const long = opened.doc.childCount >= LONG_BLOCKS;
   const caretHold = useRef<CaretHold | null>(null);
   const editorProps = useMemo<EditorProps>(
@@ -239,6 +244,7 @@ export function RichEditor(props: RichEditorProps) {
         // dropFiles below takes these. An image that is moved within the text can come with a file, too.
         drop: (view, event) => !view.dragging && filesIn(event.dataTransfer).length > 0,
       },
+      handleClickOn: (_view, _pos, node, at, event, direct) => direct && event.button === 0 && typeof node.attrs.kind === "string" && latest.current.openPiece(at, event.metaKey || event.ctrlKey),
       handleClick: (view, pos, event) => {
         if (!(event.metaKey || event.ctrlKey)) return false;
         const link = view.state.doc.resolve(pos).marks().find((mark) => mark.type.name === "link");
@@ -435,6 +441,46 @@ export function RichEditor(props: RichEditorProps) {
       return;
     }
     glowAdded(editor, () => item.run(target));
+    if (!item.edits) return;
+    const { doc, selection } = editor.state;
+    let at = -1;
+    doc.nodesBetween(0, selection.to, (node, pos) => void (pos < selection.to && (node.attrs.kind === "math" || node.attrs.kind === "reference") && (at = pos)));
+    if (at >= 0) openPiece(at);
+  }
+
+  /** Open the form for a footnote, a formula or a reference, or where it leads. */
+  function openPiece(at: number, follow = false): boolean {
+    const box = container.current?.getBoundingClientRect();
+    const form = editor?.isEditable ? pieceForm(editor.state, at) : null;
+    if (!editor || !form || !box) return false;
+    if (follow && form.href) {
+      openHref(form.href);
+      return true;
+    }
+    const element = editor.view.nodeDOM(at) as HTMLElement | null;
+    // A formula is drawn right before its hidden source.
+    const shown = element?.classList.contains("bbmd-math-source") ? element.previousElementSibling : element;
+    const { left = box.left, bottom = box.top } = shown?.getBoundingClientRect() ?? {};
+    setMenu(null);
+    setPrompt(null);
+    setPiece({ form, doc: editor.state.doc, anchor: { x: left - box.left, y: bottom - box.top + 6 } });
+    return true;
+  }
+
+  function applyPiece(values: string[]): string | null {
+    const { state, view } = editor!;
+    if (state.doc !== piece!.doc) return "The document has changed meanwhile. Copy your text, then open this again.";
+    const tr = blockStep(state.tr);
+    const problem = piece!.form.apply(tr, values);
+    if (problem) return problem;
+    if (tr.docChanged) view.dispatch(tr);
+    closePiece();
+    return null;
+  }
+
+  function closePiece() {
+    setPiece(null);
+    editor!.commands.focus(null, { scrollIntoView: false });
   }
 
   /** The second ":" of ":tada:" chooses, too. */
@@ -513,6 +559,7 @@ export function RichEditor(props: RichEditorProps) {
       }
     }
     if (blockKeys(event)) return true;
+    if (event.key === "Enter" && !mod && !event.shiftKey && editor?.state.selection instanceof NodeSelection && openPiece(editor.state.selection.from)) return true;
     if (!editor || !mod) return false;
     const key = event.key.toLowerCase();
     if (key === "k") {
@@ -1208,6 +1255,8 @@ export function RichEditor(props: RichEditorProps) {
           />
         ) : null;
       })() : null}
+
+      {piece ? <PieceForm key={piece.form.title} anchor={piece.anchor} form={piece.form} onApply={applyPiece} onOpen={piece.form.href ? () => openHref(piece.form.href!) : undefined} onClose={closePiece} /> : null}
 
       {noting ? <NoteForm anchor={noting} onSubmit={addNote} onClose={closeNote} /> : null}
 

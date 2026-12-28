@@ -53,7 +53,7 @@ export function opensUp(editor: Editor, pos: number, bar: HTMLElement | null): b
   return end - bottom < MENU_HEIGHT && top - (bar?.getBoundingClientRect().bottom ?? 0) > end - bottom;
 }
 
-function floating(anchor: Anchor, above = false): CSSProperties {
+export function floating(anchor: Anchor, above = false): CSSProperties {
   return { position: "absolute", left: Math.max(0, anchor.x), top: anchor.y, zIndex: 30, transform: above ? "translateY(-100%)" : undefined };
 }
 

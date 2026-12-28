@@ -1,6 +1,7 @@
 // Markdown the editor has no node for is kept as its source text: shown as written, not
 // editable, and written back byte for byte. (Raw HTML has nodes of its own in ./raw-html.ts.)
 import { mergeAttributes, Node, type Attributes, type MarkdownToken } from "@tiptap/core";
+import { shownText } from "../shown-text";
 
 export type RawKind =
   /** `&nbsp;`, `&mdash;`, `&#169;`, `\$`: shown as the character it stands for. */
@@ -66,7 +67,7 @@ export const RawTextBlock = Node.create({
   parseHTML: () => [{ tag: "pre[data-bbmd-raw]", priority: 60 }], // before the code block's `pre`
   renderHTML({ node, HTMLAttributes }) {
     const { raw, kind } = node.attrs as { raw: string; kind: RawKind };
-    return ["pre", mergeAttributes(HTMLAttributes, { class: `bbmd-raw-text bbmd-raw-${kind}`, title: "Kept as written. Edit it in the source view." }), raw];
+    return ["pre", mergeAttributes(HTMLAttributes, { class: `bbmd-raw-text bbmd-raw-${kind}`, title: kind === "source" ? "Kept as written. Edit it in the source view." : "Click to edit" }), shownText(kind, raw)];
   },
   renderText: ({ node }) => String(node.attrs.raw),
   markdownTokenName: "rawTextBlock",
@@ -85,7 +86,7 @@ export const RawTextInline = Node.create({
   parseHTML: () => [{ tag: "span[data-bbmd-raw]" }],
   renderHTML({ node, HTMLAttributes }) {
     const { raw, kind } = node.attrs as { raw: string; kind: RawKind };
-    return ["span", mergeAttributes(HTMLAttributes, { class: `bbmd-raw-text bbmd-raw-${kind}`, title: raw }), kind === "entity" ? entityCharacter(raw) : raw];
+    return ["span", mergeAttributes(HTMLAttributes, { class: `bbmd-raw-text bbmd-raw-${kind}`, title: raw }), kind === "entity" ? entityCharacter(raw) : shownText(kind, raw)];
   },
   renderText: ({ node }) => String(node.attrs.raw),
   markdownTokenName: "rawTextInline",

@@ -1,4 +1,5 @@
 // The "/" menu in the editor: what it remembers, and when it opens.
+import { installTestPluginRuntime } from "@get-bb/plugin-sdk/testing/app";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import type { Editor } from "@tiptap/core";
 import { createRef } from "react";
@@ -10,6 +11,7 @@ import type { Writer } from "../opener/document-session";
 import { after } from "./edit";
 
 // jsdom has no layout, and Node's own localStorage hides jsdom's.
+installTestPluginRuntime(); // bb's Markdown component, which draws formulas
 Element.prototype.scrollIntoView = () => {};
 Object.assign(Range.prototype, { getClientRects: () => [new DOMRect()], getBoundingClientRect: () => new DOMRect() });
 const store = new Map<string, string>();
@@ -114,6 +116,17 @@ it.each(CATALOG.filter(({ needs }) => !needs).map((item) => [item.label, item] a
   expect(editor.getJSON()).toEqual(expected);
   act(() => void editor.commands.undo());
   expect(editor.getText()).toBe("One /\n\nTwo");
+});
+
+it("opens the form of what has one", async () => {
+  const { at, type, view } = await mount("One\n\nTwo\n");
+  for (const [label, field, value] of [["Footnote", "Text of the note", "Note"], ["Formula", "LaTeX", "E = mc^2"]]) {
+    at("One");
+    type(" /");
+    act(() => void fireEvent.click(view.getByText(label!, { selector: "[role=option]" })));
+    expect((view.getByLabelText(field!) as HTMLTextAreaElement).value).toBe(value);
+    fireEvent.click(view.getByRole("button", { name: "Cancel" }));
+  }
 });
 
 it("chooses no guess by itself after other text", async () => {

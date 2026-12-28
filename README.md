@@ -104,6 +104,12 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
 - **Large diagrams:** point at one and press ⤢ to see it full screen. Pinch or ⌘-scroll to zoom, drag to move.
 - **Mermaid:** diagrams render in place through bb's own renderer. **Edit diagram**
   shows the source, and the diagram updates as you type.
+- **Formulas:** `$x_1$` in a line and `$$` blocks are drawn as math, by bb's own renderer. Click one to change it.
+  Prices, such as $5 and $10, stay text.
+- **Footnotes:** `[^1]` is a small number with its note on hover. Click the number, or the note at the end, to change the
+  note. **/footnote** adds one.
+- **Reference links:** `[text][docs]` looks like the link it is. Click it to change its text, or where all links with
+  that name go; ⌘-click opens it.
 - **Links:** ⌘-click opens a link. Relative `.md` links open in this editor, and
   `#heading` links scroll to the heading. The names of headings are GitHub's: `#my_setup`, and `#setup-1` for
   the second "Setup".
@@ -250,9 +256,6 @@ Some Markdown has no visual form here, or would change if the editor wrote it ba
 Those pieces are shown as source and saved byte-for-byte, and you can edit everything
 around them. To change one, switch to **Source**:
 
-- reference-style links (`[text][docs]`, `[docs]: https://…`)
-- footnotes (`[^1]`, `[^1]: …`)
-- `$$` math blocks (math inside a line, such as `$x_1$`, is plain text you can edit)
 - raw HTML (`<p align>`, `<img width>`, comments), and capitalised tags such as `<Note>`. Of `<kbd>`, `<sup>`,
   `<sub>` and `<mark>` only what can't be shown exactly, such as two keys side by side
 - any other block that doesn't read back the same after the editor writes it
