@@ -4,17 +4,11 @@
 import { Extension } from "@tiptap/core";
 import { Fragment, type Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
-import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import { addGlow } from "./glow";
 import { hunksOf, isTyping, looksSame, type Placed } from "./outside-changes";
 
-interface State {
-  bars: DecorationSet;
-  ticked: DecorationSet;
-}
-const pluginKey = new PluginKey<State>("bbmdProgress");
-
-/** As long as the fade in editor.css. */
-export const TICKED_MS = 2000;
+const pluginKey = new PluginKey<DecorationSet>("bbmdProgress");
 
 const counts = new WeakMap<PMNode, { done: number; total: number }>();
 function countOf(block: PMNode) {
@@ -86,47 +80,19 @@ export function markTicked(tr: Transaction, before: PMNode) {
     const { node, at } = now[j]!;
     return Decoration.node(at + 1, at + 1 + node.firstChild!.nodeSize, { class: "bbmd-ticked" });
   });
-  if (ticked.length) tr.setMeta(pluginKey, ticked);
+  addGlow(tr, ticked);
 }
 
 export const Progress = Extension.create({
   name: "bbmdProgress",
   addProseMirrorPlugins: () => [
-    new Plugin<State>({
+    new Plugin<DecorationSet>({
       key: pluginKey,
       state: {
-        init: (_, { doc }) => ({ bars: drawBars(doc), ticked: DecorationSet.empty }),
-        apply(tr, state) {
-          const action = tr.getMeta(pluginKey) as Decoration[] | "over" | undefined;
-          if (!action && !tr.docChanged) return state;
-          const ticked = action === "over" ? DecorationSet.empty : state.ticked.map(tr.mapping, tr.doc);
-          return {
-            bars: !tr.docChanged ? state.bars : isTyping(tr) ? state.bars.map(tr.mapping, tr.doc) : drawBars(tr.doc),
-            ticked: Array.isArray(action) ? ticked.add(tr.doc, action) : ticked,
-          };
-        },
+        init: (_, { doc }) => drawBars(doc),
+        apply: (tr, bars) => (!tr.docChanged ? bars : isTyping(tr) ? bars.map(tr.mapping, tr.doc) : drawBars(tr.doc)),
       },
-      props: {
-        decorations(state) {
-          const { bars, ticked } = pluginKey.getState(state)!;
-          return ticked === DecorationSet.empty ? bars : bars.add(state.doc, ticked.find());
-        },
-      },
-      view() {
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        // Left there, the highlight would play again each time the page is shown.
-        const later = (view: EditorView) => {
-          clearTimeout(timer);
-          timer = setTimeout(() => (view.composing ? later(view) : view.dispatch(view.state.tr.setMeta(pluginKey, "over"))), TICKED_MS);
-        };
-        return {
-          update(view, before) {
-            const [now, then] = [view.state, before].map((state) => pluginKey.getState(state)!.ticked);
-            if (now !== then && now !== DecorationSet.empty) later(view);
-          },
-          destroy: () => clearTimeout(timer),
-        };
-      },
+      props: { decorations: (state) => pluginKey.getState(state) },
     }),
   ],
 });

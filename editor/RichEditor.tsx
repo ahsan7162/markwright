@@ -26,6 +26,7 @@ import { FindBar, type Finding } from "./FindBar";
 import { FocusMode } from "./focus-mode";
 import { addImages, filesIn, SavingImages, type SaveImages } from "./images";
 import { LineSigns, signedLine } from "./line-signs";
+import { Glow, glowAdded, glowChanged } from "./glow";
 import { GutterTracker, type GutterSpot } from "./gutter";
 import { headingsOf, nameIn } from "./headings";
 import { hideEditable } from "./hide-editable";
@@ -79,6 +80,8 @@ export interface RichEditorProps {
   suggestion?: Suggestion | null;
   /** `text` is not in the file yet. */
   unsaved?: boolean;
+  /** The text that was here before this one took its place. Read once. */
+  before?: MutableRefObject<string | null>;
   onSuggestion?(event: SuggestionEvent): void;
   /** Who changed what last, to show beside the text. Undefined: not known yet, so what is shown stays. */
   authors?: FileAuthors | null;
@@ -206,7 +209,7 @@ export function RichEditor(props: RichEditorProps) {
 
   // Built once per mount: the node view and image resolver never change the schema.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const extensions = useMemo(() => [...createExtensions({ codeBlockView, resolveImageSrc: props.resolveImageSrc, placeholder: props.compact ? "Empty document" : undefined }), OutsideChanges.configure({ readAgain: (doc) => reread.current(doc), onSettled: (...args) => onSettled.current(...args) }), NotePlaces, AuthorLines, Progress, StatusLabels, Find, SavingImages, SmartPaste.configure({ onFiles: (files) => latest.current.takeFiles(files) }), FocusMode.configure({ compact: props.compact }), LineSigns.configure({ compact: props.compact }), ...(props.compact ? [] : [BrokenLinks.configure({ missing: async (hrefs) => (await live.current.links?.missing(hrefs)) ?? new Set() })]), ImportLinks.configure({ onOpen: (path) => live.current.onOpenImport?.(path) })], []);
+  const extensions = useMemo(() => [...createExtensions({ codeBlockView, resolveImageSrc: props.resolveImageSrc, placeholder: props.compact ? "Empty document" : undefined }), OutsideChanges.configure({ readAgain: (doc) => reread.current(doc), onSettled: (...args) => onSettled.current(...args) }), NotePlaces, AuthorLines, Glow, Progress, StatusLabels, Find, SavingImages, SmartPaste.configure({ onFiles: (files) => latest.current.takeFiles(files) }), FocusMode.configure({ compact: props.compact }), LineSigns.configure({ compact: props.compact }), ...(props.compact ? [] : [BrokenLinks.configure({ missing: async (hrefs) => (await live.current.links?.missing(hrefs)) ?? new Set() })]), ImportLinks.configure({ onOpen: (path) => live.current.onOpenImport?.(path) })], []);
 
   const itemsFor = (current: Menu) => (current.kind === "block" ? current.items : current.kind === "emoji" ? emojiItems(current) : filterCatalog(current.kind === "slash" ? current.query : "", recentBlocks()));
 
@@ -261,6 +264,14 @@ export function RichEditor(props: RichEditorProps) {
       const baseline = adoptBaseline(live.current.opened, created.state.doc);
       if (baseline) {
         fidelity.current = { codec, baseline };
+        const before = live.current.before?.current;
+        if (before != null) {
+          live.current.before!.current = null;
+          const old = openDocument(before, codec, { previous: baseline });
+          const { tr } = created.state;
+          if (old.ok) glowChanged(tr, old.doc);
+          created.view.dispatch(tr);
+        }
         latest.current.suggest(created);
         live.current.onMerge?.();
       } else {
@@ -423,7 +434,7 @@ export function RichEditor(props: RichEditorProps) {
       openPrompt("image", "");
       return;
     }
-    item.run(target);
+    glowAdded(editor, () => item.run(target));
   }
 
   /** The second ":" of ":tada:" chooses, too. */
@@ -831,6 +842,7 @@ export function RichEditor(props: RichEditorProps) {
         else if (before) markChanges(tr, before);
         else if (kindOf(editor.state) !== "outside") clearChanges(tr, editor.state); // to be placed again
         if (how === "outside") markTicked(tr, doc);
+        if (how) glowChanged(tr, doc);
         if (how && differs) bringIn(editor.view, tr);
         else editor.view.dispatch(tr.setMeta("addToHistory", false));
         if (chosen) latest.current.suggest(editor);
@@ -864,6 +876,7 @@ export function RichEditor(props: RichEditorProps) {
         setFrontMatter(to!.frontMatter);
         if (!live.current.compact) markChanges(tr, withoutChanges(state));
         if (tr.docChanged) markTicked(tr, state.doc);
+        if (tr.docChanged) glowChanged(tr, state.doc);
         if (tr.docChanged) bringIn(editor.view, tr);
         else editor.view.dispatch(tr);
         latest.current.suggest(editor);

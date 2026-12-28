@@ -1,6 +1,7 @@
 import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
 import type { ReactNode } from "react";
+import { glowAdded } from "./glow";
 import { isFocusMode, toggleFocusMode } from "./focus-mode";
 import { hasLineSigns, toggleLineSigns } from "./line-signs";
 import { alignColumns, columnAlign, sortRows, type Align } from "./table-tools";
@@ -149,8 +150,8 @@ export function Toolbar(props: { editor: Editor; onLink(): void; onInsert(anchor
       {state.table ? (
         <div role="toolbar" aria-label="Table" className="flex flex-wrap items-center gap-0.5 border-t border-border px-3 py-1 text-xs">
           <span className="mr-1 text-muted-foreground">Table</span>
-          {button("Row ↑", "Insert row above", null, () => chain().addRowBefore().run(), "text-xs")}
-          {button("Row ↓", "Insert row below", null, () => chain().addRowAfter().run(), "text-xs")}
+          {button("Row ↑", "Insert row above", null, () => glowAdded(editor, () => chain().addRowBefore().run()), "text-xs")}
+          {button("Row ↓", "Insert row below", null, () => glowAdded(editor, () => chain().addRowAfter().run()), "text-xs")}
           {button("Col ←", "Insert column left", null, () => chain().addColumnBefore().run(), "text-xs")}
           {button("Col →", "Insert column right", null, () => chain().addColumnAfter().run(), "text-xs")}
           {divider}

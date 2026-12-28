@@ -3,7 +3,7 @@ import { act, cleanup, render } from "@testing-library/react";
 import type { Editor } from "@tiptap/core";
 import { createRef, type MutableRefObject } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { TICKED_MS } from "../editor/progress";
+import { GLOW_MS } from "../editor/glow";
 import { RichEditor } from "../editor/RichEditor";
 import { openDocument } from "../fidelity/document";
 import type { Writer } from "../opener/document-session";
@@ -100,7 +100,7 @@ describe("the highlight on a box an agent ticks", () => {
     await wait(300);
     act(() => void s.writer.applyExternal(next.replace("[ ] inner", "[x] inner"), "outside"));
     expect(s.ticked()).toEqual(["write the parser", "inner step", "ship the release (in abc123)"]);
-    await wait(TICKED_MS + 100);
+    await wait(GLOW_MS + 100);
     expect(s.ticked()).toEqual([]);
     expect(s.onDirty).not.toHaveBeenCalled();
   });
