@@ -252,9 +252,10 @@ function Rows({ json, doc, list, all, readOnly, onChat, onNotice, onTree, findin
     const rows = rowsIn();
     const path = jsonPath(stepsOf(list));
     const which = rows.length === 1 ? `[${rows[0]}]` : rows.every((place, i) => !i || place === rows[i - 1]! + 1) ? `[${rows[0]}:${rows.at(-1)! + 1}]` : rows.length < 12 ? `[${rows.join(",")}]` : `, ${rows.length} rows of a filtered table`;
+    const long = rows.length > MAX_QUOTE / 2;
     const steps: Step[] = box.left === box.right ? [names[box.left]!] : [];
     // A long selection isn't put in the chat, so there is no need to write all of it.
-    onChat(`${path}${which}${jsonPath(steps).slice(1)}`, rows.length > MAX_QUOTE / 2 ? " ".repeat(MAX_QUOTE + 1) : asJson(rows), ask);
+    onChat(`${path}${which}${jsonPath(steps).slice(1)}`, asJson(long ? rows.slice(0, 5) : rows), ask, long || undefined);
   };
 
   const find = (query: Query) => {
