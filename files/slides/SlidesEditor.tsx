@@ -18,7 +18,8 @@ import { linkOf, paragraphsOf } from "./text";
 import { setBold, setBullet, setItalic, setLink, setStrike, setUnderline, NO_LOOK, setSize } from "./text-change";
 import { arrangeItems, chooseFiles, tableItems, Tools } from "./Tools";
 import { useSlides, type Slides } from "./use-slides";
-import { nvOf, shownOf } from "./shapes";
+import { sceneOf } from "./scene";
+import { nodesOf, nvOf, shownOf } from "./shapes";
 
 export { toText } from "./lines";
 const Show = later(() => import("./Show").then((all) => all.Show));
@@ -81,6 +82,13 @@ export function Editor(props: EditorProps) {
       },
       undo: () => now.current.undo(),
       command: (command) => command === "find" && find(),
+      goTo: (where) => {
+        const slide = deck.slides()[Number(/^slide (\d+)/.exec(where)?.[1]) - 1];
+        if (!slide) return false;
+        const ids = new Set([...where.matchAll(/\(id (\d+)\)/g)].map(([, id]) => id));
+        now.current.goTo(slide.id, nodesOf(sceneOf(deck, slide.path)).filter((node) => ids.has(nvOf(shownOf(node))?.getAttribute("id") ?? "")).map(({ key }) => key));
+        return true;
+      },
       saved: () => {},
     };
     return () => void (writer.current = null);
