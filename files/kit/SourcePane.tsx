@@ -262,6 +262,15 @@ export function SourcePane(props: SourcePaneProps) {
         return done;
       },
       command: (command) => void (command === "find" && openFind()),
+      goTo: (where) => {
+        const { value } = area.current!;
+        const [first = 0, last = first] = (/^lines? (\d+)(?:-(\d+))?/.exec(where) ?? []).slice(1).flatMap((number) => (number ? [Number(number)] : []));
+        const starts = [0];
+        for (let at = value.indexOf("\n"); at >= 0 && starts.length <= last; at = value.indexOf("\n", at + 1)) starts.push(at + 1);
+        if (!first || first > starts.length) return false;
+        reveal(starts[first - 1]!, last < starts.length ? starts[last]! - 1 : value.length);
+        return true;
+      },
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [writer]);
