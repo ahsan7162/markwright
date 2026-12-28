@@ -48,22 +48,54 @@ export interface MarkdownCodec {
   serialize(nodes: readonly PMNode[]): string;
 }
 
+// Nodes never change, so what a block is written as never does either.
+const written = new WeakMap<PMNode, string>();
+/** `copy` is the same block as `node`, and is written the same. */
+function writtenAs(node: PMNode, copy: PMNode) {
+  const text = written.get(node);
+  if (text !== undefined) written.set(copy, text);
+}
+
 export function createCodec(editor: Editor): MarkdownCodec {
   const manager = editor.markdown;
   if (!manager) throw new Error("The Markdown extension is not installed on this editor");
   const marked = manager.instance;
   const mdx = readsMdx(marked);
   if (mdx) mdxSchemas.add(editor.schema);
+  // A file is split once more right after `lex`, to read it whole.
+  let split: { src: string; tokens: unknown } | null = null;
+  const parseWhole = (markdown: string, { labels, sources }: ParseContext) => {
+    const tokens = split?.src === markdown && !sources?.size && ![...(labels ?? [])].length ? split.tokens : null;
+    split = null;
+    if (!tokens) return manager.parse(markdown);
+    const { createLexer } = manager as unknown as { createLexer(): object };
+    const own = manager as unknown as { createLexer?: () => object };
+    own.createLexer = () => {
+      delete own.createLexer; // only the first one is for the file
+      return Object.assign(createLexer.call(manager), { lex: () => tokens });
+    };
+    try {
+      return manager.parse(markdown);
+    } finally {
+      delete own.createLexer;
+    }
+  };
+  const write = (node: PMNode) => {
+    let text = written.get(node);
+    if (text === undefined) written.set(node, (text = manager.serialize({ type: "doc", content: [protectCodeSpaces(node.toJSON())] })));
+    return text;
+  };
   return {
     mdx,
     schema: editor.schema,
     lex(src) {
       // The same lexer construction @tiptap/markdown uses in MarkdownManager.parse.
       const list = new marked.Lexer(marked.defaults).lex(src);
+      split = { src, tokens: list };
       return { tokens: [...list] as LexToken[], links: (list as { links?: Record<string, unknown> }).links ?? {} };
     },
-    parse: (markdown, context = {}) => editor.schema.nodeFromJSON(repairJson(parseIn(marked, context, () => manager.parse(markdown)), editor.schema)),
-    serialize: (nodes) => manager.serialize({ type: "doc", content: nodes.map((node) => protectCodeSpaces(node.toJSON())) }),
+    parse: (markdown, context = {}) => editor.schema.nodeFromJSON(repairJson(parseIn(marked, context, () => parseWhole(markdown, context)), editor.schema)),
+    serialize: (nodes) => nodes.map(write).join("\n\n"),
   };
 }
 
@@ -392,7 +424,11 @@ export function openDocument(text: string, codec: MarkdownCodec = sharedCodec(),
       nodes = contentNodes(codec.parse(raw, context));
       // Every block must survive serialize → parse, or editing it would lose content. One
       // that doesn't is kept as its source text: shown, not editable, and saved as it is.
-      const survives = (written: PMNode[]) => equivalent(contentNodes(codec.parse(written.map((node) => serializeBlock(node, codec, context)).join("\n\n"), context)), nodes!);
+      const survives = (block: PMNode[]) => {
+        const source = block.map((node) => serializeBlock(node, codec, context)).join("\n\n");
+        // Written as it is in the file, which is what `nodes` were just read from.
+        return source === blockSource(raw) || equivalent(contentNodes(codec.parse(source, context)), nodes!);
+      };
       if (nodes.length > 0 && !survives(nodes) && !survives(nodes.map(plain))) {
         nodes = [sourceNode(blockSource(raw), codec)];
       }
@@ -419,6 +455,8 @@ export function openDocument(text: string, codec: MarkdownCodec = sharedCodec(),
     doc = codec.parse(parts.body, { labels: missing, sources });
     docNodes = contentNodes(doc);
   }
+
+  segments.flatMap(({ nodes }) => nodes).forEach((node, i) => void (node.eq(docNodes[i]!) && writtenAs(node, docNodes[i]!)));
 
   const { body: _body, ...rest } = parts;
   return {
@@ -451,6 +489,7 @@ export function openDocument(text: string, codec: MarkdownCodec = sharedCodec(),
 export function adoptBaseline(opened: Editable, doc: PMNode): Baseline | null {
   if (doc !== opened.doc && JSON.stringify(doc.toJSON()) !== JSON.stringify(opened.doc.toJSON())) return null;
   const nodes = contentNodes(doc);
+  contentNodes(opened.doc).forEach((node, i) => writtenAs(node, nodes[i]!));
   let at = 0;
   const segments = opened.baseline.segments.map((segment) => {
     const own = nodes.slice(at, at + segment.nodes.length);
