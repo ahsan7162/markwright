@@ -8,7 +8,8 @@ import { measureText, writeFit } from "./fit";
 import { addressesToLinks } from "./links";
 import { addSlide, changeLayout, duplicateSlides, hideSlides, layoutOf, needNotes, setBackground } from "./ops";
 import { colorXml, placeholderOf, sceneOf, typeOfPlaceholder, type Scene } from "./scene";
-import { aligned, canGroup, copyShapes, distributed, findNode, groupShapes, insertShape, lineFrom, lineXml, nodesOf, nvOf, orderShapes, pasteShapes, pictureXml, placesOf, removeShapes, setEnd, setPlaces, shapeXml, shownOf, textBoxXml, textOf, ungroupShapes, walk, type Copied, type Node, type World } from "./shapes";
+import { aligned, canGroup, copyShapes, distributed, findNode, groupShapes, insertShape, lineFrom, lineXml, nodesOf, nvOf, orderShapes, pasteShapes, pictureXml, placesOf, removeShapes, sameSize, setEnd, setPlaces, shapeXml, shownOf, textBoxXml, textOf, ungroupShapes, walk, type Copied, type Node, type World } from "./shapes";
+import { giveLook, lookFrom, textLook, type Look } from "./looks";
 import { cellLookOf, lookOfShape } from "./SlideView";
 import { addColumn, addRow, cellsIn, columnsOf, fillCells, isCovered, mergeCells, removeColumns, removeRows, rowsOf, splitCell, tableOf, tableXml, whole, type Cells } from "./table";
 import { cellLooks } from "./table-look";
@@ -48,6 +49,8 @@ export function useSlides({ text, onDirty, onChat, onNotice, place: kept }: Edit
   const [editing, setEditing] = useState<Editing | null>(null);
   const [cells, setCells] = useState<Cells | null>(null);
   const [drawing, setDrawing] = useState<Drawing | null>(null);
+  const look = useRef<Look | null>(null);
+  const [painting, setPainting] = useState(false);
   const [handle, setHandle] = useState<TextHandle | null>(null);
   const [, setLooked] = useState(0);
   const quiet = useRef(false);
@@ -369,6 +372,39 @@ export function useSlides({ text, onDirty, onChat, onNotice, place: kept }: Edit
       deck.tidy(scene.path);
     });
   };
+  /** The look of what is chosen, or of the text at the caret. */
+  const copyLook = () => {
+    const from = selected[0];
+    if (!scene || (!handle && !from)) return;
+    const paints = !handle && from && ["shape", "line", "picture"].includes(from.kind);
+    look.current = { shape: paints ? lookFrom(from) : null, text: handle?.state() ?? textState };
+  };
+  const pasteLook = () => {
+    const own = look.current;
+    if (!own || !scene) return;
+    const change = own.text && textLook(own.text, scene);
+    if (handle) return void (change && handle.apply(change));
+    if (!selected.length) return;
+    const key = `look ${(steps.current += 1)}`;
+    edit(() => {
+      if (own.shape) for (const node of shapesToPaint()) giveLook(node, own.shape);
+      if (change) for (const { body } of texts) changeBody(body, change);
+      deck.touch(scene.path);
+      deck.tidy(scene.path);
+    }, key);
+    unfit.current = { keys: [...new Set(texts.map(({ node }) => node.key))], key };
+  };
+  // After the brush was taken, the next thing that is chosen gets the look.
+  const chosenKeys = keys.join();
+  const brushed = useRef(chosenKeys);
+  useEffect(() => {
+    if (brushed.current === chosenKeys) return;
+    brushed.current = chosenKeys;
+    if (!painting || !chosenKeys) return;
+    pasteLook();
+    setPainting(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chosenKeys, painting]);
   const setAlt = (words: string) => {
     const nv = selected[0] && nvOf(shownOf(selected[0]));
     if (nv && scene && (nv.getAttribute("descr") ?? "") !== words) edit(() => {
@@ -501,7 +537,12 @@ export function useSlides({ text, onDirty, onChat, onNotice, place: kept }: Edit
     looked: useCallback(() => setLooked((n) => n + 1), []),
     textState: (): TextState | null => handle?.state() ?? textState,
     hasText: texts.length > 0, table, tools, quiet,
-    select, goTo, back, edit, editText, changeText, move, moveLine, insert, draw, remove, copy, paste, copyBy, duplicate, canPaste: clip !== null, pasteLast: () => clip && paste(clip.id), setFill, setOpacity, setLine, setShapeLink, setAlt, anchorText, setFit: changeFit,
+    select, goTo, back, edit, editText, changeText, move, moveLine, insert, draw, remove, copy, paste, copyBy, duplicate, canPaste: clip !== null, pasteLast: () => clip && paste(clip.id), setFill, setOpacity, setLine, setShapeLink, setAlt, copyLook, pasteLook, painting,
+    paint: (on: boolean) => {
+      if (on) copyLook();
+      setPainting(on);
+    },
+    anchorText, setFit: changeFit,
     addPicture: put_, replacePicture,
     /** Words from the clipboard, in a box of their own. */
     addText: (words: string) => insert(textBoxXml(middle(bounds.right / 2, 40), words)),
@@ -525,6 +566,7 @@ export function useSlides({ text, onDirty, onChat, onNotice, place: kept }: Edit
       if (made) select([...keys.filter((key) => findNode(nodesOf(scene!), key)), ...made]);
     },
     align: (edge: Parameters<typeof aligned>[1]) => move(aligned(worldsOf(keys), edge, bounds)),
+    sameSize: (what: Parameters<typeof sameSize>[1]) => move(sameSize(worldsOf(keys), what), "", true),
     distribute: (down: boolean) => move(distributed(worldsOf(keys), down)),
     addTable: (rows: number, columns: number) => insert(tableXml(rows, columns, { ...middle(bounds.right * 0.8, rows * 39) })),
     addSlide: addNew, duplicateSlides: duplicateChosen, removeSlides: removeChosen,
