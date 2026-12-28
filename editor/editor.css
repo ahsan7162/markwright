@@ -118,6 +118,22 @@
 .bbmd-focus.ProseMirror-focused .bbmd-around > div > :not(.bbmd-here, .bbmd-around) { opacity: 0.35; }
 .bbmd-focus.ProseMirror-focused .bbmd-around::marker { color: color-mix(in srgb, var(--foreground) 35%, transparent); }
 
+/* The Markdown of the line with the caret (line-signs.ts), while the user is in the text. */
+.bbmd-sign, .bbmd-signed::before, .bbmd-signed-code > pre::before, .bbmd-signed-code > pre::after {
+  color: color-mix(in srgb, var(--muted-foreground) 80%, transparent);
+  font-weight: 400;
+  font-style: normal;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.bbmd-sign { display: none; }
+.ProseMirror-focused .bbmd-sign[contenteditable] { display: inline; white-space: pre-wrap; } /* Tiptap has a rule for the spaces in these */
+.ProseMirror-focused .bbmd-signed:not([data-bbmd-sign=""])::before { content: attr(data-bbmd-sign); display: inline-block; white-space: pre; text-decoration: none; }
+.ProseMirror-focused .bbmd-signed-item { list-style-type: var(--bbmd-sign); }
+.ProseMirror-focused .bbmd-signed-item::marker { color: var(--muted-foreground); }
+.ProseMirror-focused .bbmd-signed-code > pre::before { content: var(--bbmd-sign); display: block; }
+.ProseMirror-focused .bbmd-signed-code > pre::after { content: var(--bbmd-sign-end); display: block; }
+
 /* A long document: the browser skips layout and paint for blocks away from the screen.
    Until a block has been on screen, its height is this estimate (the usual height of its kind),
    so the scroll bar is about right; after that it is the real height. The clip margin keeps

@@ -73,6 +73,11 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
 - **Word count:** the toolbar shows how many words the document has and how long it takes to read, at 200
   words a minute. Select text to see the same for that part. Code counts; diagrams, HTML tags, the
   addresses of links and front matter don't.
+- **Markdown signs on your line:** **#** in the toolbar shows the Markdown of the line you are in, such as
+  `## Some **bold** text`, while everything else looks finished. They are the signs the file gets. You can't
+  type in them or delete them: use the toolbar, the shortcuts or **Source** for that. A backslash before a
+  sign and the `|` of a table aren't shown. It is on until you press **#** again, also for the files you
+  open later
 - **Focus mode:** **◎** in the toolbar fades everything except the block you are writing in: a paragraph, one
   item of a list with all that is inside it, or a whole table or quote. It is on until you press **◎**
   again, also for the files you open later. Nothing fades while the cursor is elsewhere, such as in the

@@ -2,6 +2,7 @@ import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
 import type { ReactNode } from "react";
 import { isFocusMode, toggleFocusMode } from "./focus-mode";
+import { hasLineSigns, toggleLineSigns } from "./line-signs";
 import { wordCount } from "./words";
 
 const BLOCK_TYPES = [
@@ -52,6 +53,7 @@ export function Toolbar(props: { editor: Editor; onLink(): void; onInsert(anchor
       canRedo: e.can().redo(),
       words: wordCount(e.state),
       focusMode: isFocusMode(e.state),
+      lineSigns: hasLineSigns(e.state),
     }),
   });
 
@@ -133,6 +135,7 @@ export function Toolbar(props: { editor: Editor; onLink(): void; onInsert(anchor
           >
             {state.words}
           </span>
+          {button("#", "Show Markdown signs on the line you are in", state.lineSigns, () => toggleLineSigns(editor), "font-mono")}
           {button("◎", "Focus mode: fade all but the block you are in", state.focusMode, () => toggleFocusMode(editor))}
           {button("⌕ Find", "Find and replace (⌘F)", null, props.onFind)}
           {button("↶", "Undo (⌘Z)", null, () => chain().undo().run(), "", !state.canUndo)}

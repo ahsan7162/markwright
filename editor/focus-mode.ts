@@ -16,25 +16,30 @@ const KEY = "markwright:focus-mode";
 
 export const isFocusMode = (state: EditorState) => pluginKey.getState(state)?.on ?? false;
 
-/** On or off, here and in what is opened from now on. */
-export function toggleFocusMode(editor: Editor) {
-  const on = !isFocusMode(editor.state);
+/** Remember that an option is on. */
+export function keep(key: string, on: boolean) {
   try {
-    if (on) localStorage.setItem(KEY, "1");
-    else localStorage.removeItem(KEY);
+    if (on) localStorage.setItem(key, "1");
+    else localStorage.removeItem(key);
   } catch {
     // Only not remembered.
   }
-  editor.view.dispatch(editor.state.tr.setMeta(pluginKey, { on, reading: false } satisfies State));
-  editor.commands.focus();
 }
 
-function isKept(): boolean {
+export function isKept(key: string): boolean {
   try {
-    return localStorage.getItem(KEY) === "1";
+    return localStorage.getItem(key) === "1";
   } catch {
     return false;
   }
+}
+
+/** On or off, here and in what is opened from now on. */
+export function toggleFocusMode(editor: Editor) {
+  const on = !isFocusMode(editor.state);
+  keep(KEY, on);
+  editor.view.dispatch(editor.state.tr.setMeta(pluginKey, { on, reading: false } satisfies State));
+  editor.commands.focus();
 }
 
 /** Where the block with the caret starts. Null: nothing fades, as with text selected in more than one. */
@@ -52,7 +57,7 @@ export const FocusMode = Extension.create<{ compact: boolean }>({
       new Plugin<State>({
         key: pluginKey,
         state: {
-          init: () => ({ on: !compact && isKept(), reading: false }),
+          init: () => ({ on: !compact && isKept(KEY), reading: false }),
           apply(tr, { on, reading }) {
             const action = actionOf(tr);
             // To keep or undo one, or to get another, is still going through them.

@@ -128,7 +128,7 @@ function linkedSpaces(nodes: JSONContent[], at: number, side: "start" | "end"): 
 }
 
 /** A link written as only its address, when `nodes[at]` is all of its text. */
-function bareLink(nodes: JSONContent[], at: number): string | null {
+export function bareLink(nodes: JSONContent[], at: number): string | null {
   const { text, marks } = nodes[at]!;
   const link = text && !hasCode(nodes[at]!) ? marks?.find((mark) => mark.type === "link") : undefined;
   if (!link || hasMark(nodes[at - 1], link) || hasMark(nodes[at + 1], link)) return null;
