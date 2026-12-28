@@ -57,6 +57,7 @@ export function registerHistory(bb: BbPluginApi) {
       "CREATE TABLE notes (id INTEGER PRIMARY KEY AUTOINCREMENT, host TEXT NOT NULL, path TEXT NOT NULL, at INTEGER NOT NULL, state TEXT NOT NULL, note TEXT NOT NULL, words TEXT NOT NULL, before TEXT NOT NULL, after TEXT NOT NULL)",
       "CREATE INDEX notes_file ON notes (host, path, id)",
       "ALTER TABLE notes ADD COLUMN once INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE notes ADD COLUMN place TEXT NOT NULL DEFAULT ''",
     ]);
     return (opened = db);
   };
