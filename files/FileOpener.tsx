@@ -155,7 +155,7 @@ function OpenFile({ path, source, Original, load, icon, autosave, visible }: Plu
   });
 
   // A log that grows is no news: Follow shows it.
-  const grew = session.outside !== null && kindOf(path)?.id === "text" && session.outside.now.startsWith(session.outside.before);
+  const grew = session.outside !== null && (kindOf(path)?.id === "text" || /\.(jsonl|ndjson)$/i.test(path)) && session.outside.now.startsWith(session.outside.before);
   const problem = loaded.problem ?? (phase.kind === "error" ? phase.message : null);
   if (problem) return <Problem text={problem} Original={Original} />;
   if (!file || !editor || !place || phase.kind !== "ready") return <Loading />;
