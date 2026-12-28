@@ -14,6 +14,8 @@ export interface Doc {
   problems: Problem[];
   /** There is an error, so nothing can be changed but the text. */
   broken: boolean;
+  /** A file with one value on each line, such as .jsonl: the line of each. `root` is then a list that isn't in the text, so it can only be looked at. */
+  lines?: number[];
 }
 
 const SAYS: Record<ParseErrorCode, string> = {
@@ -46,7 +48,45 @@ function dropHalf(node: Node) {
   node.children.forEach(dropHalf);
 }
 
+type Loose = { -readonly [Name in keyof Node]: Node[Name] };
+const shift = (node: Loose, by: number): void => {
+  node.offset += by;
+  node.children?.forEach((item) => shift(item, by));
+};
+/** A line that can't be read is left out, as the last one is often only half written. */
+function readLines(text: string): Doc {
+  // One before the text, so that no value starts where the list does.
+  const root: Node = { type: "array", offset: -1, length: text.length + 2, children: [] };
+  const problems: Problem[] = [];
+  const lines: number[] = [];
+  let line = 0;
+  for (let at = 0; at <= text.length; ) {
+    const next = text.indexOf("\n", at);
+    const end = next < 0 ? text.length : next;
+    line += 1;
+    const source = text.slice(at, end).replace(/^\uFEFF/, " ");
+    if (source.trim()) {
+      const errors: ParseError[] = [];
+      let node: Node | undefined;
+      try {
+        node = parseTree(source, errors, { disallowComments: true });
+      } catch {
+        // Too many lists in each other.
+      }
+      if (node && !errors.length) {
+        shift(node, at);
+        (node as Loose).parent = root;
+        root.children!.push(node);
+        lines.push(line);
+      } else problems.push({ at: at + (errors[0]?.offset ?? 0), text: errors[0] ? SAYS[errors[0].error] : "This line can't be read", warning: false });
+    }
+    at = end + 1;
+  }
+  return { text, root: root.children!.length ? root : undefined, problems, broken: problems.length > 0, lines };
+}
+
 function read(text: string, path: string): Doc {
+  if (/\.(?:jsonl|ndjson)$/i.test(path)) return readLines(text);
   // The mark at the start of some files is no JSON. A space keeps all else in its place.
   const source = text.startsWith("\uFEFF") ? ` ${text.slice(1)}` : text;
   const errors: ParseError[] = [];
