@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
+import { isTop, placeIn, scrollToTop, topOf } from "./place";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import {
   experimental_Diff as Diff,
   experimental_FileLink as FileLink,
@@ -173,6 +174,27 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
   }, [sourceOnly]);
   // The file was loaded again, and the section may be another one there.
   const mountId = phase.kind === "ready" ? phase.mountId : null;
+  // The user goes on where they were. A section is a page of its own.
+  const page = useRef<HTMLDivElement>(null);
+  const isWhole = !card && mode === "rich" && section === null && phase.kind === "ready" && !phase.gate;
+  useLayoutEffect(() => {
+    const scroller = page.current;
+    const text = scroller?.querySelector<HTMLElement>(".ProseMirror");
+    if (!isWhole || !file || !scroller || !text) return;
+    const place = placeIn(file);
+    const top = place.was("top", isTop);
+    if (top) scrollToTop(scroller, text, top);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onScroll = () => void (timer ??= setTimeout(() => {
+      timer = undefined;
+      if (text.isConnected) place.keep({ top: topOf(scroller, text) ?? undefined });
+    }, 300));
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      clearTimeout(timer);
+      scroller.removeEventListener("scroll", onScroll);
+    };
+  }, [isWhole, file, mountId]);
   useEffect(() => setSection((now) => (now?.mountId === mountId ? now : null)), [mountId]);
   const lastSave = useMemo(() => (history.beforeSave === null ? null : describeChange(history.beforeSave, history.now)), [history]);
 
@@ -530,7 +552,7 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
       {gated === "too-large" && mode === "rich" && !card ? <SectionList text={phase.text} mdx={mdx} mountId={phase.mountId} onChoose={setSection} /> : null}
 
       {card ? null : <ChatBox box={chatBox} />}
-      <div data-mode={mode} className="bbmd-view min-h-0 flex-1 overflow-y-auto">
+      <div ref={page} data-mode={mode} className="bbmd-view min-h-0 flex-1 overflow-y-auto">
         {mode === "source" ? (
           <SourceEditor key={`s${phase.mountId}`} text={sourceSeed.mountId === phase.mountId ? sourceSeed.text : phase.text} writer={session.writer} onDirty={session.markDirty} beside={beside} />
         ) : section ? (
