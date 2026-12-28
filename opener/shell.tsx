@@ -70,13 +70,14 @@ export function SaveState({ session, autosave, readOnly = false, lastSave, open,
 }
 
 /** Which changes are shown: those of the last save, all since the file was opened, or since an earlier version. */
-export type Changes = "save" | "opened" | "earlier";
+export type Changes = "save" | "opened" | "earlier" | "outside";
 
-export function ChangesPanel(props: { shown: Changes; onShow(changes: Changes | null): void; file: ResolvedFile; path: string; session: Session; toText?: ToText; onRestore(text: string): void; children?: ReactNode }) {
+export function ChangesPanel(props: { shown: Changes; onShow(changes: Changes | null): void; file: ResolvedFile; path: string; session: Session; toText?: ToText; offersOutside?: boolean; onRestore(text: string): void; children?: ReactNode }) {
   const { shown, path, toText = asItIs } = props;
-  const { history, conflict } = props.session;
-  const from = shown === "save" ? history.beforeSave : history.opened;
-  const patch = useMemo(() => (shown !== "earlier" && from !== null && from !== history.now ? patchOf(toText(from), toText(history.now), path) : null), [shown, from, history.now, path, toText]);
+  const { history, conflict, outside } = props.session;
+  const from = shown === "save" ? history.beforeSave : shown === "outside" ? (outside?.before ?? null) : history.opened;
+  const to = shown === "outside" && outside ? outside.now : history.now;
+  const patch = useMemo(() => (shown !== "earlier" && from !== null && from !== to ? patchOf(toText(from), toText(to), path) : null), [shown, from, to, path, toText]);
   return (
     <Panel label="What changed" icon="history" onClose={() => props.onShow(null)} body={
       shown === "earlier" ? (
@@ -88,6 +89,7 @@ export function ChangesPanel(props: { shown: Changes; onShow(changes: Changes | 
         value={shown}
         items={[
           { value: "save", label: "Last save", disabled: history.beforeSave === null },
+          ...(outside && props.offersOutside ? [{ value: "outside" as const, label: "Changed outside" }] : []),
           { value: "opened", label: "Since I opened this file" },
           { value: "earlier", label: "Earlier versions" },
         ]}
@@ -96,6 +98,21 @@ export function ChangesPanel(props: { shown: Changes; onShow(changes: Changes | 
       <span className="flex-1" />
       {props.children}
     </Panel>
+  );
+}
+
+/** Something else wrote the file, and the editor shows it. All of it can be taken back while nothing was changed since. */
+export function OutsideBanner({ session, onSee, onUndo }: { session: Session; onSee(): void; onUndo(before: string): void }) {
+  const { outside, history, status, conflict } = session;
+  if (!outside || conflict) return null;
+  const alone = status === "saved" && history.now === outside.now;
+  return (
+    <Banner tone="info">
+      This file was changed outside Markwright.
+      <button type="button" className={action} onClick={onSee}>See what changed</button>
+      {alone ? <button type="button" className={action} onClick={() => onUndo(outside.before)}>Undo</button> : null}
+      <button type="button" className={action} onClick={session.dismissOutside}>OK</button>
+    </Banner>
   );
 }
 
