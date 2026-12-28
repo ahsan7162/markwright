@@ -10,6 +10,19 @@
 - **Less in the way.** An outline that moves sections, folding, focus mode, find and replace, word count, emoji and link suggestions.
 - **Paste that cleans up**, images saved next to the document, and export as rich text, HTML, Word or PDF.
 
+## More than Markdown
+
+Each kind of file has its own editor in the same window. Turn off the ones you don't want in the settings. An editor is only loaded when you open a file of its kind.
+
+- **Sheets** (`.xlsx`, `.csv`): formulas, charts, filters, colour rules, frozen rows, comments and several sheets.
+- **Word documents** (`.docx`): styles, lists, tables, pictures, footnotes, comments and tracked changes, on the document's own page.
+- **Presentations** (`.pptx`): slides, shapes, pictures, tables and speaker notes, and presenting full screen.
+- **JSON:** as a tree, a table or text. An edit changes only its own place.
+- **SQLite databases:** look through rows and structure, and run queries. Nothing in the database can be changed.
+- **Text files and logs**, with find and replace and tools for lines.
+
+What an editor doesn't show, such as macros, stays in the file as it is.
+
 ## Your file stays yours
 
 - A save rewrites only the blocks you changed. The rest keeps its exact bytes, so git diffs stay small. Opening a file never writes to it.
@@ -32,10 +45,12 @@
 
 Raw HTML, and code in MDX, show as source and are saved exactly as they are. In a file over 4 MB you edit one section at a time. A file the editor can't save back exactly opens in bb's normal preview, with the reason.
 
+In Office files, pivot tables, SmartArt, equations and the numbers of charts in slides are kept, but can't be edited. The older `.doc`, `.xls` and `.ppt` aren't opened.
+
 We tried it on 226 documents from popular GitHub projects and 192 `.mdx` files from 16 documentation projects. All of them open, and all are saved back exactly when nothing is changed.
 
 ## Requirements
 
 bb 0.49 or later. It needs no account, API key or external service. Drafts, earlier versions and suggestions stay on your own machines.
 
-To make it the default, choose **Markwright** for `md` under Settings → File openers.
+To make it the default, choose **Markwright** for `md` under Settings → File openers. Do the same for `xlsx`, `docx` and the others you want.
