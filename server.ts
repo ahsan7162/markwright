@@ -3,6 +3,7 @@
 // from the frontend, through useSdk().files with compare-and-swap.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { registerCheck } from "./agents/check";
+import { registerDatabase } from "./files/database/server";
 import { KINDS } from "./files/kinds";
 import { registerHistory } from "./history/store";
 import { registerMentions } from "./mentions/provider";
@@ -11,7 +12,7 @@ import { registerSuggestions } from "./suggestions/store";
 import { registerWatch } from "./watch/server";
 
 export default async function plugin(bb: BbPluginApi) {
-  bb.settings.define({
+  const settings = bb.settings.define({
     autosave: {
       type: "boolean",
       label: "Save automatically",
@@ -33,5 +34,6 @@ export default async function plugin(bb: BbPluginApi) {
   registerSuggestions(bb, database, { check: registerCheck(bb), done: registerNotes(bb, database) });
   registerMentions(bb);
   registerWatch(bb);
+  registerDatabase(bb, async () => (await settings.get() as Record<string, unknown>).openDatabases !== false);
   bb.log.info("loaded");
 }
