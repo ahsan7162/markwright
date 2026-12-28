@@ -16,6 +16,7 @@ import { mergeLines } from "../kit/merge";
 import { useMoreTools } from "../kit/finder";
 import { ColorDrop, Drop, Menu, Popup, type At, type Entry } from "../kit/popup";
 import { SourcePane } from "../kit/SourcePane";
+import { ColumnStats } from "../kit/stats";
 import { Undo } from "../kit/undo";
 import { allows, choicesFor, validationAt } from "./checks";
 import { delimiterOf, scalarText } from "./csv";
@@ -23,7 +24,7 @@ import { ChartDialog, FilterPopup, FormatDialog, guessChart, LinkDialog, RulesDi
 import * as edits from "./edit";
 import type { BorderPlace, Clip, PasteHow, SortKey } from "./edit";
 import { formatNumber, moreDecimals } from "./format";
-import { cellAt, cellsOf, eachCell, filteredIn, isEmpty, keyOf, mergeAt, newId, rowAt, sheetOf, styleAt, widthOf, type Book, type Cell, type Row, type RowInfo, type Sheet } from "./model";
+import { cellAt, cellsOf, eachCell, filteredIn, isEmpty, keyOf, mergeAt, newId, rowAt, sheetOf, styleAt, widthOf, type Book, type Cell, type FilterRule, type Row, type RowInfo, type Sheet } from "./model";
 import { Objects } from "./Objects";
 import { docText, openDoc, toText, type Doc } from "./open";
 import { fitColumn, fitRow, isDark, Rules } from "./paint";
@@ -62,6 +63,7 @@ interface Typing {
 type Open =
   | { kind: "menu"; at: At; items: Entry[]; label: string }
   | { kind: "filter"; at: Element; col: number }
+  | { kind: "stats"; at: At; col: number; range: Range; head: boolean }
   | { kind: "sort"; range: Range; hasHead: boolean }
   | { kind: "rules" | "validation" | "format" | "link" }
   | { kind: "note"; at: At; row: number; col: number }
@@ -638,6 +640,21 @@ function SheetWindow(props: EditorProps & { text: string; delimiter?: string; on
     const range = sortArea();
     sortBy(range, [{ col: now.col, down }], sheet.filter?.range.r1 === range.r1 || sheet.frozen.rows === range.r1 + 1 || hasHead(range));
   };
+  const filterBy = (range: Range, col: number, rule: FilterRule | null) => run((old, id) => {
+    const filter = sheetOf(old, id).filter ?? { range, columns: new Map() };
+    const columns = new Map(filter.columns);
+    if (rule) columns.set(col - filter.range.c1, rule);
+    else columns.delete(col - filter.range.c1);
+    return edits.setFilter(old, id, { ...filter, columns }, styles);
+  });
+  const showStats = () => {
+    const { col } = state.current;
+    const range = sortArea();
+    const head = sheet.filter?.range.r1 === range.r1 || sheet.frozen.rows === range.r1 + 1 || hasHead(range);
+    const box = grid.current!.element.getBoundingClientRect();
+    const rect = grid.current!.rect(at(range.r1, col));
+    setOpen({ kind: "stats", at: { x: box.left + Math.max(0, rect.left), y: box.top + Math.max(0, rect.top) + rect.height + 4 }, col, range, head });
+  };
   const toggleFilter = () => run((old, id) => {
     const own = sheetOf(old, id);
     if (own.filter) return edits.setFilter(old, id, null, styles);
@@ -875,6 +892,7 @@ function SheetWindow(props: EditorProps & { text: string; delimiter?: string; on
         { label: "Clear", disabled: locked, items: [{ label: "Text", keys: "⌫", run: () => void clear("text") }, styles && { label: "Looks", run: () => void clear("looks") }, styles && { label: "Both", run: () => void clear("all") }] },
       ]),
       "-",
+      ...(spot.kind === "row" ? [] : [{ label: "What is in this column", icon: "sum" as const, run: () => void setTimeout(showStats) }]),
       { label: "Quote in the chat", icon: "chat", run: () => void onChat(false) },
       { label: "Ask the agent about it", icon: "ask", run: () => void onChat(true) },
     ];
@@ -1293,13 +1311,32 @@ function SheetWindow(props: EditorProps & { text: string; delimiter?: string; on
       if (!typing.current) focus();
     };
     if (open.kind === "menu") return <Menu at={open.at} items={open.items} label={open.label} onClose={() => { setOpen(null); focus(); }} />;
-    if (open.kind === "filter") return sheet.filter ? <FilterPopup key={open.col} at={open.at} sheet={sheet} col={open.col} styles={styles} date1904={book.date1904} onClose={close} onSort={(down) => void sortBy({ ...sheet.filter!.range, r2: Math.max(sheet.filter!.range.r2, sheet.filter!.range.r1) }, [{ col: open.col, down }], true)} onRule={(rule) => void run((old, id) => {
-      const filter = sheetOf(old, id).filter!;
-      const columns = new Map(filter.columns);
-      if (rule) columns.set(open.col - filter.range.c1, rule);
-      else columns.delete(open.col - filter.range.c1);
-      return edits.setFilter(old, id, { ...filter, columns }, styles);
-    })} /> : null;
+    if (open.kind === "filter") return sheet.filter ? <FilterPopup key={open.col} at={open.at} sheet={sheet} col={open.col} styles={styles} date1904={book.date1904} onClose={close} onSort={(down) => void sortBy({ ...sheet.filter!.range, r2: Math.max(sheet.filter!.range.r2, sheet.filter!.range.r1) }, [{ col: open.col, down }], true)} onRule={(rule) => void filterBy(sheet.filter!.range, open.col, rule)} /> : null;
+    if (open.kind === "stats") {
+      const { range, col, head } = open;
+      const first = range.r1 + (head ? 1 : 0);
+      const format = styles?.look(styleAt(sheet, first, col)).format ?? "General";
+      const show2 = (value: number) => (format === "General" || format === "@" ? Number(value.toPrecision(10)).toLocaleString() : formatNumber(value, format, book.date1904).text);
+      // A filter of another place on the sheet can't have this column, too.
+      const can = head && !locked && (!sheet.filter || (sheet.filter.range.r1 === range.r1 && col >= sheet.filter.range.c1 && col <= sheet.filter.range.c2));
+      const cells = function* () {
+        for (let row = first; row <= Math.min(range.r2, sheet.rowCount - 1); row += 1) {
+          if (filtered?.(row)) continue;
+          const cell = cellAt(sheet, row, col);
+          yield { value: cell?.v ?? null, text: edits.shown(cell, styles, book.date1904) };
+        }
+      };
+      const title = head ? edits.shown(cellAt(sheet, range.r1, col), styles, book.date1904) : "";
+      const by = (rule: FilterRule) => {
+        if (filterBy(range, col, rule)) close();
+      };
+      return (
+        <Popup at={open.at} onClose={close} role="dialog" label={`What is in ${title || `column ${colName(col)}`}`}>
+          <p className="bbmd-stats-title">{title || `Column ${colName(col)}`}</p>
+          <ColumnStats cells={cells} show={show2} onValue={can ? (text) => by({ kind: "values", show: new Set([text]) }) : undefined} onBar={can ? (bar, last) => by({ kind: "test", tests: [{ op: ">=", value: String(bar.from) }, { op: last ? "<=" : "<", value: String(bar.to) }], and: true }) : undefined} />
+        </Popup>
+      );
+    }
     if (open.kind === "sort") return <SortDialog sheet={sheet} range={open.range} hasHead={open.hasHead} onClose={close} onSort={(keys, head) => { if (sortBy(open.range, keys, head)) close(); }} />;
     if (open.kind === "note") return <NoteEditor at={open.at} note={sheet.comments.get(keyOf(open.row, open.col)) ?? null} locked={locked} onClose={close} onSet={(text) => void run((old, id) => {
       const comments = new Map(sheetOf(old, id).comments);
