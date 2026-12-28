@@ -28,9 +28,10 @@ export const LIVE_POLL_MS = 60_000;
 export const NUDGE_MS = 1000;
 /** A missing file is read again after this: some programs save by deleting a file and writing it anew. */
 export const MISSING_MS = 500;
-export const MAX_WRITE_BYTES = 5 * 1024 * 1024;
-/** bb reads no file over 25 MB, and this many characters of base64 are that. */
-const MAX_BINARY_LENGTH = Math.floor((25 * 1024 * 1024) / 3) * 4;
+/** bb neither reads nor writes a larger file. */
+export const MAX_WRITE_BYTES = 25 * 1024 * 1024;
+/** The same in characters of base64. */
+const MAX_BINARY_LENGTH = Math.floor(MAX_WRITE_BYTES / 3) * 4;
 /** For a file that isn't Markdown: nothing was parsed, and its own editor says what it can't open. */
 const NOT_PARSED: Opened = { ok: false, reason: "too-large" };
 
