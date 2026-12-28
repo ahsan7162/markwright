@@ -2,6 +2,10 @@
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { readDoc } from "../files/json/doc";
+import { sourceOf } from "../files/json/edit";
+import { atPlace, placeText, stepsOf } from "../files/json/path";
+import { nodeAt } from "../files/json/state";
 import { AUTOSAVE_MS } from "../opener/document-session";
 import { FILE_CHANGED } from "../watch/contract";
 
@@ -96,4 +100,35 @@ it("puts an edit and a change by another program together", { timeout: 15_000 },
   await view.behavior.emitRealtime(FILE_CHANGED, { host: "host_1", path: "/repo/a.jsonc" });
   await waitFor(() => expect(disk.content).not.toContain('"name"'), { timeout: AUTOSAVE_MS + 3000 });
   expect(disk.content).toContain('[{ "id": 9.90 }, { "id": 2, },],\r\n}\r\n');
+});
+
+describe("a file with JSON on each line", () => {
+  const LINES = '{"id":1,"text":"one"}\n\n{"id":2,"text":"two","more":{"deep":[true]}}\r\n{"id":3,"te';
+
+  it("is a table that names lines, and leaves out one that is half written", { timeout: 15_000 }, async () => {
+    const { view, write } = await open(LINES, "log.jsonl");
+    const grid = await view.findByRole("grid", {}, { timeout: 5000 });
+    expect(grid.textContent).toContain("two");
+    expect(view.getByText(/1 line can’t be read/)).toBeTruthy();
+    press(grid, "ArrowDown");
+    press(grid, "ArrowRight");
+    expect(view.getByText("line 3, $.text")).toBeTruthy();
+    press(grid, "Delete");
+    press(grid, "x");
+    fireEvent.click(view.getByRole("button", { name: "Edit in Source" }));
+    await view.findByLabelText("JSON source");
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("finds a place again as it was named", () => {
+    const doc = readDoc(LINES, "/log.jsonl");
+    expect(doc.lines).toEqual([1, 3]);
+    const deep = atPlace(doc, "line 3, $.more.deep[0]")!;
+    expect(sourceOf(doc, deep)).toBe("true");
+    expect(placeText(doc, stepsOf(deep))).toBe("line 3, $.more.deep[0]");
+    expect(sourceOf(doc, atPlace(doc, "lines 1-3")!)).toBe('{"id":1,"text":"one"}');
+    expect(nodeAt(doc.root, 0)).toBe(doc.root!.children![0]);
+    expect(doc.problems).toHaveLength(1);
+    expect(readDoc("", "/a.ndjson")).toMatchObject({ broken: false, root: undefined });
+  });
 });
