@@ -1,5 +1,6 @@
 // Where a value is, as a path other programs know, and the values such a path finds.
 import type { Node } from "jsonc-parser";
+import type { Doc } from "./doc";
 import { isBranch, itemOf, keyOf, valueOf } from "./edit";
 
 export type Step = string | number;
@@ -14,6 +15,22 @@ const NAME = /^[\p{L}_$][\p{L}\p{N}_$]*$/u;
 const written = (steps: readonly Step[]) => steps.map((step) => (typeof step === "number" ? `[${step}]` : NAME.test(step) ? `.${step}` : `[${JSON.stringify(step)}]`)).join("");
 /** Such as `$.users[0].name`. */
 export const jsonPath = (steps: readonly Step[]) => `$${written(steps)}`;
+/** Where it is for someone who reads the file: `line 4, $.name` when each line is a value of its own. */
+export function placeText(doc: Doc, steps: readonly Step[]): string {
+  const line = typeof steps[0] === "number" ? doc.lines?.[steps[0]] : undefined;
+  return line === undefined ? jsonPath(steps) : `line ${line}${steps.length > 1 ? `, ${jsonPath(steps.slice(1))}` : ""}`;
+}
+/** The value at a place as `placeText` and the table write it. Of a few rows, the first. */
+export function atPlace({ root, lines }: Doc, place: string): Node | undefined {
+  if (!root) return undefined;
+  const words = lines && /^lines? (\d+)[^$]*(\$.*)?$/.exec(place);
+  if (words) {
+    const row = root.children![lines.findIndex((line) => line >= Number(words[1]))];
+    return row && find(row, words[2] ?? "$")?.[0];
+  }
+  // Rows of a table are written as `[2:5]`, or with words after the path: the first one, or the list.
+  return find(root, place.replace(/, \d+ rows.*$/, "").replace(/\[(\d+)[:,][^\]]*\]/, "[$1]"))?.[0];
+}
 /** The same in JavaScript, after the name of a variable. */
 export const jsPath = (steps: readonly Step[]) => written(steps).replace(/^\./, "");
 
