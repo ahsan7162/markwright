@@ -1,8 +1,9 @@
 // The slide that is being worked on: choosing, moving, sizing and turning shapes, drawing new ones, and typing in them.
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as Press, type ReactNode } from "react";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as Press, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { grown, writeFit, type TextSize } from "./fit";
 import { geometryOf } from "./geometry";
+import { later } from "../kit/later";
 import { placeholderOf, type Scene } from "./scene";
 import { boundsOf, connected, findNode, isUpright, lineEnds, lineFrom, placesOf, pointIn, pointOut, presetOf, shownOf, sitePoints, topOf, union, walk, type Node, type Rect, type World } from "./shapes";
 import { areaOf, boxStyle, cellLookOf, innerStyle, lookOfShape, revisionOf, SlideView } from "./SlideView";
@@ -14,7 +15,7 @@ import { CLIP_TYPE, type LineEnd, type Slides } from "./use-slides";
 import { at, flag, num } from "./xml";
 
 export const loadTextEdit = () => import("./TextEdit");
-export const TextEdit = lazy(() => loadTextEdit().then((all) => ({ default: all.TextEdit })));
+export const TextEdit = later(() => loadTextEdit().then((all) => all.TextEdit));
 
 /** What is only on the screen while the pointer is down. */
 interface View {
