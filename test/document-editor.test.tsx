@@ -66,6 +66,36 @@ describe("a Word file", () => {
     type("- - ");
     expect([block().textContent, Boolean(block().attrs.num)]).toEqual(["- ", true]);
   });
+  it("makes headings and links of what is typed, each a step to take back", async () => {
+    const { view } = await open(RICH);
+    const page = await view.findByRole("textbox", { name: "Document" });
+    const { view: own } = editorIn(page);
+    const type = (text: string) => act(() => {
+      for (const one of text) {
+        const { from, to } = own.state.selection;
+        if (!own.someProp("handleTextInput", (handle) => handle(own, from, to, one, () => own.state.tr.insertText(one)))) own.dispatch(own.state.tr.insertText(one));
+      }
+    });
+    act(() => void own.dispatch(own.state.tr.split(own.state.selection.from)));
+    act(() => void own.dispatch(own.state.tr.setSelection(TextSelection.near(own.state.doc.resolve(own.state.selection.from - 1), -1))));
+    const block = () => own.state.selection.$from.parent;
+    const links = () => {
+      const found: string[] = [];
+      own.state.doc.nodesBetween(0, own.state.selection.to, (node) => void node.marks.forEach(({ type, attrs }) => type.name === "link" && found.push(`${node.text} ${attrs.href}`)));
+      return found;
+    };
+    type("## See (www.example.com/a), or e.g. this ");
+    expect(block().attrs.style).toBe("Heading2");
+    expect(links()).toEqual(["www.example.com/a https://www.example.com/a"]);
+    type("me@example.com");
+    fireEvent.keyDown(page, { key: "Enter" });
+    expect(links()).toEqual(["www.example.com/a https://www.example.com/a", "me@example.com mailto:me@example.com"]);
+    type("next");
+    expect(block().firstChild!.marks.filter(({ type }) => type.name === "link")).toEqual([]);
+    act(() => void undo(own.state, own.dispatch));
+    act(() => void undo(own.state, own.dispatch));
+    expect(links()).toHaveLength(1);
+  });
   it("shows its comments and settles its changes", async () => {
     const { view } = await open(RICH);
     const page = await view.findByRole("textbox", { name: "Document" });
