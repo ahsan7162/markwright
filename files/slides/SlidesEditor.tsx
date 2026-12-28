@@ -1,10 +1,11 @@
 // Presentations: PowerPoint files. The XML of the slides is what is edited, so all that isn't shown here stays in the file.
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useBbNavigate } from "@get-bb/plugin-sdk/app";
 import { Icon } from "../../editor/icons";
 import type { EditorProps } from "../editor";
 import { FindReplace } from "../kit/bar";
 import { useMoreTools } from "../kit/finder";
+import { later } from "../kit/later";
 import { Drop, Menu, Popup, type At, type Entry } from "../kit/popup";
 import { Canvas, ZOOMS } from "./Canvas";
 import { findAll, rangeOf, replaceIn, type Found } from "./find";
@@ -18,7 +19,7 @@ import { useSlides, type Slides } from "./use-slides";
 import { nvOf, shownOf } from "./shapes";
 
 export { toText } from "./lines";
-const Show = lazy(() => import("./Show").then((all) => ({ default: all.Show })));
+const Show = later(() => import("./Show").then((all) => all.Show));
 
 const NARROW = 640;
 const cm = (emu: number) => String(Math.round(emu / 36000) / 10);
