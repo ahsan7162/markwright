@@ -39,7 +39,8 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
 - **Type `:`** after a space to add an emoji: `:ta` finds 🎉, and so does `:party`. Pick one with the arrows and
   Enter, or type a whole name or word, such as `:rocket:`. The names are GitHub's, and some usual words work, too. The file gets the emoji itself. To
   keep a name as text, press ⌘Z right after it changed. Names that are in a file already stay as they are
-- **Format** with the toolbar or the bubble that appears over a selection:
+- **Format** with the toolbar or the bubble that appears over a selection. In a narrow panel, the toolbar keeps what is
+  used less under **⋯** (**More tools**):
   - ⌘B bold, ⌘I italic, ⌘⇧X strikethrough, ⌘E inline code, ⌘⇧H highlight
   - ⌘K link, ⌘\\ clear formatting, ⌘⌥1–6 headings
   - The toolbar also has keyboard keys, such as <kbd>Ctrl</kbd>, and small raised or lowered text: 10<sup>2</sup>,
@@ -48,7 +49,7 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
     shows the `==` signs. Code such as `a==b && c==d` stays as it is
   - ⌘F find, ⌘⌥F replace (Ctrl+F and Ctrl+H on Windows and Linux)
   - Markdown shortcuts (`# `, `- `, `[ ] `, `> `, ```` ``` ````) still work
-- **Move, copy or change a block:** point at it and use the **⠿** handle beside it. Drag it to move the
+- **Move, copy or change a block:** point at it and use the handle with six dots beside it. Drag it to move the
   block; a blue line shows where it goes, and Esc stops. Click it to duplicate or delete the block, or to
   turn it into text, a heading, a quote, a list or a code block. In a list it takes one item, with all
   that is inside it. A block goes above or below another one: not into a quote, a table or an item,
@@ -68,27 +69,27 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
   - Pictures inside what you paste are kept only when they have an address on the web. Lists from Word come
     in as lines of text
 - **Find and replace:** ⌘F while you are in the document, or **Find** in the toolbar. Enter goes to the next
-  match, ⇧Enter to the one before, **Aa** minds upper and lower case. **▸** opens the replace field.
+  match, ⇧Enter to the one before, **Aa** minds upper and lower case. The arrow before the field opens the replace field.
   Replaced words stay bold or linked, and one ⌘Z takes **Replace all** back. Raw HTML, reference
   links and other parts kept as written are found, too, but only **Source** can change them. The
   address behind `[text](address)` is not searched. A bare address such as `https://a.dev` is, and
   the link follows it.
   Outside the document, in **Source** and in chat cards, ⌘F opens bb's own find.
-- **Word count:** the toolbar shows how many words the document has and how long it takes to read, at 200
+- **Word count:** the toolbar (under **⋯** in a narrow panel) shows how many words the document has and how long it takes to read, at 200
   words a minute. Select text to see the same for that part. Code counts; diagrams, HTML tags, the
   addresses of links and front matter don't.
-- **Markdown signs on your line:** **#** in the toolbar shows the Markdown of the line you are in, such as
+- **Markdown signs on your line:** **#** in the toolbar (under **⋯** in a narrow panel) shows the Markdown of the line you are in, such as
   `## Some **bold** text`, while everything else looks finished. They are the signs the file gets. You can't
   type in them or delete them: use the toolbar, the shortcuts or **Source** for that. A backslash before a
   sign and the `|` of a table aren't shown. It is on until you press **#** again, also for the files you
   open later
-- **Focus mode:** **◎** in the toolbar fades everything except the block you are writing in: a paragraph, one
-  item of a list with all that is inside it, or a whole table or quote. It is on until you press **◎**
+- **Focus mode:** its button in the toolbar (under **⋯** in a narrow panel) fades everything except the block you are writing in: a paragraph, one
+  item of a list with all that is inside it, or a whole table or quote. It is on until you press it
   again, also for the files you open later. Nothing fades while the cursor is elsewhere, such as in the
   chat box or in Find, while text in more than one block is selected, or while you go through the
   changes of an agent with the arrows.
-- **Tables:** Tab moves to the next cell; Tab in the last cell adds a row. A table
-  toolbar adds or removes rows and columns, aligns a column (press again to undo that) and sorts the rows by
+- **Tables:** Tab moves to the next cell; Tab in the last cell adds a row. A
+  bar at the bottom of the page adds or removes rows and columns, aligns a column (press again to undo that) and sorts the rows by
   the column with the caret: numbers by size, empty cells last, and the header stays. Selected cells are
   copied as cells, so they paste into Excel, Google Sheets or Numbers. A new alignment changes only the
   line below the header in the file.
@@ -101,7 +102,7 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
   recognizes one, a button such as `python?` sets it; until you press it, only the colors on screen use it. In a
   `diff` block, added lines are green and removed ones red. A block of more than 30 lines shows the first
   20, with **Show all** below, and opens by itself when the cursor goes in or Find finds something there.
-- **Large diagrams:** point at one and press ⤢ to see it full screen. Pinch or ⌘-scroll to zoom, drag to move.
+- **Large diagrams:** point at one and press the button with two arrows to see it full screen. Pinch or ⌘-scroll to zoom, drag to move.
 - **Mermaid:** diagrams render in place through bb's own renderer. **Edit diagram**
   shows the source, and the diagram updates as you type.
 - **Properties:** the fields at the top of a file (front matter) are a form: text, dates, checkboxes and lists. A change
@@ -110,11 +111,11 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
 - **Source view:** the file as it is, with colours and line numbers, and with **Side by side** how it looks. It opens files
   of any size.
 - **Since the last commit:** in a Git project, a line at the right edge marks each block that is new or changed since the
-  last commit, and a short red one where something was deleted. Point at the block and press ± to see what was there, and to
-  put it back. The ± in the toolbar turns the marks off.
+  last commit, and a short red one where something was deleted. Point at the block and press the ± beside it to see what was there, and to
+  put it back. The ± in the toolbar (under **⋯** in a narrow panel) turns the marks off.
 - **bb's command menu:** ⇧⌘P has the commands of the document you were in last: switch to the source (⌥⌘U), show the
   outline (⌥⌘O), insert a table (⌥⌘T), a checklist or a code block, find, and save. bb's settings change the shortcuts.
-- **Link to a heading:** press **⠿** beside it and choose **Copy link to heading**. The name is the one GitHub uses.
+- **Link to a heading:** press the handle beside it and choose **Copy link to heading**. The name is the one GitHub uses.
 - **Checklists:** tick the last open box of a list for a little confetti. Turn it off with **Celebrate finished
   checklists** in Markwright's settings in bb. With the system's "Reduce motion" on, nothing moves.
 - **Export:** copy what is selected, or everything, as rich text for an email or a document in the cloud, save the document
@@ -122,9 +123,9 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
   and formulas come as their source.
 - **HTML preview:** a block of raw HTML has a **Preview** button. It shows the HTML in a sealed frame: no scripts, no links,
   and nothing from the internet, only images of the project.
-- **Outline:** ☰ shows the headings beside the text, with the one you are at. Click one to go there. Drag one, or press
+- **Outline:** its button in the toolbar shows the headings beside the text, with the one you are at. Click one to go there. Drag one, or press
   ⌥↑ or ⌥↓ on it, to move its whole section.
-- **Fold a section:** point at a heading and press ▾ at its right end. Only the view changes, and a section opens again
+- **Fold a section:** point at a heading and press the arrow at its right end. Only the view changes, and a section opens again
   when something in it is found or changed.
 - **MDX:** `.mdx` files open, too, and `.md` files with MDX code in them. Components show as what they are: a `<Note>`
   as a callout around its text, steps with their numbers, cards with their title and settings. Delete one tag of a pair
@@ -162,7 +163,7 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
   `docs/plan.md:12-14`. Quote as many parts as you like, then type your message.
   **Ask agent** does the same and puts the cursor in the chat box. Nothing is sent until you
   send it.
-- **Start a task from a plan:** point at an open checkbox and press **➤** at its right. This one
+- **Start a task from a plan:** point at an open checkbox and press the paper plane at its right. This one
   **is sent at once**: the agent in the thread gets the task with everything under it, does only
   that, and ticks its box. If it is busy, the task waits for its turn. If you have already begun
   a message, the task is only added to it. It isn't sent either when the file has unsaved edits
