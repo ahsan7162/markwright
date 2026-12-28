@@ -558,6 +558,15 @@ export function aligned(worlds: ReadonlyMap<string, World>, edge: "left" | "cent
     return [key, { ...world, cx: world.cx + dx, cy: world.cy + dy }];
   }));
 }
+/** As wide, or as high, as the first one. The top left corner stays, unless the shape is turned. */
+export function sameSize(worlds: ReadonlyMap<string, World>, what: "w" | "h" | "both"): Map<string, World> {
+  const [first] = worlds.values();
+  return new Map([...worlds].map(([key, world]) => {
+    const w = what === "h" ? world.w : first!.w;
+    const h = what === "w" ? world.h : first!.h;
+    return [key, { ...world, w, h, ...(world.rot % 360 ? {} : { cx: world.cx + (w - world.w) / 2, cy: world.cy + (h - world.h) / 2 }) }];
+  }));
+}
 /** The same gap between all of them. */
 export function distributed(worlds: ReadonlyMap<string, World>, down: boolean): Map<string, World> {
   const [from, to] = down ? (["top", "bottom"] as const) : (["left", "right"] as const);
