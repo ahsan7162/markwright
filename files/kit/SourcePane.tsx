@@ -73,6 +73,10 @@ export interface SourcePaneProps {
   /** More for the menu of the lines. */
   items?: (area: HTMLTextAreaElement) => Entry[];
   area?: MutableRefObject<HTMLTextAreaElement | null>;
+  /** The pane puts here what selects a part of the text and scrolls to it. */
+  goTo?: MutableRefObject<((from: number, to: number) => void) | null>;
+  /** Undo and redo of the editor this is a part of, in place of the browser's. */
+  history?: { undo(): void; redo(): void };
   /** Moves to the end when text comes in from outside, as for a log. */
   follow?: boolean;
 }
@@ -139,6 +143,8 @@ export function SourcePane(props: SourcePaneProps) {
     if (top < scroller.scrollTop + LINE || top > scroller.scrollTop + scroller.clientHeight - 2 * LINE) scroller.scrollTop = Math.max(0, top - scroller.clientHeight / 2);
   };
 
+  if (props.goTo) props.goTo.current = reveal;
+
   const find = (words: string, matchCase: boolean) => {
     setQuery({ text: words, matchCase });
     const all = matchesOf(text.current, words, matchCase);
@@ -181,20 +187,20 @@ export function SourcePane(props: SourcePaneProps) {
   const openFind = () => setFinding(({ focus }) => ({ open: true, focus: focus + 1 }));
 
   const { onText, writer } = props;
+  /** Counting a long text on each key would be felt. */
+  const counting = useRef<ReturnType<typeof setTimeout>>(undefined);
   const changed = useCallback((now: string) => {
     text.current = now;
     onText?.(now);
-  }, [onText]);
-  // Counting a long text on each key would be felt.
-  useEffect(() => {
-    const timer = setInterval(() => {
-      if (counted.current === text.current) return;
-      counted.current = text.current;
+    counting.current ??= setTimeout(() => {
+      counting.current = undefined;
       setCount({ lines: text.current.split("\n").length, words: text.current.length > 2e6 ? 0 : (text.current.match(/\S+/g)?.length ?? 0), length: text.current.length });
     }, 400);
-    return () => clearInterval(timer);
+  }, [onText]);
+  useEffect(() => () => {
+    clearTimeout(counting.current);
+    counting.current = undefined;
   }, []);
-  const counted = useRef<string | null>(null);
 
   // The source editor made the writer. This one adds what the bar can do, and how text from outside comes in.
   const { follow } = props;
@@ -227,11 +233,33 @@ export function SourcePane(props: SourcePaneProps) {
     if (scroller) scroller.scrollTop = scroller.scrollHeight;
   }, [follow, area]);
 
+  const { history } = props;
+  const step = (which: "undo" | "redo") => {
+    area.current!.focus({ preventScroll: true });
+    if (history) history[which]();
+    else document.execCommand(which);
+  };
+  const steps = useRef(history);
+  steps.current = history;
+  useEffect(() => {
+    // Undo from the app's own menu.
+    const field = area.current!;
+    const before = (event: InputEvent) => {
+      if (!steps.current || !/^history(Undo|Redo)$/.test(event.inputType)) return;
+      event.preventDefault();
+      steps.current[event.inputType === "historyUndo" ? "undo" : "redo"]();
+    };
+    field.addEventListener("beforeinput", before);
+    return () => field.removeEventListener("beforeinput", before);
+  }, [area]);
+
   const onKeyDown = (event: KeyboardEvent) => {
     const field = area.current!;
     const mod = event.metaKey || event.ctrlKey;
     if (mod && !event.altKey && event.key.toLowerCase() === "f") openFind();
     else if (event.target !== field) return;
+    else if (history && mod && !event.altKey && event.key.toLowerCase() === "z") step(event.shiftKey ? "redo" : "undo");
+    else if (history && event.ctrlKey && event.key.toLowerCase() === "y") step("redo");
     else if (mod && !event.shiftKey && event.key.toLowerCase() === "l") setGoingTo(field);
     else if (event.altKey && !mod && (event.key === "ArrowUp" || event.key === "ArrowDown")) moveLines(field, event.key === "ArrowUp" ? -1 : 1);
     else if (mod && event.key.toLowerCase() === "d") changeLines(field, (lines) => [...lines, ...lines]);
@@ -271,8 +299,8 @@ export function SourcePane(props: SourcePaneProps) {
       <Bar label="Text" end={
         <>
           <Tool icon="search" title="Find and replace (⌘F)" run={openFind} active={finding.open} />
-          <Tool icon="undo" title="Undo (⌘Z)" run={() => { area.current!.focus(); document.execCommand("undo"); }} />
-          <Tool icon="redo" title="Redo (⌘⇧Z)" run={() => { area.current!.focus(); document.execCommand("redo"); }} />
+          <Tool icon="undo" title="Undo (⌘Z)" run={() => step("undo")} />
+          <Tool icon="redo" title="Redo (⌘⇧Z)" run={() => step("redo")} />
         </>
       }>
         {props.tools}
@@ -300,7 +328,7 @@ export function SourcePane(props: SourcePaneProps) {
             drawn.current = { box, first };
             if (finding.open && query.text) paint();
           },
-          merge: merging(() => text.current, (merged) => void writer.current?.applyExternal(merged)),
+          merge: merging(() => writer.current!.getText(), (merged) => void writer.current?.applyExternal(merged)),
         }} />
       </div>
       <footer className="bbmd-status-bar">
