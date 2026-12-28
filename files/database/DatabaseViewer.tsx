@@ -1,12 +1,12 @@
 // Looks into a SQLite database: its tables and their rows, what they are made of, and what a query gives. It only
 // reads. The server does all of that in a process of its own (server.ts), so the size of the file doesn't matter.
+import { useAsk } from "../kit/ask";
 import { isFlag, isText, placeIn } from "../../opener/place";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { experimental_FileLink as FileLink, experimental_saveFile as saveFile, useBbNavigate, useComposer, useRpc, useSdk, type PluginFileOpenerProps } from "@get-bb/plugin-sdk/app";
 import { Icon, type IconName } from "../../editor/icons";
 import { Banner } from "../../opener/Banner";
 import { useCommands } from "../../opener/commands";
-import { MAX_QUOTE, quoted } from "../../opener/Notes";
 import { Segments } from "../../opener/Panel";
 import { resolveFile, shownPath, type ResolvedFile } from "../../opener/resolve-file";
 import { ChatBox, Loading, useTabVisible } from "../../opener/shell";
@@ -215,17 +215,18 @@ function Viewer({ file, path }: { file: ResolvedFile; path: string }) {
     setPart(entry);
   };
 
-  const onChat = (place: string, text: string, ask: boolean) => {
-    if (!chatBox.current) return;
-    const where = `${file.target.kind === "workspace" ? shownPath(file) : file.absPath} (${place})`;
-    try {
-      chatBox.current.insert(`${where}${text.length <= MAX_QUOTE ? quoted(text) : ""}\n\n`, { at: "end", block: true });
-      if (ask) chatBox.current.focus();
-      if (text.length > MAX_QUOTE) setNotice("That is too much to quote, so only its place was put in the chat.");
-    } catch (cause) {
-      setNotice(`Couldn't put that in the chat: ${said(cause)}`);
-    }
-  };
+  const asking = useAsk({
+    file,
+    chatBox,
+    unsaved: () => false,
+    goTo: (where) => {
+      const entry = entries?.find(({ name, type }) => (type === "table" || type === "view") && where.startsWith(`${name}, `));
+      if (entry) openTable(entry.name, "data");
+      return entry !== undefined;
+    },
+    onNotice: setNotice,
+  });
+  const { onChat } = asking;
 
   const onExport = async (of: { view: View } | { sql: string }, format: "CSV" | "JSON") => {
     cancelled.current = false;
@@ -290,6 +291,7 @@ function Viewer({ file, path }: { file: ResolvedFile; path: string }) {
           <span className="bbmd-db-label" title="Nothing here can change the database">Read-only</span>
         </div>
         <Segments label="View" value={tab} items={TABS} onChoose={(next) => { setTab(next); setPart(null); }} />
+        {asking.button}
         {finder.button}
         <button type="button" className={square} aria-label="Refresh" title="Read it again" onClick={() => void read()}><Icon name="refresh" /></button>
         <button type="button" className={square} aria-label="Open in your editor" title="Open in the app your computer uses for it" onClick={() => navigate.experimental_openFileExternally({ target: file.target, location: null })}><Icon name="open" className="bbmd-go" /></button>
@@ -298,6 +300,7 @@ function Viewer({ file, path }: { file: ResolvedFile; path: string }) {
       {exporting ? <Banner tone="info">Exporting: {plural(exporting.rows, "row")} so far <button type="button" className="bbmd-tool" onClick={() => { cancelled.current = true; setExporting(null); }}>Cancel</button></Banner> : null}
       {notice ? <Banner tone="info">{notice} <button type="button" className="bbmd-tool" onClick={() => setNotice(null)}>OK</button></Banner> : null}
       <ChatBox box={chatBox} />
+      {asking.list}
       {!overview ? (problem ? <div className="flex-1" /> : <Loading />) : (
         <div className="bbmd-db-body">
           {side ? <Side entries={overview.entries} counts={counts} chosen={part?.name ?? table ?? null} onOpen={openEntry} foot={`${sizeText(overview.size)} · ${overview.encoding}${overview.log ? " · WAL" : ""}`} /> : null}
