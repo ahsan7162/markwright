@@ -3,6 +3,7 @@ import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { useBbNavigate } from "@get-bb/plugin-sdk/app";
 import { Icon } from "../../editor/icons";
 import type { EditorProps } from "../editor";
+import { insteadOf, ruleOf, type Query } from "../../editor/query";
 import { FindReplace } from "../kit/bar";
 import { useMoreTools } from "../kit/finder";
 import { later } from "../kit/later";
@@ -250,10 +251,10 @@ function LinkForm({ s, at, openLink, onClose }: { s: Slides; at: At; openLink(to
 
 function Find({ s, open, focus, root, onClose, onNotice }: { s: Slides; open: boolean; focus: number; root: React.RefObject<HTMLElement | null>; onClose(): void; onNotice(text: string | null): void }) {
   const { deck, version, slide } = s;
-  const [query, setQuery] = useState({ text: "", matchCase: false });
+  const [query, setQuery] = useState<Query>({ text: "", matchCase: false });
   const [at, setAt] = useState(0);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const found = useMemo(() => (open ? findAll(deck, query.text, query.matchCase) : []), [deck, open, query, version]);
+  const found = useMemo(() => (open ? findAll(deck, query) : []), [deck, open, query, version]);
   const index = Math.min(at, Math.max(0, found.length - 1));
   const goTo = (list: readonly Found[], next: number) => {
     const one = list[next];
@@ -280,8 +281,8 @@ function Find({ s, open, focus, root, onClose, onNotice }: { s: Slides; open: bo
   });
   const replace = (list: readonly Found[], text: string) => s.edit(() => {
     // From the last one, so the places of the others stay right.
-    for (const { body, paragraph, from, to, part } of [...list].reverse()) {
-      replaceIn(paragraphsOf(body)[paragraph]!, from, to, text);
+    for (const { body, paragraph, from, to, part, words } of [...list].reverse()) {
+      replaceIn(paragraphsOf(body)[paragraph]!, from, to, insteadOf(query, words, text));
       deck.touch(part);
     }
     return true;
@@ -292,10 +293,10 @@ function Find({ s, open, focus, root, onClose, onNotice }: { s: Slides; open: bo
       focus={focus}
       found={{ total: found.length, at: index }}
       placeholder="Find in all slides and notes"
-      onFind={(text, matchCase) => {
-        if (text === query.text && matchCase === query.matchCase) return;
-        setQuery({ text, matchCase });
-        const list = findAll(deck, text, matchCase);
+      onFind={(next2) => {
+        if (JSON.stringify(next2) === JSON.stringify(query)) return;
+        setQuery(next2);
+        const list = findAll(deck, next2);
         const order = new Map(deck.slides().map(({ id }, i) => [id, i]));
         const next = list.findIndex((one) => order.get(one.slide)! >= s.index);
         goTo(list, Math.max(0, next));
@@ -305,8 +306,8 @@ function Find({ s, open, focus, root, onClose, onNotice }: { s: Slides; open: bo
         const one = found[index];
         if (!one || !replace([one], text)) return;
         // Not again what was just written.
-        const list = findAll(deck, query.text, query.matchCase);
-        const again = text.toLowerCase().split(query.text.toLowerCase()).length - 1;
+        const list = findAll(deck, query);
+        const again = [...insteadOf(query, one.words, text).matchAll(ruleOf(query)!)].length;
         goTo(list, list.length ? (index + again) % list.length : 0);
       }}
       onReplaceAll={(text) => {

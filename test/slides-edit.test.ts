@@ -147,7 +147,7 @@ describe("text", () => {
 describe("find and replace", () => {
   it("looks in shapes, groups, cells and notes", () => {
     const deck = new Deck(RICH);
-    const where = (text: string, matchCase = false) => findAll(deck, text, matchCase).map(({ slide, key, cell }) => `${deck.slides().findIndex(({ id }) => id === slide) + 1}${key === null ? " notes" : cell ? ` cell ${cell}` : ""}`);
+    const where = (text: string, matchCase = false) => findAll(deck, { text, matchCase }).map(({ slide, key, cell }) => `${deck.slides().findIndex(({ id }) => id === slide) + 1}${key === null ? " notes" : cell ? ` cell ${cell}` : ""}`);
     expect(where("the plan")).toEqual(["1 notes"]);
     expect(where("R2C1")).toEqual(["4 cell 1,0"]);
     expect(where("g3")).toEqual(["3"]);
@@ -156,7 +156,7 @@ describe("find and replace", () => {
   });
   it("replaces over runs, and keeps the look of the first", () => {
     const deck = new Deck(RICH);
-    const [found] = findAll(deck, "bold and r", false);
+    const [found] = findAll(deck, { text: "bold and r", matchCase: false });
     const p = () => paragraphsOf(found!.body)[found!.paragraph]!;
     const look = at(deep(p(), "r")[0]!, "rPr")!.getAttribute("b");
     deck.edit(() => {
@@ -165,7 +165,7 @@ describe("find and replace", () => {
     });
     expect(plainText(found!.body).split("\n").pop()).toMatch(/^Big ed and a link/);
     expect(at(deep(p(), "r")[0]!, "rPr")!.getAttribute("b")).toBe(look);
-    expect(findAll(deck, "bold and r", false)).toEqual([]);
+    expect(findAll(deck, { text: "bold and r", matchCase: false })).toEqual([]);
     keep("replaced", deck);
   });
 });

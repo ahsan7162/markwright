@@ -1,4 +1,5 @@
 // A JSON file as a tree. Only the rows on screen are drawn, and each change goes into the text as a small edit.
+import { ruleOf, type Query } from "../../editor/query";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { Node } from "jsonc-parser";
 import { experimental_copyToClipboard as copyToClipboard, useBbNavigate } from "@get-bb/plugin-sdk/app";
@@ -60,11 +61,11 @@ function rowsOf(root: Node, open: ReadonlySet<number>, kept: { found: ReadonlySe
 }
 
 /** Values whose key or text has these words, or that a path finds. */
-function search(root: Node, doc: Doc, query: string, matchCase: boolean): Node[] | null {
-  if (!query) return [];
-  if (isPath(query)) return find(root, query);
-  const words = matchCase ? query : query.toLowerCase();
-  const has = (text: string) => (matchCase ? text : text.toLowerCase()).includes(words);
+function search(root: Node, doc: Doc, query: Query): Node[] | null {
+  const rule = ruleOf(query);
+  if (!rule) return [];
+  if (!query.pattern && isPath(query.text)) return find(root, query.text);
+  const has = (text: string) => text.search(rule) >= 0;
   const found: Node[] = [];
   const visit = (item: Node) => {
     const value = valueOf(item);
@@ -103,17 +104,17 @@ export function Tree({ json, readOnly, onChat, onNotice, onTable, finding, step 
   const [editing, setEditing] = useState<{ value: Node; part: "key" | "value"; text: string } | null>(null);
   const [large, setLarge] = useState<{ value: Node; at: Element; text: string } | null>(null);
   const [sorting, setSorting] = useState<Node | null>(null);
-  const [searching, setSearching] = useState({ open: false, focus: 0, text: "", matchCase: false, only: false });
+  const [searching, setSearching] = useState({ open: false, focus: 0, only: false, query: { text: "", matchCase: false } as Query });
   const [current, setCurrent] = useState(0);
   const copied = useRef({ text: "", key: "" });
 
-  const found = useMemo(() => (searching.open ? search(root, doc, searching.text, searching.matchCase) : []), [root, doc, searching.open, searching.text, searching.matchCase]);
+  const found = useMemo(() => (searching.open ? search(root, doc, searching.query) : []), [root, doc, searching.open, searching.query]);
   const kept = useMemo(() => {
-    if (!searching.open || !searching.only || !searching.text || !found) return null;
+    if (!searching.open || !searching.only || !searching.query.text || !found) return null;
     const around = new Set<Node>();
     for (const value of found) for (let up = parentOf(value); up && !around.has(up); up = parentOf(up)) around.add(up);
     return { found: new Set(found), around };
-  }, [found, searching.open, searching.only, searching.text]);
+  }, [found, searching.open, searching.only, searching.query.text]);
   const marked = useMemo(() => new Set(searching.open ? found : []), [found, searching.open]);
   const rows = useMemo(() => rowsOf(root, open, kept), [root, open, kept]);
   const list = useRows(scroller, rows.length, ROW);
@@ -464,10 +465,10 @@ export function Tree({ json, readOnly, onChat, onNotice, onTable, finding, step 
             <button type="button" className="bbmd-tool bbmd-square" disabled={!found?.length} title="Copy all that was found, as a list" aria-label="Copy all that was found" onClick={() => void copy(`[\n${found!.map((value) => copyOf(doc, value)).join(",\n")}\n]`, "values")}><Icon name="copy" /></button>
           </>
         }
-        onFind={(text, matchCase) => {
-          setSearching((old) => ({ ...old, text, matchCase }));
+        onFind={(query) => {
+          setSearching((old) => ({ ...old, query }));
           setCurrent(0);
-          const [first] = search(root, doc, text, matchCase) ?? [];
+          const [first] = search(root, doc, query) ?? [];
           if (first) select(first);
         }}
         onGo={go}

@@ -1,4 +1,5 @@
 // Find and replace over all slides and their notes.
+import { ruleOf, type Query } from "../../editor/query";
 import type { Deck } from "./deck";
 import { notesOf, notesShape } from "./ops";
 import { sceneOf } from "./scene";
@@ -20,6 +21,7 @@ export interface TextPlace {
 }
 export interface Found extends TextPlace {
   paragraph: number;
+  words: string;
   from: number;
   to: number;
 }
@@ -41,17 +43,16 @@ export function placesWithText(deck: Deck, slide: { id: string; path: string }):
   return out;
 }
 
-const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** A slide is only read again after it changed. */
-export function findAll(deck: Deck, text: string, matchCase: boolean): Found[] {
-  if (!text) return [];
-  const pattern = new RegExp(escaped(text), matchCase ? "gu" : "giu");
+export function findAll(deck: Deck, query: Query): Found[] {
+  const pattern = ruleOf(query);
+  if (!pattern) return [];
   const out: Found[] = [];
   for (const slide of deck.slides()) {
     const notes = notesOf(deck, slide.path);
     const lines = deck.memo("lines", slide.path, () => ({ of: notes ? deck.revision(notes) : 0, list: read(deck, slide) }));
     if (lines.of !== (notes ? deck.revision(notes) : 0)) Object.assign(lines, { of: deck.revision(notes!), list: read(deck, slide) });
-    for (const { place, paragraph, line } of lines.list) for (const match of line.matchAll(pattern)) out.push({ ...place, paragraph, from: match.index, to: match.index + match[0].length });
+    for (const { place, paragraph, line } of lines.list) for (const match of line.matchAll(pattern)) if (match[0]) out.push({ ...place, paragraph, words: match[0], from: match.index, to: match.index + match[0].length });
   }
   return out;
 }

@@ -1,19 +1,25 @@
 // A text with its tools: find and replace, wrapping, going to a line, and what can be done with the lines selected.
 // The text editor is this, and so is the source of a JSON file or of a CSV file.
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MutableRefObject, type ReactNode } from "react";
+import { insteadOf, ruleOf, type Query } from "../../editor/query";
 import { isKept, keep } from "../../editor/focus-mode";
 import { Tool } from "../../editor/Tool";
+import { toast } from "sonner";
 import type { Writer } from "../../opener/document-session";
-import { SourceEditor } from "../../opener/SourceEditor";
+import { canPreview, SourceEditor } from "../../opener/SourceEditor";
 import type { Syntax } from "../../opener/source-lines";
 import { Bar, Divider, FindReplace } from "./bar";
+import { Matching, type Matches } from "./Matching";
 import { merging } from "./merge";
 import { Drop, Popup, type Entry } from "./popup";
 
 const WRAP_KEY = "markwright:no-wrap";
-/** More matches than this are counted, but only so many are kept to go to. */
-const MOST = 20_000;
 const LINE = 24;
+/** Looking through a longer text waits for a pause in the typing. */
+const LONG = 1_000_000;
+/** A pattern can take forever. Between two matches there is time to stop it. */
+const LONGEST_MS = 3000;
+const NOTHING: Matches = { from: [], to: [] };
 
 /** The browser's own way to type, so that ⌘Z takes it back like typing. */
 export function typeInto(area: HTMLTextAreaElement, from: number, to: number, text: string) {
@@ -27,11 +33,18 @@ export function typeInto(area: HTMLTextAreaElement, from: number, to: number, te
   area.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
-export function matchesOf(text: string, query: string, matchCase: boolean): number[] {
-  if (!query) return [];
-  const [where, what] = matchCase ? [text, query] : [text.toLowerCase(), query.toLowerCase()];
-  const found: number[] = [];
-  for (let at = where.indexOf(what); at >= 0 && found.length < MOST; at = where.indexOf(what, at + what.length)) found.push(at);
+export function matchesOf(text: string, query: Query): Matches {
+  const rule = ruleOf(query);
+  if (!rule) return NOTHING;
+  const found: Matches = { from: [], to: [] };
+  const end = performance.now() + LONGEST_MS;
+  for (let match = rule.exec(text); match; match = rule.exec(text)) {
+    if (match[0]) {
+      found.from.push(match.index);
+      found.to.push(match.index + match[0].length);
+    } else rule.lastIndex += 1;
+    if (found.from.length % 1000 === 0 && performance.now() > end) break;
+  }
   return found;
 }
 
@@ -85,15 +98,20 @@ export function SourcePane(props: SourcePaneProps) {
   const own = useRef<HTMLTextAreaElement | null>(null);
   const area = props.area ?? own;
   const [wrap, setWrap] = useState(() => !isKept(WRAP_KEY));
+  /** A long text never wraps: see SourceEditor. */
+  const [short] = useState(() => canPreview(props.text));
   const [finding, setFinding] = useState({ open: false, focus: 0 });
-  const [query, setQuery] = useState({ text: "", matchCase: false });
-  const [found, setFound] = useState<{ all: number[]; at: number }>({ all: [], at: 0 });
+  /** Only the lines with a match are shown. */
+  const [only, setOnly] = useState(false);
+  const [query, setQuery] = useState<Query>({ text: "", matchCase: false });
+  const [found, setFound] = useState<{ all: Matches; at: number }>({ all: NOTHING, at: 0 });
   const [goingTo, setGoingTo] = useState<Element | null>(null);
   const [count, setCount] = useState({ lines: 1, words: 0, length: 0 });
   const [place, setPlace] = useState({ line: 1, column: 1, selected: 0 });
   const text = useRef(props.text);
   const drawn = useRef<{ box: HTMLElement; first: number } | null>(null);
   const root = useRef<HTMLDivElement>(null);
+  const [leaving, setLeaving] = useState(false);
 
   /** Marks what was found in the lines that are drawn, without an element for each. */
   const paint = useCallback(() => {
@@ -103,10 +121,11 @@ export function SourcePane(props: SourcePaneProps) {
     if (!finding.open || !query.text || !drawn.current) return;
     const ranges: Range[] = [];
     for (const line of Array.from(drawn.current.box.children)) {
-      for (const at of matchesOf(line.textContent!, query.text, query.matchCase)) {
+      const { from, to } = matchesOf(line.textContent!, query);
+      for (const [i, at] of from.entries()) {
         const range = new Range();
         let left = at;
-        let end = at + query.text.length;
+        let end = to[i]!;
         const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
         let started = false;
         for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
@@ -145,44 +164,54 @@ export function SourcePane(props: SourcePaneProps) {
 
   if (props.goTo) props.goTo.current = reveal;
 
-  const find = (words: string, matchCase: boolean) => {
-    setQuery({ text: words, matchCase });
-    const all = matchesOf(text.current, words, matchCase);
-    const caret = area.current?.selectionStart ?? 0;
-    const at = Math.max(0, all.findIndex((from) => from >= caret));
+  /** Goes to the first match from here on. */
+  const show = (all: Matches, from: number) => {
+    const at = Math.max(0, all.from.findIndex((start) => start >= from));
     setFound({ all, at });
-    if (all.length) reveal(all[at]!, all[at]! + words.length, false);
+    if (all.from.length) reveal(all.from[at]!, all.to[at]!, false);
+  };
+  const waiting = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(waiting.current), []);
+  const find = (next: Query) => {
+    clearTimeout(waiting.current);
+    const look = () => {
+      setQuery(next);
+      show(matchesOf(text.current, next), area.current?.selectionStart ?? 0);
+    };
+    if (text.current.length < LONG || !next.text) look();
+    else waiting.current = setTimeout(look, 200);
   };
   const go = (by: number) => {
-    if (!found.all.length) return;
-    const at = (found.at + by + found.all.length) % found.all.length;
+    const { from, to } = found.all;
+    if (!from.length) return;
+    const at = (found.at + by + from.length) % from.length;
     setFound({ ...found, at });
-    reveal(found.all[at]!, found.all[at]! + query.text.length, false);
+    reveal(from[at]!, to[at]!, false);
   };
   const replace = (other: string) => {
-    const from = found.all[found.at];
+    const [from, to] = [found.all.from[found.at], found.all.to[found.at]!];
     if (from === undefined) return;
     const back = document.activeElement as HTMLElement | null;
-    typeInto(area.current!, from, from + query.text.length, other);
+    const words = insteadOf(query, area.current!.value.slice(from, to), other);
+    typeInto(area.current!, from, to, words);
     back?.focus();
-    const all = matchesOf(area.current!.value, query.text, query.matchCase);
-    const at = Math.max(0, all.findIndex((next) => next >= from + other.length));
-    setFound({ all, at });
-    if (all.length) reveal(all[at]!, all[at]! + query.text.length, false);
+    show(matchesOf(area.current!.value, query), from + words.length);
   };
   const replaceAll = (other: string) => {
-    if (!found.all.length) return;
+    if (!found.all.from.length) return;
     const back = document.activeElement as HTMLElement | null;
     const value = area.current!.value;
-    let now = "";
+    const { from, to } = matchesOf(value, query);
+    const parts: string[] = [];
     let at = 0;
-    for (const from of matchesOf(value, query.text, query.matchCase)) {
-      now += value.slice(at, from) + other;
-      at = from + query.text.length;
+    for (const [i, start] of from.entries()) {
+      parts.push(value.slice(at, start), insteadOf(query, value.slice(start, to[i]), other));
+      at = to[i]!;
     }
-    typeInto(area.current!, 0, value.length, now + value.slice(at));
+    typeInto(area.current!, 0, value.length, parts.join("") + value.slice(at));
     back?.focus();
-    setFound({ all: matchesOf(area.current!.value, query.text, query.matchCase), at: 0 });
+    setFound({ all: matchesOf(area.current!.value, query), at: 0 });
+    toast(`Replaced ${from.length.toLocaleString()}.`);
   };
   const openFind = () => setFinding(({ focus }) => ({ open: true, focus: focus + 1 }));
 
@@ -204,8 +233,15 @@ export function SourcePane(props: SourcePaneProps) {
 
   // The source editor made the writer. This one adds what the bar can do, and how text from outside comes in.
   const { follow } = props;
+  /** Who follows and scrolls up reads there: the lines that came in since wait. Null: at the end. */
+  const [paused, setPaused] = useState<number | null>(null);
   const following = useRef(follow);
-  following.current = follow;
+  following.current = follow && paused === null;
+  const toEnd = () => {
+    setPaused(null);
+    const scroller = area.current?.closest(".bbmd-source-scroll");
+    if (scroller) scroller.scrollTop = scroller.scrollHeight;
+  };
   useEffect(() => {
     const inner = writer.current;
     if (!inner) return;
@@ -228,9 +264,17 @@ export function SourcePane(props: SourcePaneProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [writer]);
   useEffect(() => {
-    if (!follow) return;
     const scroller = area.current?.closest(".bbmd-source-scroll");
-    if (scroller) scroller.scrollTop = scroller.scrollHeight;
+    if (!follow || !scroller) return;
+    toEnd();
+    const lines = () => text.current.split("\n").length;
+    const onScroll = () => {
+      const end = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2 * LINE;
+      setPaused((at) => (end ? null : (at ?? lines())));
+    };
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    return () => scroller.removeEventListener("scroll", onScroll);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [follow, area]);
 
   const { history } = props;
@@ -256,20 +300,27 @@ export function SourcePane(props: SourcePaneProps) {
   const onKeyDown = (event: KeyboardEvent) => {
     const field = area.current!;
     const mod = event.metaKey || event.ctrlKey;
+    // Tab writes spaces here, so there has to be a way out by keyboard: Esc, then Tab.
+    if (event.key !== "Tab" && event.key !== "Shift") setLeaving(event.key === "Escape" && event.target === field);
     if (mod && !event.altKey && event.key.toLowerCase() === "f") openFind();
     else if (event.target !== field) return;
     else if (history && mod && !event.altKey && event.key.toLowerCase() === "z") step(event.shiftKey ? "redo" : "undo");
     else if (history && event.ctrlKey && event.key.toLowerCase() === "y") step("redo");
     else if (mod && !event.shiftKey && event.key.toLowerCase() === "l") setGoingTo(field);
     else if (event.altKey && !mod && (event.key === "ArrowUp" || event.key === "ArrowDown")) moveLines(field, event.key === "ArrowUp" ? -1 : 1);
+    else if (event.altKey && !mod && event.code === "KeyZ" && short) turnWrap();
     else if (mod && event.key.toLowerCase() === "d") changeLines(field, (lines) => [...lines, ...lines]);
-    else if (event.key === "Tab" && !mod && !event.altKey) {
+    else if (event.key === "Tab" && !mod && !event.altKey && !leaving) {
       if (event.shiftKey) changeLines(field, (lines) => lines.map((line) => line.replace(/^(\t| {1,2})/, "")));
       else if (field.value.slice(field.selectionStart, field.selectionEnd).includes("\n")) changeLines(field, (lines) => lines.map((line) => (line ? `  ${line}` : line)));
       else typeInto(field, field.selectionStart, field.selectionEnd, "  ");
     } else return;
     event.preventDefault();
     event.stopPropagation();
+  };
+  const turnWrap = () => {
+    setWrap(!wrap);
+    keep(WRAP_KEY, wrap);
   };
   const lines = (change: (lines: string[]) => string[]) => () => changeLines(area.current!, change);
   const collator = new Intl.Collator(undefined, { numeric: true });
@@ -294,6 +345,8 @@ export function SourcePane(props: SourcePaneProps) {
     props.onChat(first === last ? `line ${first}` : `lines ${first}-${last}`, value.slice(from, to), ask);
   };
 
+  const listed = only && finding.open && query.text !== "";
+  const waits = paused === null ? 0 : count.lines - paused;
   return (
     <div ref={root} className="bbmd-pane" onKeyDown={onKeyDown}>
       <Bar label="Text" end={
@@ -306,14 +359,24 @@ export function SourcePane(props: SourcePaneProps) {
         {props.tools}
         {props.tools ? <Divider /> : null}
         <Drop icon="bullet" title="Change the selected lines" text={<span className="bbmd-wide">Lines</span>} items={entries()} />
-        <Tool icon="wrap" title="Wrap long lines" active={wrap} run={() => { setWrap(!wrap); keep(WRAP_KEY, wrap); }} />
+        <Tool icon="wrap" title={short ? "Wrap long lines (⌥Z)" : "This text is too long to wrap its lines"} active={wrap && short} disabled={!short} run={turnWrap} />
         <Tool icon="goto" title="Go to a line (⌘L)" run={() => setGoingTo(root.current!.querySelector('[data-tip^="Go to a line"]'))} />
         <Divider />
         <Tool icon="chat" title="Quote the selection in the chat" disabled={!place.selected} run={() => chat(false)} />
         <Tool icon="ask" title="Ask the agent about the selection" disabled={!place.selected} run={() => chat(true)} />
       </Bar>
-      <FindReplace open={finding.open} focus={finding.focus} found={{ total: found.all.length, at: found.at }} onFind={find} onGo={go} onReplace={replace} onReplaceAll={replaceAll} onClose={() => { setFinding({ ...finding, open: false }); area.current?.focus(); }} />
-      <div className="bbmd-pane-body" onSelect={() => {
+      <FindReplace open={finding.open} focus={finding.focus} found={{ total: found.all.from.length, at: found.at }} onFind={find} onGo={go} onReplace={replace} onReplaceAll={replaceAll} extra={<button type="button" className="bbmd-tool" aria-pressed={only} title="Show only the lines that have this" onClick={() => setOnly(!only)}>Only these</button>} onClose={() => { setFinding({ ...finding, open: false }); area.current?.focus(); }} />
+      {listed ? (
+        <div className="bbmd-pane-body">
+          <Matching text={text.current} found={found.all} syntax={props.syntax} onGo={(match, { start, end }) => {
+            setOnly(false);
+            if (match >= 0) setFound({ ...found, at: match });
+            // Once the text is there again.
+            requestAnimationFrame(() => (match >= 0 ? reveal(found.all.from[match]!, found.all.to[match]!) : reveal(start, end)));
+          }} />
+        </div>
+      ) : null}
+      <div className="bbmd-pane-body" hidden={listed} onSelect={() => {
         const { value, selectionStart, selectionEnd } = area.current!;
         const at = selectionStart;
         setPlace({ line: lineOf(value, at) + 1, column: at - value.lastIndexOf("\n", at - 1), selected: selectionEnd - selectionStart });
@@ -330,9 +393,11 @@ export function SourcePane(props: SourcePaneProps) {
           },
           merge: merging(() => writer.current!.getText(), (merged) => void writer.current?.applyExternal(merged)),
         }} />
+        {follow && paused !== null ? <button type="button" className="bbmd-new-lines" onClick={toEnd}>{waits > 0 ? `${waits.toLocaleString()} new ${waits === 1 ? "line" : "lines"} ↓` : "Go on following ↓"}</button> : null}
       </div>
       <footer className="bbmd-status-bar">
         {props.status}
+        {leaving ? <span role="status">Tab now leaves the text</span> : null}
         <span className="flex-1" />
         <button type="button" onClick={(event) => setGoingTo(event.currentTarget)}>Line {place.line}, column {place.column}{place.selected ? ` (${place.selected} selected)` : ""}</button>
         <span>{count.lines.toLocaleString()} {count.lines === 1 ? "line" : "lines"}</span>

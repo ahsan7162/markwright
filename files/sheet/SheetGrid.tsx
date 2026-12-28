@@ -72,6 +72,7 @@ export interface GridProps {
   onResize(axis: "row" | "col", index: number, size: number | null): void;
   onFill(to: Range, copy: boolean): void;
   onFilter(col: number, button: Element): void;
+  onFit(col: number): void;
   onScroll(): void;
   onReach(row: number, col: number): void;
   label: string;
@@ -88,6 +89,7 @@ interface View {
   from: number;
   to: number;
   onFilter: { current: GridProps["onFilter"] };
+  onFit: { current: GridProps["onFit"] };
 }
 
 /** What of the marks is in one row: a text, so an unchanged one is the same. */
@@ -151,13 +153,13 @@ const RowView = memo(function RowView({ row, data, below, view, marks, on, handl
       }
     }
     // A number that doesn't fit says so, or people would read another one.
-    const shown = typeof value === "number" && !look.wrap && !look.shrink && text.length > 3 && text.length * look.size * 0.75 * geometry.zoom > width - 8 ? <Fitted text={text} width={width} value={text === general(value) ? value : null} /> : text;
+    const shown = typeof value === "number" && !look.wrap && !look.shrink && text.length > 3 && text.length * look.size * 0.75 * geometry.zoom > width - 8 ? <Fitted onFit={() => view.onFit.current(col)} text={text} width={width} value={text === general(value) ? value : null} /> : text;
     const key = keyOf(row, col);
     const [note, link] = [sheet.comments.get(key), sheet.links.get(key)];
     const filter = isFilterRow && col >= sheet.filter!.range.c1 && col <= sheet.filter!.range.c2;
     const isFiltered = filter && sheet.filter!.columns.has(col - sheet.filter!.range.c1);
     return (
-      <div key={col} role="gridcell" id={`${sheet.id}-${row}-${col}`} aria-colindex={col + 1} aria-label={`${cellName(row, col)}${painted.text ? `: ${painted.text}` : ""}`} className="bbmd-cell" data-merged={merged ? "" : undefined} data-link={link ? "" : undefined} style={css}>
+      <div key={col} role="gridcell" id={`${sheet.id}-${row}-${col}`} aria-colindex={col + 1} aria-label={`${cellName(row, col)}${painted.text ? `: ${painted.text}` : ""}`} className="bbmd-cell" data-merged={merged ? "" : undefined} data-link={link ? "" : undefined} data-filter={filter ? "" : undefined} style={css}>
         {bar ? <i aria-hidden className="bbmd-cell-bar" style={{ left: `${bar.from * 100}%`, width: `${(bar.to - bar.from) * 100}%`, background: bar.color }} /> : null}
         {icon ? <span className="bbmd-cell-icon">{icon}</span> : null}
         {text ? (
@@ -213,7 +215,7 @@ const RowView = memo(function RowView({ row, data, below, view, marks, on, handl
  * `####` when it is wider than its cell: a part of a number would be another number. A bit too wide it is drawn
  * smaller, because the font of the file may not be on this computer and the one in its place is wider.
  */
-function Fitted({ text, width, value }: { text: string; width: number; value: number | null }) {
+function Fitted({ text, width, value, onFit }: { text: string; width: number; value: number | null; onFit(): void }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [shown, setShown] = useState<string | null>(text);
   useLayoutEffect(() => {
@@ -229,7 +231,7 @@ function Fitted({ text, width, value }: { text: string; width: number; value: nu
     own.textContent = next ?? "#".repeat(Math.max(1, Math.floor(room / 9)));
     setShown(next);
   }, [text, width, value]);
-  return <span ref={ref} className="bbmd-cell-number" title={shown === text ? undefined : text} />;
+  return <span ref={ref} className="bbmd-cell-number" title={shown === text ? undefined : shown === null ? `${text}\nDouble-click to make the column wide enough` : text} onDoubleClick={shown === null ? (event) => { event.stopPropagation(); onFit(); } : undefined} />;
 }
 
 /** Text with more than one look in one cell. */
@@ -253,6 +255,8 @@ export const SheetGrid = forwardRef<GridHandle, GridProps>(function SheetGrid(pr
   latest.current = props;
   const onFilter = useRef(props.onFilter);
   onFilter.current = props.onFilter;
+  const onFit = useRef(props.onFit);
+  onFit.current = props.onFit;
   const { frozen } = sheet;
   const [frozenHeight, frozenWidth] = [geometry.top(frozen.rows), geometry.left(frozen.cols)];
 
@@ -280,7 +284,7 @@ export const SheetGrid = forwardRef<GridHandle, GridProps>(function SheetGrid(pr
   }, []);
 
   const view = useMemo<View>(
-    () => ({ book: props.book, sheet, styles: props.styles, rules: props.rules, geometry, dark: props.dark, from: area.c0, to: area.c1, onFilter }),
+    () => ({ book: props.book, sheet, styles: props.styles, rules: props.rules, geometry, dark: props.dark, from: area.c0, to: area.c1, onFilter, onFit }),
     // Not the cells: a row has its own, and only rules that colour cells look at others.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [props.styles, props.rules.on ? props.rules : null, geometry, props.dark, area.c0, area.c1, sheet.id, sheet.rows, sheet.cols, sheet.merges, sheet.tables, sheet.comments, sheet.links, sheet.filter, sheet.frozen],

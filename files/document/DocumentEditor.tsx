@@ -290,7 +290,7 @@ function DocumentPage(props: EditorProps & { top: Place | null; onText(text: str
         open={finding.open}
         focus={finding.focus}
         found={found}
-        onFind={(words, matchCase) => opened && find(opened.view, words ? { text: words, matchCase } : null)}
+        onFind={(query) => opened && find(opened.view, query.text ? query : null)}
         onGo={(by) => opened && goToMatch(opened.view, by)}
         onReplace={(words) => opened && replaceMatch(opened.view, words)}
         onReplaceAll={(words) => opened && replaceAll(opened.view, words)}

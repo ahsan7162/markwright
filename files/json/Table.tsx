@@ -1,5 +1,6 @@
 // A list of objects as a table: a row for each, and a column for each key any of them has. What is sorted and filtered
 // here is only how it is shown. The file changes with an edit, and then only at that value.
+import { ruleOf, type Query } from "../../editor/query";
 import { useCallback, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { Node } from "jsonc-parser";
 import { experimental_copyToClipboard as copyToClipboard } from "@get-bb/plugin-sdk/app";
@@ -21,7 +22,6 @@ import type { Doc } from "./doc";
 /** Letters of a cell that are drawn. */
 const SHOWN = 200;
 /** Matches that are kept to go to. */
-const MOST = 20_000;
 
 const isRows = (node: Node) => node.type === "array" && node.children!.every(({ type }) => type === "object");
 
@@ -257,13 +257,13 @@ function Rows({ json, doc, list, all, readOnly, onChat, onNotice, onTree, findin
     onChat(`${path}${which}${jsonPath(steps).slice(1)}`, rows.length > MAX_QUOTE / 2 ? " ".repeat(MAX_QUOTE + 1) : asJson(rows), ask);
   };
 
-  const find = (text: string, matchCase: boolean) => {
-    const words = matchCase ? text : text.toLowerCase();
+  const find = (query: Query) => {
+    const rule = ruleOf(query);
     const matches: [number, number][] = [];
-    for (let row = 0; words && row < shownCount && matches.length < MOST; row += 1) {
+    for (let row = 0; rule && row < shownCount; row += 1) {
       for (let column = 0; column < names.length; column += 1) {
         const value = textOf(doc, at(row, column));
-        if (value !== null && (matchCase ? value : value.toLowerCase()).includes(words)) matches.push([row, column]);
+        if (value !== null && value.search(rule) >= 0) matches.push([row, column]);
       }
     }
     setFound({ all: matches, at: 0 });

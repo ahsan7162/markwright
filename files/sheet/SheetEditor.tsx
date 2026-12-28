@@ -1,5 +1,6 @@
 // Sheets: Excel, CSV and TSV files. The book is a value that is never changed in place (model.ts), what people do with
 // it is in edit.ts, and this file is the window: the keys, the tools, and what is typed.
+import { ruleOf, type Query } from "../../editor/query";
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ClipboardEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { useBbNavigate } from "@get-bb/plugin-sdk/app";
 import { toast } from "sonner";
@@ -67,8 +68,8 @@ type Open =
 
 const PART_COLORS = ["#1a73e8", "#e8710a", "#9334e6", "#188038", "#d01884", "#007b83"];
 const FONTS = ["Aptos", "Arial", "Calibri", "Cambria", "Courier New", "Georgia", "Helvetica", "Tahoma", "Times New Roman", "Trebuchet MS", "Verdana"];
+const SEPARATORS = [[",", "Comma"], [";", "Semicolon"], ["\t", "Tab"], ["|", "Bar"]] as const;
 const NUMBER_FORMATS: readonly (readonly [string, string])[] = [["General", "Automatic"], ["@", "Plain text"], ["#,##0.00", "Number"], ["0%", "Percent"], ["0.00E+00", "Scientific"], ["$#,##0.00", "Money"], ["$#,##0", "Money, rounded"], ["yyyy-mm-dd", "Date"], ["d mmm yyyy", "Date in words"], ["h:mm AM/PM", "Time"], ["yyyy-mm-dd hh:mm", "Date and time"], ["[h]:mm:ss", "Duration"]];
-const MOST_FOUND = 20_000;
 const CHOICE = "bbmd-cell-choice";
 const at = (row: number, col: number): Range => ({ r1: row, c1: col, r2: row, c2: col });
 const said = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
@@ -99,21 +100,21 @@ const csvSyntax = (delimiter: string): Syntax => ({
 });
 
 export function Editor(props: EditorProps) {
-  const [shown, setShown] = useState({ view: props.view, text: props.text, id: 0 });
+  const [shown, setShown] = useState<{ view: string; text: string; id: number; delimiter?: string }>({ view: props.view, text: props.text, id: 0 });
   // The other view goes on with what this one has.
-  if (shown.view !== props.view) setShown({ view: props.view, text: props.writer.current?.getText() ?? props.text, id: shown.id + 1 });
+  if (shown.view !== props.view) setShown({ ...shown, view: props.view, text: props.writer.current?.getText() ?? props.text, id: shown.id + 1 });
   const extension = extensionOf(props.file.absPath);
-  const syntax = useMemo(() => csvSyntax(isCsv(props.file.absPath) ? delimiterOf(props.text, extension) : ","), [props.file.absPath, props.text, extension]);
+  const syntax = useMemo(() => csvSyntax(shown.delimiter ?? (isCsv(props.file.absPath) ? delimiterOf(props.text, extension) : ",")), [props.file.absPath, props.text, extension, shown.delimiter]);
   if (props.view === "source") return <SourcePane key={shown.id} text={shown.text} label="Source" syntax={syntax} writer={props.writer} onDirty={props.onDirty} onChat={props.onChat} />;
-  return <SheetWindow key={shown.id} {...props} text={shown.text} />;
+  return <SheetWindow key={shown.id} {...props} text={shown.text} delimiter={shown.delimiter} onDelimiter={(delimiter) => setShown({ ...shown, delimiter, text: props.writer.current?.getText() ?? props.text, id: shown.id + 1 })} />;
 }
 
-function SheetWindow(props: EditorProps & { text: string }) {
+function SheetWindow(props: EditorProps & { text: string; delimiter?: string; onDelimiter(delimiter: string): void }) {
   const extension = extensionOf(props.file.absPath);
   const navigate = useBbNavigate();
   const [, draw] = useReducer((count: number) => count + 1, 0);
   const [start] = useState((): State => {
-    const doc = openDoc(props.text, extension);
+    const doc = openDoc(props.text, extension, props.delimiter);
     return { doc, book: doc.opened, sheet: doc.first, ranges: [at(0, 0)], row: 0, col: 0, head: [0, 0] };
   });
   const state = useRef(start);
@@ -126,7 +127,7 @@ function SheetWindow(props: EditorProps & { text: string }) {
   const [zooms, setZooms] = useState<Record<number, number>>({});
   const [reached, setReached] = useState({ rows: 0, cols: 0 });
   const [finding, setFinding] = useState({ open: false, focus: 0 });
-  const [found, setFound] = useState<{ query: string; matchCase: boolean; all: { row: number; col: number }[]; at: number }>({ query: "", matchCase: false, all: [], at: 0 });
+  const [found, setFound] = useState<{ query: Query; all: { row: number; col: number }[]; at: number }>({ query: { text: "", matchCase: false }, all: [], at: 0 });
   const [offer, setOffer] = useState(0);
   const [offersClosed, setOffersClosed] = useState(false);
   const [naming, setNaming] = useState<number | null>(null);
@@ -586,6 +587,7 @@ function SheetWindow(props: EditorProps & { text: string }) {
     if (done && kept) toast(`${kept.toLocaleString()} rows that the filter hides were kept.`);
   };
   const setLines = (axis: "row" | "col", info: Parameters<typeof edits.setLines>[5]) => run((old, id) => ranges.reduce((book2, range) => edits.setLines(book2, id, axis, axis === "row" ? range.r1 : range.c1, axis === "row" ? range.r2 : range.c2, info), old));
+  const showHidden = (axis: "row" | "col") => void run((old, id) => edits.setLines(old, id, axis, Math.max(0, (axis === "row" ? main.r1 : main.c1) - 1), (axis === "row" ? main.r2 : main.c2) + 1, { hidden: undefined }));
   const fit = (axis: "row" | "col", lines: readonly [number, number][]) => run((old, id) => {
     const own = sheetOf(old, id);
     return lines.reduce((book2, [from, to]) => {
@@ -716,7 +718,7 @@ function SheetWindow(props: EditorProps & { text: string }) {
     const own = clip && clip.doc === doc && clip.text.replace(/\r\n?/g, "\n") === text.replace(/\r\n?/g, "\n") && (!clip.cut || clip.book === book) ? clip : null;
     let range = main;
     const done = run((old, id) => {
-      const result = own ? edits.paste(old, id, main, own, own.cut ? "all" : how, styles) : edits.pasteText(old, id, main, edits.readTabs(text), styles);
+      const result = own ? edits.paste(old, id, main, own, own.cut ? "all" : how, styles) : edits.pasteText(old, id, main, how === "turned" ? edits.turned(edits.readTabs(text)) : edits.readTabs(text), styles);
       range = result.range;
       return result.book;
     });
@@ -742,22 +744,22 @@ function SheetWindow(props: EditorProps & { text: string }) {
   // ---- Finding. ----
 
   const openFind = () => setFinding(({ focus: count }) => ({ open: true, focus: count + 1 }));
-  const search = (query: string, matchCase: boolean) => {
+  /** What is in a cell to look through: what it shows, and its formula. */
+  const wordsIn = (cell: Cell | undefined) => `${edits.shown(cell, styles, book.date1904)}${cell?.f === undefined ? "" : `\n=${cell.f}`}`;
+  const search = (query: Query) => {
     const all: { row: number; col: number }[] = [];
-    const wanted = matchCase ? query : query.toLowerCase();
-    if (query) eachCell(sheet, { r1: 0, c1: 0, r2: sheet.rowCount, c2: sheet.colCount }, (cell, row, col) => {
+    const rule = ruleOf(query);
+    if (rule) eachCell(sheet, { r1: 0, c1: 0, r2: sheet.rowCount, c2: sheet.colCount }, (cell, row, col) => {
       if (filtered?.(row)) return;
-      const text = cell.f !== undefined ? `${edits.shown(cell, styles, book.date1904)}\n=${cell.f}` : edits.shown(cell, styles, book.date1904);
-      if ((matchCase ? text : text.toLowerCase()).includes(wanted)) all.push({ row, col });
-      return all.length < MOST_FOUND ? undefined : false;
+      if (wordsIn(cell).search(rule) >= 0) all.push({ row, col });
     });
     return all;
   };
-  const find = (query: string, matchCase: boolean) => {
-    const all = search(query, matchCase);
+  const find = (query: Query) => {
+    const all = search(query);
     const from = keyOf(state.current.row, state.current.col);
     const first = Math.max(0, all.findIndex(({ row, col }) => keyOf(row, col) >= from));
-    setFound({ query, matchCase, all, at: first });
+    setFound({ query, all, at: first });
     if (all.length) choose(all[first]!.row, all[first]!.col);
   };
   const goFound = (by: number) => {
@@ -767,14 +769,14 @@ function SheetWindow(props: EditorProps & { text: string }) {
     choose(found.all[place]!.row, found.all[place]!.col);
   };
   const replaced = (cells: readonly { row: number; col: number }[], words: string) => {
-    const rule = new RegExp(found.query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), found.matchCase ? "g" : "gi");
+    const rule = ruleOf(found.query)!;
     run((old, id) => {
       const own = sheetOf(old, id);
       return edits.put(old, id, cells.flatMap(({ row, col }): edits.Put[] => {
         const cell = cellAt(own, row, col);
         if (cell?.up) return [];
         const text = edits.editable(cell, styles, old.date1904);
-        const next2 = text.replace(rule, () => words);
+        const next2 = found.query.pattern ? text.replace(rule, words) : text.replace(rule, () => words);
         return next2 === text ? [] : [[row, col, edits.typedCell(old, own, row, col, next2, styles)]];
       }));
     });
@@ -783,16 +785,8 @@ function SheetWindow(props: EditorProps & { text: string }) {
     if (!found.all.length) return;
     replaced(all ? found.all : [found.all[found.at]!], words);
     const left = sheetOf(state.current.book, state.current.sheet);
-    const rest = ((): typeof found.all => {
-      const own: typeof found.all = [];
-      const wanted = found.matchCase ? found.query : found.query.toLowerCase();
-      for (const { row, col } of found.all) {
-        const cell = cellAt(left, row, col);
-        const text = `${edits.shown(cell, styles, book.date1904)}${cell?.f === undefined ? "" : `\n=${cell.f}`}`;
-        if ((found.matchCase ? text : text.toLowerCase()).includes(wanted)) own.push({ row, col });
-      }
-      return own;
-    })();
+    const rule = ruleOf(found.query)!;
+    const rest = found.all.filter(({ row, col }) => wordsIn(cellAt(left, row, col)).search(rule) >= 0);
     const place = Math.min(found.at, Math.max(0, rest.length - 1));
     setFound({ ...found, all: rest, at: place });
     if (!all && rest.length) choose(rest[place]!.row, rest[place]!.col);
@@ -829,9 +823,9 @@ function SheetWindow(props: EditorProps & { text: string }) {
     const many = (axis: "row" | "col") => (axis === "row" ? main.r2 - main.r1 + 1 : main.c2 - main.c1 + 1);
     const words = (axis: "row" | "col") => (many(axis) > 1 && many(axis) <= 1000 ? `${many(axis)} ${axis === "row" ? "rows" : "columns"}` : axis === "row" ? "row" : "column");
     const lines = (axis: "row" | "col"): Entry[] => [
-      { label: `Insert ${words(axis)} ${axis === "row" ? "above" : "at the left"}`, icon: axis === "row" ? "row-above" : "column-left", disabled: locked, run: () => addLines(axis, false) },
+      { label: `Insert ${words(axis)} ${axis === "row" ? "above" : "at the left"}`, keys: axis === "row" || spot.kind === "col" ? "⌘⌥=" : undefined, icon: axis === "row" ? "row-above" : "column-left", disabled: locked, run: () => addLines(axis, false) },
       { label: `Insert ${words(axis)} ${axis === "row" ? "below" : "at the right"}`, icon: axis === "row" ? "row-below" : "column-right", disabled: locked, run: () => addLines(axis, true) },
-      { label: `Delete ${words(axis)}`, icon: axis === "row" ? "delete-row" : "delete-column", danger: true, disabled: locked, run: () => dropLines(axis) },
+      { label: `Delete ${words(axis)}`, keys: axis === "row" || spot.kind === "col" ? "⌘⌥−" : undefined, icon: axis === "row" ? "delete-row" : "delete-column", danger: true, disabled: locked, run: () => dropLines(axis) },
     ];
     const hidden = (axis: "row" | "col") => {
       const map = axis === "row" ? sheet.rows : sheet.cols;
@@ -841,8 +835,8 @@ function SheetWindow(props: EditorProps & { text: string }) {
     const looks = (axis: "row" | "col"): Entry[] => [
       "-",
       { label: axis === "row" ? "As high as its text" : "As wide as its text", run: () => fit(axis, ranges.map((range) => (axis === "row" ? [range.r1, range.r2] : [range.c1, range.c2]))) },
-      { label: `Hide ${words(axis)}`, run: () => setLines(axis, { hidden: true }) },
-      hidden(axis) && { label: "Show what is hidden", run: () => run((old, id) => edits.setLines(old, id, axis, Math.max(0, (axis === "row" ? main.r1 : main.c1) - 1), (axis === "row" ? main.r2 : main.c2) + 1, { hidden: undefined })) },
+      { label: `Hide ${words(axis)}`, keys: axis === "row" ? "⌘⌥9" : "⌘⌥0", run: () => setLines(axis, { hidden: true }) },
+      hidden(axis) && { label: "Show what is hidden", keys: axis === "row" ? "⌘⇧9" : "⌘⇧0", run: () => showHidden(axis) },
       { label: axis === "row" ? `Freeze down to row ${main.r2 + 1}` : `Freeze up to column ${colName(main.c2)}`, icon: "freeze", disabled: many(axis) > 50 || (axis === "row" ? main.r2 : main.c2) > 60, run: () => freeze(axis === "row" ? main.r2 + 1 : sheet.frozen.rows, axis === "col" ? main.c2 + 1 : sheet.frozen.cols) },
     ];
     const key = keyOf(now.row, now.col);
@@ -944,6 +938,30 @@ function SheetWindow(props: EditorProps & { text: string }) {
       return focus();
     }
     if (arrow && !alt) return done(), go(arrow[0], arrow[1], shift ? "extend" : "one", mod);
+    if (alt && !mod && !shift && (key === "ArrowDown" || key === "ArrowUp")) {
+      const { filter } = sheet;
+      const button = key === "ArrowDown" && filter && now.row === filter.range.r1 ? root.current?.querySelector(`[aria-label="Filter column ${colName(now.col)}"]`) : null;
+      return done(), button ? setOpen({ kind: "filter", at: button, col: now.col }) : turnSheet(key === "ArrowDown" ? 1 : -1);
+    }
+    if (key === "F11" && shift && doc.file && !locked) {
+      done();
+      let added = sheet.id;
+      if (run((old, id) => {
+        const result = edits.addSheet(old, id);
+        added = result.id;
+        return result.book;
+      })) showSheet(added);
+      return;
+    }
+    const digit = /^Digit(\d)$/.exec(event.code)?.[1];
+    // Rows, unless whole columns are chosen.
+    const axis = main.r2 >= MAX_ROWS - 1 ? "col" : "row";
+    if (mod && alt && !shift && !locked && (event.code === "Equal" || event.code === "Minus")) return done(), event.code === "Equal" ? addLines(axis, false) : dropLines(axis);
+    if (mod && alt && !shift && !locked && (digit === "9" || digit === "0")) return done(), void setLines(digit === "9" ? "row" : "col", { hidden: true });
+    if (mod && shift && !alt && !locked && (digit === "9" || digit === "0")) return done(), showHidden(digit === "9" ? "row" : "col");
+    if (mod && !alt && !shift && digit === "1" && styles && !locked) return done(), setOpen({ kind: "format" });
+    const quick = { 1: "#,##0.00", 2: "h:mm AM/PM", 3: "yyyy-mm-dd", 4: "$#,##0.00", 5: "0%", 6: "0.00E+00" }[digit ?? ""];
+    if (mod && shift && !alt && quick && styles && !locked) return done(), void setFormat(quick);
     const page = grid.current?.page() ?? 20;
     const simple: Record<string, () => void> = {
       Enter: () => onward(shift ? -1 : 1, 0),
@@ -965,7 +983,7 @@ function SheetWindow(props: EditorProps & { text: string }) {
     if (key === "F10" && shift) return done(), openMenu();
     if (key === " " && (mod || event.ctrlKey)) return done(), choose(now.head[0], now.head[1], "extend", "col");
     if (key === " " && shift) return done(), choose(now.head[0], now.head[1], "extend", "row");
-    if (alt && key === "=" || (alt && event.code === "Equal")) return done(), total("SUM");
+    if (alt && !mod && (key === "=" || event.code === "Equal")) return done(), total("SUM");
     if (!mod) return;
     const chords: Record<string, () => void> = {
       z: () => step(shift ? "redo" : "undo"),
@@ -981,6 +999,7 @@ function SheetWindow(props: EditorProps & { text: string }) {
       r: () => main.c2 > main.c1 && void run((old, id) => edits.fill(old, id, { ...main, c2: main.c1 }, main, styles, true)),
       l: () => shift && void toggleFilter(),
       ";": () => type(new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10), "enter"),
+      ":": () => type(new Date().toTimeString().slice(0, 5), "enter"),
       "\\": () => void clear("looks"),
     };
     // ⌘X, ⌘C and ⌘V come as events of their own.
@@ -1180,6 +1199,7 @@ function SheetWindow(props: EditorProps & { text: string }) {
             else void run((old, id) => edits.setLines(old, id, axis, lines[0], lines[1], axis === "col" ? { width: Math.round(size2), hidden: size2 < 3 || undefined } : { height: Math.round(size2), custom: true, hidden: size2 < 3 || undefined }));
           }}
           onFill={onFill}
+          onFit={(col) => void fit("col", [[col, col]])}
           onFilter={(col, button) => setOpen({ kind: "filter", at: button, col })}
           onScroll={placeField}
           onReach={(row, col) => setReached((old) => ({ rows: row >= size.rows - 10 ? Math.min(MAX_ROWS, size.rows + 200) : old.rows, cols: col >= size.cols - 4 ? Math.min(MAX_COLS, size.cols + 20) : old.cols }))}
@@ -1238,7 +1258,7 @@ function SheetWindow(props: EditorProps & { text: string }) {
           </Popup>
         ) : null}
       </div>
-      <SheetTabs {...{ book, sheet, visible, naming, setNaming, locked }} isBook={doc.file !== null} onShow={(id) => { showSheet(id); if (!typing.current) focus(); }} onRun={run} onMenu={(items, where) => setOpen({ kind: "menu", at: where, items, label: "Sheet" })}
+      <SheetTabs {...{ book, sheet, visible, naming, setNaming, locked }} isBook={doc.file !== null} delimiter={doc.shape?.delimiter ?? ","} onDelimiter={props.onDelimiter} onShow={(id) => { showSheet(id); if (!typing.current) focus(); }} onRun={run} onMenu={(items, where) => setOpen({ kind: "menu", at: where, items, label: "Sheet" })}
         end={<><Totals book={book} sheet={sheet} ranges={ranges} show={(number) => (styles && value !== null ? formatNumber(number, look.format, book.date1904).text : number.toLocaleString(undefined, { maximumFractionDigits: 6 }))} />{locked ? <span className="bbmd-sheet-locked"><Icon name="lock" />Protected</span> : null}<span role="group" aria-label="Zoom" className="bbmd-zoom"><button type="button" aria-label="Smaller" onClick={() => setZooms({ ...zooms, [sheet.id]: Math.max(0.4, Math.round((zoom - 0.1) * 10) / 10) })}><Icon name="minus" /></button><button type="button" title="As it was" onClick={() => setZooms({ ...zooms, [sheet.id]: 1 })}>{Math.round(zoom * 100)}%</button><button type="button" aria-label="Larger" onClick={() => setZooms({ ...zooms, [sheet.id]: Math.min(3, Math.round((zoom + 0.1) * 10) / 10) })}><Icon name="plus" /></button></span></>} />
       {dialogs()}
     </div>
@@ -1382,7 +1402,7 @@ function Totals({ book, sheet, ranges, show }: { book: Book; sheet: Sheet; range
   );
 }
 
-function SheetTabs(props: { book: Book; sheet: Sheet; visible: readonly Sheet[]; isBook: boolean; locked: boolean; naming: number | null; setNaming(id: number | null): void; onShow(id: number): void; onRun(change: (book: Book, sheet: number) => Book, select?: Partial<State>): boolean; onMenu(items: Entry[], at: At): void; end: ReactNode }) {
+function SheetTabs(props: { book: Book; sheet: Sheet; visible: readonly Sheet[]; isBook: boolean; delimiter: string; onDelimiter(delimiter: string): void; locked: boolean; naming: number | null; setNaming(id: number | null): void; onShow(id: number): void; onRun(change: (book: Book, sheet: number) => Book, select?: Partial<State>): boolean; onMenu(items: Entry[], at: At): void; end: ReactNode }) {
   const { book, sheet, visible, naming, setNaming } = props;
   const left = useMemo(() => {
     const [filter, filtered] = [sheet.filter, filteredIn(sheet)];
@@ -1479,7 +1499,12 @@ function SheetTabs(props: { book: Book; sheet: Sheet; visible: readonly Sheet[];
             ))}
           </div>
         </>
-      ) : left ? null : <span>{Math.max(0, sheet.rowCount).toLocaleString()} rows, {sheet.colCount} columns</span>}
+      ) : (
+        <>
+          <Drop title="How the fields of a row are separated in the file" text={<span>{SEPARATORS.find(([mark]) => mark === props.delimiter)?.[1] ?? props.delimiter}</span>} items={SEPARATORS.map(([mark, label]) => ({ label, on: mark === props.delimiter, run: () => props.onDelimiter(mark) }))} />
+          {left ? null : <span>{Math.max(0, sheet.rowCount).toLocaleString()} rows, {sheet.colCount} columns</span>}
+        </>
+      )}
       {left ? <span className="bbmd-sheet-left" role="status">{left}</span> : null}
       <span className="flex-1" />
       {props.end}
