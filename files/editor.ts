@@ -22,8 +22,11 @@ export interface EditorProps {
   /** One of `views`. */
   view: string;
   onView(view: string): void;
-  /** Put a part of the file in the chat box: `place` says where it is, such as `Sheet1!A1:B4`. `ask`: the user goes on typing there. */
-  onChat(place: string, text: string, ask: boolean): boolean;
+  /**
+   * Put a part of the file in the chat box: `place` says where it is, such as `Sheet1!A1:B4`. `ask`: the user writes what
+   * they want of it first. `long`: `text` is not all of it, so only the place is given.
+   */
+  onChat(place: string, text: string, ask: boolean, long?: boolean): boolean;
   /** Say something above the editor. Null takes it back. */
   onNotice(text: string | null): void;
 }
