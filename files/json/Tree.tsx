@@ -6,6 +6,7 @@ import { Icon, type IconName } from "../../editor/icons";
 import { Tool } from "../../editor/Tool";
 import type { EditorProps } from "../editor";
 import { Bar, Divider, FindReplace } from "../kit/bar";
+import { useMoreTools } from "../kit/finder";
 import { Dialog, Drop, Menu, Popup, type At, type Entry } from "../kit/popup";
 import { useRows } from "../kit/rows";
 import { readDoc, type Doc } from "./doc";
@@ -409,6 +410,7 @@ export function Tree({ json, readOnly, onChat, onNotice, onTable, finding, step 
     return nodes;
   }, [selected]);
 
+  useMoreTools(() => (selected ? entries(selected) : []));
   return (
     <div className="bbmd-pane bbmd-json" onKeyDown={(event) => {
       const mod = event.metaKey || event.ctrlKey;
