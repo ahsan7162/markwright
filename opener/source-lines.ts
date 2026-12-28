@@ -3,7 +3,7 @@
 
 /** "" text, "front" the properties at the top, "<!--" a comment, "$$" a formula, else the fence of a code block. */
 export type LineState = string;
-export type Part = [text: string, kind: "" | "sign" | "head" | "code" | "link" | "strong" | "tag" | "meta"];
+export type Part = [text: string, kind: "" | "sign" | "head" | "code" | "link" | "strong" | "tag" | "meta" | "error"];
 
 const FENCE = /^(?:[ \t>]|[-*+] |\d+[.)] )*(`{3,}(?!.*`)|~{3,})/;
 const INLINE = /(`+)(?!`).*?[^`]\1(?!`)|\*\*(?=\S).+?\*\*|__(?=\S).+?__|!?\[[^\]\n]*\](?:\([^)\n]*\)|\[[^\]\n]*\]|:)|<!--.*?-->|<\/?[A-Za-z][^<>]*>|https?:\/\/[^\s<>)]+/g;
@@ -47,11 +47,19 @@ export function partsOf(line: string, state: LineState, after: LineState): Part[
   return [...(sign ? [[sign, "sign"] as Part] : []), ...inline(rest)];
 }
 
+export interface Syntax {
+  stateAfter(line: string, state: LineState, first: boolean): LineState;
+  partsOf(line: string, state: LineState, after: LineState): Part[];
+}
+
 /** The lines of a text with the state before each. A change only reads what it can have changed. */
 export class SourceLines {
   lines: string[] = [""];
   /** One more than there are lines: the last is that after the last one. */
   states: LineState[] = ["", ""];
+
+  /** What colours a kind of file. Markdown's, unless another is given. */
+  constructor(private readonly syntax: Syntax = { stateAfter, partsOf }) {}
 
   /** What is different now: lines `from` to `to` are there in place of `removed` old ones. */
   update(text: string): { from: number; to: number; removed: number } {
@@ -71,7 +79,7 @@ export class SourceLines {
         for (let rest = i + shift + 1; rest < this.states.length; rest += 1) states.push(this.states[rest]!);
         break;
       }
-      states[i + 1] = stateAfter(now[i]!, states[i]!, i === 0);
+      states[i + 1] = this.syntax.stateAfter(now[i]!, states[i]!, i === 0);
       to = Math.max(to, i + 1);
     }
     [this.lines, this.states] = [now, states];
@@ -79,6 +87,6 @@ export class SourceLines {
   }
 
   parts(index: number): Part[] {
-    return partsOf(this.lines[index]!, this.states[index]!, this.states[index + 1]!);
+    return this.syntax.partsOf(this.lines[index]!, this.states[index]!, this.states[index + 1]!);
   }
 }
