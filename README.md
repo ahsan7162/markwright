@@ -72,12 +72,14 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
   - Pictures inside what you paste are kept only when they have an address on the web. Lists from Word come
     in as lines of text
 - **Find and replace:** ⌘F while you are in the document, or **Find** in the toolbar. Enter goes to the next
-  match, ⇧Enter to the one before, **Aa** minds upper and lower case. The arrow before the field opens the replace field.
+  match, ⇧Enter to the one before. **Aa** minds upper and lower case, and the two beside it find whole words and patterns. The arrow before the field opens the replace field.
   Replaced words stay bold or linked, and one ⌘Z takes **Replace all** back. Raw HTML, reference
   links and other parts kept as written are found, too, but only **Source** can change them. The
   address behind `[text](address)` is not searched. A bare address such as `https://a.dev` is, and
   the link follows it.
-  Outside the document, in **Source** and in chat cards, ⌘F opens bb's own find.
+  Outside the document and in chat cards, ⌘F opens bb's own find.
+- **Find a tool:** ⌘/ or the magnifier in the header. Type what you want to do, such as "table" or "heading 2", and
+  press Enter. It shows the shortcut of each tool, too, and works in the editors for other files as well.
 - **Word count:** the toolbar (under **⋯** in a narrow panel) shows how many words the document has and how long it takes to read, at 200
   words a minute. Select text to see the same for that part. Code counts; diagrams, HTML tags, the
   addresses of links and front matter don't.
@@ -112,7 +114,7 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
   rewrites only the lines of that field, so your comments, order and quotes stay. **As text** shows the source, for
   what a form can't show. ⌘Z in a field takes back only what you typed there.
 - **Source view:** the file as it is, with colours and line numbers, and with **Side by side** how it looks. It opens files
-  of any size.
+  of any size, and has its own **Find and replace**, tools for lines (sort, move, duplicate) and **Go to a line**.
 - **Since the last commit:** in a Git project, a line at the right edge marks each block that is new or changed since the
   last commit, and a short red one where something was deleted. Point at the block and press the ± beside it to see what was there, and to
   put it back. The ± in the toolbar (under **⋯** in a narrow panel) turns the marks off.
@@ -187,12 +189,20 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
 ## Other files
 
 Each kind has its own editor in the same window, with the same saving, **History**, conflict handling and
-**Quote in chat** as Markdown.
+**Quote in chat** as Markdown. In all of them:
+
+- **You come back to where you were:** the same sheet, slide, view, zoom and scroll position
+- **Ask the agent** about what is selected: type your question, and it goes to the chat box with the exact place, such as
+  `Sheet1!B2:C9` or `slide 3, shape "Title 1"`. Or keep it as a note, and send all notes as one message
+- **A bar says when an agent or another program changed the open file.** See what changed, or undo all of it
+- **Find** (⌘F) takes what is selected, and finds whole words and patterns. ⌘G goes to the next match
+- **Find a tool** (⌘/) by its name
 
 | Kind | Files | |
 | --- | --- | --- |
 | Text | `.txt` `.text` `.log` | edit |
 | JSON | `.json` `.jsonc` `.geojson` | edit as a tree, a table or text |
+| JSON on each line | `.jsonl` `.ndjson` | look through as a table or a tree, edit as text |
 | Sheets | `.xlsx` `.xlsm` `.csv` `.tsv` | edit |
 | Word documents | `.docx` `.docm` | edit |
 | Presentations | `.pptx` `.pptm` | edit and present |
@@ -212,7 +222,9 @@ are copied over as they are, so what Markwright doesn't show, such as macros or 
 - **Looks:** number formats, fonts, colours, borders, merged cells, alignment, and colours that follow rules
 - **Fill, copy and paste** as in Excel: drag the corner of a cell to go on with a series such as `Jan`, `Feb`. Paste only
   the values, the formulas or the looks. Cells copy to and from Excel and Google Sheets as text and values
-- **Rows and columns:** add, delete, move, hide, resize, freeze, sort and filter
+- **Rows and columns:** add, delete, move, hide, resize, freeze, sort and filter. Rows a filter hides are left alone by every edit
+- **What is in a column:** right-click its letter for the sum, average, median and spread, or the most common values. Press
+  a value or a bar to filter by it
 - **Charts:** add columns, bars, lines, areas, pies, rings and points. They follow their cells
 - **Also:** comments, links, lists of allowed values, find and replace, and sheet tabs to add, rename, colour, copy and move
 - **CSV files** keep their separator, quotes and line ends, and have a **Source** view
@@ -225,8 +237,10 @@ protected sheet opens to look at only.
 ### Word documents
 
 - **On its page:** the real page size and margins, headers and footers, breaks, zoom, and a white page in dark mode if you like
-- **Styles** such as Title and Heading 1, fonts, sizes, colours, highlights, spacing and alignment, and a brush that copies looks
+- **Styles** such as Title and Heading 1, fonts, sizes, colours, highlights, spacing and alignment, and a brush that copies looks (⌘⌥C and ⌘⌥V)
 - **Lists** with levels, numbered lists that start again, and checklists. `- `, `1. ` or `[] ` begins one
+- **As you type:** `# ` begins a heading, and a web address becomes a link. ⌃⇧↑ and ⌃⇧↓ move a paragraph or a table, and
+  ⇧F3 changes the case
 - **Tables:** add, delete, merge and split cells, colours, lines and column widths
 - **Insert** pictures, links, footnotes, comments, page breaks, dates and special characters
 - **Comments and tracked changes** in a list at the side: accept or reject them one by one, or all
@@ -238,8 +252,8 @@ aren't tracked. The document is one long page, so where pages end isn't shown.
 ### Presentations
 
 - **Slides:** add one from a layout, duplicate, hide, delete, and drag to reorder
-- **Shapes, text boxes, lines, pictures and tables:** add, move, resize, turn, group, align and stack them. They snap to
-  each other, and connectors follow their shapes
+- **Shapes, text boxes, lines, pictures and tables:** add, move, resize, turn, group, align, make the same size and stack them. They snap to
+  each other, and connectors follow their shapes. The brush gives the look of one to another
 - **Text** is edited on the slide: fonts, sizes, colours, bullets, levels and links, also to another slide
 - **Present** full screen, with speaker notes below the slide while you edit
 - **Also:** backgrounds, layouts, alt text, and find and replace, in the notes too
@@ -252,13 +266,22 @@ animations don't play.
 - **Tree:** change keys, values and types, add, duplicate, delete, sort and drag. Find by words or by a path
 - **Table:** a list of objects as rows and columns, to edit, sort and filter
 - **Source:** the text in colours, with **Format**, **Minify** and what is wrong in it
+- **A file with JSON on each line** shows its lines as rows, each with its number. A line that is cut off is named and left out
 - An edit in any view changes only its own place in the text. Comments, spacing and long numbers stay as they are
+
+### Text and logs
+
+- **Tools for lines:** sort, move, duplicate, remove repeated or empty ones, and go to a line
+- **Logs:** errors and warnings are counted and coloured, F8 goes to the next one, and **Follow** stays at the end as the log grows
+- **Only these** in Find shows just the lines that match
 
 ### SQLite databases
 
-- **Data:** sort, filter, find in any column, follow a link to another table, and see a long value, picture or JSON in full
+- **Data:** sort, filter, find in any column, follow a link to another table, and see a long value, picture or JSON in full.
+  Choose cells to see their sum and average
 - **Structure:** columns, indexes, links between tables, triggers, and a diagram
-- **SQL:** colours, names completed as you type, the query plan, and a **Stop** button. Export to CSV or JSON
+- **SQL:** colours, names completed as you type, the query plan, and a **Stop** button. ⌘Enter runs the statement you are in,
+  ⌘⇧Enter all. Sort and filter the result, and export it to CSV or JSON
 
 A database is only ever read: a query can't change it or reach another file. A table with millions of rows opens at once.
 Markwright can read databases on the machine that runs bb only.
