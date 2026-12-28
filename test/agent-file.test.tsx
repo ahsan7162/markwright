@@ -125,7 +125,7 @@ describe("a file for agents in the opener", () => {
     files["/repo/docs/gone.md"] = "Here now.\n"; // an agent wrote it
     fireEvent.pointerEnter(panel.parentElement!);
     await waitFor(() => expect(button()!.textContent).toBe("Agent file ⚠ 1"));
-    expect(marks()).toEqual(["@AGENTS.md", "@docs/gone.md"]);
+    await waitFor(() => expect(marks()).toEqual(["@AGENTS.md", "@docs/gone.md"]));
 
     // In the text: only with ⌘, as any link.
     const click = (keys: object) => {
