@@ -61,6 +61,9 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
   address behind `[text](address)` is not searched. A bare address such as `https://a.dev` is, and
   the link follows it.
   Outside the document, in **Source** and in chat cards, ⌘F opens bb's own find.
+- **Word count:** the toolbar shows how many words the document has and how long it takes to read, at 200
+  words a minute. Select text to see the same for that part. Code counts; diagrams, HTML tags, the
+  addresses of links and front matter don't.
 - **Tables:** Tab moves to the next cell; Tab in the last cell adds a row. A table
   toolbar adds or removes rows and columns.
 - **Mermaid:** diagrams render in place through bb's own renderer. **Edit diagram**

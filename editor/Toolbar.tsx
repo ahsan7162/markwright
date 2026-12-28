@@ -1,5 +1,6 @@
 import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
+import { wordCount } from "./words";
 
 const BLOCK_TYPES = [
   { value: "paragraph", label: "Text" },
@@ -43,6 +44,7 @@ export function Toolbar(props: { editor: Editor; onLink(): void; onInsert(anchor
       table: e.isActive("table"),
       canUndo: e.can().undo(),
       canRedo: e.can().redo(),
+      words: wordCount(e.state),
     }),
   });
 
@@ -112,10 +114,18 @@ export function Toolbar(props: { editor: Editor; onLink(): void; onInsert(anchor
         >
           + Insert
         </button>
-        <span className="flex-1" />
-        {button("⌕ Find", "Find and replace (⌘F)", null, props.onFind)}
-        {button("↶", "Undo (⌘Z)", null, () => chain().undo().run(), "", !state.canUndo)}
-        {button("↷", "Redo (⌘⇧Z)", null, () => chain().redo().run(), "", !state.canRedo)}
+        <span className="flex min-w-0 flex-auto items-center justify-end gap-0.5">
+          {/* A width of its own, not `basis-40`: the row around it would go by the text, and selecting some would move the buttons to another row. */}
+          <span
+            title="Words, and the time to read them at 200 a minute. Diagrams, HTML tags and the properties at the top don't count."
+            className="w-40 min-w-0 grow truncate px-1.5 text-right text-xs text-muted-foreground"
+          >
+            {state.words}
+          </span>
+          {button("⌕ Find", "Find and replace (⌘F)", null, props.onFind)}
+          {button("↶", "Undo (⌘Z)", null, () => chain().undo().run(), "", !state.canUndo)}
+          {button("↷", "Redo (⌘⇧Z)", null, () => chain().redo().run(), "", !state.canRedo)}
+        </span>
       </div>
       {state.table ? (
         <div role="toolbar" aria-label="Table" className="flex flex-wrap items-center gap-0.5 border-t border-border px-3 py-1 text-xs">
