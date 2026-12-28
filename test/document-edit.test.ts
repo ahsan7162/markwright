@@ -9,7 +9,7 @@ import { toggleRun } from "../files/document/keys";
 import { openEditor, type Opened } from "../files/document/open";
 import { asCopy, fromHtml, textOf, toHtml } from "../files/document/paste";
 import { sheetOf } from "../files/document/sheet";
-import { structureOf } from "../files/document/structure";
+import { findPlace, placeOf, structureOf } from "../files/document/structure";
 import { toText } from "../files/document/text";
 import { WordFile } from "../files/document/word-file";
 import { writeDocument } from "../files/document/write";
@@ -489,4 +489,30 @@ describe("what is shown", () => {
     expect(xml(text)).toMatch(/<wp:extent cx="685800" cy="342900"\/>/);
     expect(xml(text)).toContain('descr="A blue box"');
   });
+});
+
+it("says where a selection is, as python-docx counts, and finds it again", () => {
+  const { file, view } = open(SIMPLE);
+  const { doc: page } = view.state;
+  const all: string[] = [];
+  let [paragraphs, tables] = [0, 0];
+  page.forEach((node, at) => {
+    if (node.type.name === "paragraph") {
+      paragraphs += 1;
+      const place = placeOf(file, page, at + 1, at + 1);
+      expect(place).toMatch(new RegExp(`^paragraph ${paragraphs}(,|$)`));
+      expect(findPlace(page, place)).toBe(at);
+      all.push(place);
+    } else if (node.type.name === "table") {
+      tables += 1;
+      const second = at + 1 + node.child(0).nodeSize;
+      const place = placeOf(file, page, second + 3, second + 3);
+      expect(place).toMatch(new RegExp(`^table ${tables}, row 2, column 1`));
+      expect(findPlace(page, place)).toBe(second);
+    }
+  });
+  expect(paragraphs).toBeGreaterThan(3);
+  expect(tables).toBeGreaterThan(0);
+  expect(all.some((place) => place.includes("under “"))).toBe(true);
+  expect(findPlace(page, "paragraph 9999")).toBeNull();
 });
