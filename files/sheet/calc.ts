@@ -2,7 +2,7 @@
 import "./functions";
 import { E, evaluate, isGrid, isRef, oneOf, parseFormula, refsIn, type Context, type Grid, type Node, type Ref, type Val } from "./formula";
 import { VOLATILE } from "./functions";
-import { cellAt, cellsOf, changedCells, Draft, isEmpty, keyOf, placeOf, rowAt, sheetOf, type Book, type Cell, type CellError, type Scalar, type Sheet } from "./model";
+import { cellAt, cellsOf, changedCells, Draft, filteredIn, isEmpty, keyOf, placeOf, rowAt, sheetOf, type Book, type Cell, type CellError, type Scalar, type Sheet } from "./model";
 import type { Range } from "./refs";
 
 interface Formula {
@@ -11,6 +11,8 @@ interface Formula {
   col: number;
   node: Node | null;
   volatile: boolean;
+  /** It leaves out hidden rows, so it changes with them. */
+  sees: boolean;
   /** What it looks at, to take it out again. */
   cells: { graph: Graph; key: number }[];
   areas: { graph: Graph; area: Area }[];
@@ -85,13 +87,16 @@ export class Calc {
   update(before: Book, after: Book): Book {
     const changed = changedCells(before, after);
     if (!changed) return this.all(after);
-    if (!changed.size) return after;
+    const hid = after.sheets.some((sheet) => before.sheets.find(({ id }) => id === sheet.id)?.rows !== sheet.rows);
+    if (!changed.size && !hid) return after;
     if (!this.graphs) {
       // Without formulas there is nothing to do, and no need to look at each cell for that again.
       this.build(after);
     } else this.adopt(changed, after);
     const start: [number, number][] = [];
     for (const [sheet, keys] of changed) for (const key of keys) start.push([sheet, key]);
+    if (hid) for (const [sheet, { formulas }] of this.graphs!) for (const [key, { sees }] of formulas) if (sees) start.push([sheet, key]);
+    if (!start.length) return after;
     return this.work(after, start, false);
   }
   /** The books are both worked out, such as after an undo. */
@@ -156,7 +161,7 @@ export class Calc {
   }
   private add(book: Book, sheet: Sheet, row: number, col: number, text: string) {
     const node = nodeOf(text);
-    const formula: Formula = { sheet: sheet.id, row, col, node, volatile: false, cells: [], areas: [] };
+    const formula: Formula = { sheet: sheet.id, row, col, node, volatile: false, sees: false, cells: [], areas: [] };
     this.graph(sheet.id).formulas.set(keyOf(row, col), formula);
     if (!node) return;
     const seen = new Set<string>();
@@ -177,6 +182,7 @@ export class Calc {
           if (name === "") for (const table of sheet.tables) this.watch(formula, this.graph(sheet.id), table.range);
         },
         call: (name) => {
+          if (name === "SUBTOTAL") formula.sees = true;
           if (VOLATILE.has(name)) formula.volatile = true;
           else if (!seen.has(name)) {
             seen.add(name);
@@ -420,6 +426,10 @@ export class Calc {
       sheetId: (name: string) => ids.get(name.toLowerCase()) ?? null,
       sheetNames: () => book.sheets.map(({ name }) => name),
       formula: (id: number, row: number, col: number) => cellAt(sheetOf(draft.book, id), row, col)?.f,
+      hidden: (id: number, row: number, byHand: boolean) => {
+        const sheet = sheetOf(draft.book, id);
+        return sheet.rows.get(row)?.hidden === true && (byHand || filteredIn(sheet)?.(row) === true);
+      },
       size: (id: number, row: number, col: number) => cellAt(sheetOf(draft.book, id), row, col)?.size,
       library: (name: string) => {
         if (this.library) return inLibrary(this.library, name);
