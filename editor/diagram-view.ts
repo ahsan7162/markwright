@@ -3,6 +3,7 @@
 import type { Editor } from "@tiptap/core";
 import { ReactRenderer } from "@tiptap/react";
 import { MermaidPreview } from "./CodeBlockView";
+import { iconMarkup } from "./icons";
 
 const [MIN, MAX] = [0.1, 16];
 const ROOM = 48;
@@ -54,19 +55,20 @@ export function openDiagram(editor: Editor, source: string, home: Element) {
     touched = true;
     show(zoomAt(spot, by, x, y));
   };
-  const button = (label: string, title: string, run: () => void) => {
+  const button = (shown: string, title: string, run: () => void) => {
     const made = document.createElement("button");
     made.type = "button";
-    made.textContent = label;
+    made.className = "bbmd-tool";
+    made.innerHTML = shown;
     made.title = title;
     made.setAttribute("aria-label", title);
     made.addEventListener("click", run);
     bar.append(made);
   };
-  button("−", "Zoom out (−)", () => zoom(1 / 1.4));
-  button("+", "Zoom in (+)", () => zoom(1.4));
+  button(iconMarkup("minus"), "Zoom out (−)", () => zoom(1 / 1.4));
+  button(iconMarkup("plus"), "Zoom in (+)", () => zoom(1.4));
   button("Fit", "Show all of it (0)", all);
-  button("✕", "Close (Esc)", () => dialog.close());
+  button(iconMarkup("close"), "Close (Esc)", () => dialog.close());
 
   dialog.addEventListener("keydown", (event) => {
     event.stopPropagation();

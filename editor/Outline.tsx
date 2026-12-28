@@ -1,8 +1,9 @@
 // The headings of the document, beside it: where you are, a way to each, and to move a section with all in it.
 import type { Editor } from "@tiptap/core";
-import { useEffect, useRef, useState, type DragEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type DragEvent } from "react";
 import { blockStep, moveRange } from "./blocks";
 import { scrollerOf } from "./hold-caret";
+import { Icon } from "./icons";
 import { sectionsOf, type Section } from "./sections";
 
 /** Not at each letter. */
@@ -21,6 +22,7 @@ export function Outline(props: { editor: Editor; floating: boolean; top: number;
   const [drop, setDrop] = useState<number | null>(null);
   const dragged = useRef<Section | null>(null);
   const list = useRef<HTMLElement>(null);
+  const mark = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -39,10 +41,11 @@ export function Outline(props: { editor: Editor; floating: boolean; top: number;
         if (shown && shown.top <= (list.current?.parentElement?.getBoundingClientRect().top ?? 0) + 24) low = middle + 1;
         else high = middle;
       }
-      // At the end of the page, the one gone to can't come to the top. The caret is in it.
+      // At the start, the first one is below the space above the text. At the end, the one gone to can't come to the top: the caret is in it.
       const page = scrollerOf(editor.view.dom);
       const isEnd = page && page.scrollTop + page.clientHeight >= page.scrollHeight - 2;
-      setHere(Math.max(low, isEnd ? now.filter(({ at }) => at < editor.state.selection.from).length : 0) - 1);
+      const isStart = page && page.scrollTop < 2;
+      setHere(Math.max(low, isStart ? 1 : 0, isEnd ? now.filter(({ at }) => at < editor.state.selection.from).length : 0) - 1);
     };
     const soon = () => void (frame ||= requestAnimationFrame(look));
     const read = () => {
@@ -66,6 +69,12 @@ export function Outline(props: { editor: Editor; floating: boolean; top: number;
   useEffect(() => {
     list.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
   }, [here]);
+  useLayoutEffect(() => {
+    const at = list.current!.querySelector<HTMLElement>("[aria-current]");
+    const { style } = mark.current!;
+    style.opacity = at ? "1" : "0";
+    if (at) [style.translate, style.height] = [`0 ${at.offsetTop}px`, `${at.offsetHeight}px`];
+  }, [here, sections]);
 
   const go = ({ at }: Section) => {
     editor.chain().setTextSelection(at + 1).run();
@@ -93,10 +102,11 @@ export function Outline(props: { editor: Editor; floating: boolean; top: number;
 
   return (
     <nav ref={list} aria-label="Outline" className="bbmd-outline" data-floating={props.floating || undefined} style={{ maxHeight: `calc(100vh - ${props.top + 40}px)` }}>
-      <div className="flex items-center justify-between px-2 pb-1 text-xs text-muted-foreground">
+      <span ref={mark} aria-hidden className="bbmd-outline-mark" />
+      <div className="bbmd-outline-head">
         Outline
-        <button type="button" aria-label="Close the outline" className="rounded px-1 hover:bg-state-hover" onClick={props.onClose}>
-          ×
+        <button type="button" aria-label="Close the outline" title="Close the outline" className="bbmd-tool bbmd-square" onClick={props.onClose}>
+          <Icon name="close" />
         </button>
       </div>
       {sections.length ? null : <p className="px-2 text-xs text-muted-foreground">No headings yet.</p>}

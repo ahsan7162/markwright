@@ -11,6 +11,7 @@ import type { NodeView, ViewMutationRecord } from "@tiptap/pm/view";
 import { ReactRenderer } from "@tiptap/react";
 import { openDiagram } from "./diagram-view";
 import { guessLanguage } from "./guess-language";
+import { iconMarkup } from "./icons";
 import { treeOf } from "./tree";
 
 export const LANGUAGES = [
@@ -48,10 +49,10 @@ class CodeBlockNodeView implements NodeView {
   readonly dom = element("div", { class: "bbmd-code" });
   readonly contentDOM = element("code");
   private readonly bar = element("div", { class: "bbmd-code-bar", contenteditable: "false" });
-  private readonly picker = element("select", { "aria-label": "Code language" });
+  private readonly picker = element("select", { "aria-label": "Code language", class: "bbmd-picker" });
   private readonly toggle = element("button", { type: "button", class: "bbmd-diagram-edit" });
-  private readonly full = element("button", { type: "button", title: "Full screen", "aria-label": "Show the diagram full screen" }, "⤢");
-  private readonly copy = element("button", { type: "button" }, "Copy");
+  private readonly full = element("button", { type: "button", title: "Full screen", "aria-label": "Show the diagram full screen" });
+  private readonly copy = element("button", { type: "button", class: "bbmd-copy" }, "Copy");
   private readonly pre = element("pre");
   private readonly diagramBox = element("div", { class: "bbmd-diagram", contenteditable: "false" });
   private diagram: ReactRenderer | null = null;
@@ -168,6 +169,7 @@ class CodeBlockNodeView implements NodeView {
         this.diagram = new ReactRenderer(MermaidPreview, { editor: this.editor, props: { source } });
         this.diagramBox.append(this.diagram.element);
         this.dom.append(this.diagramBox);
+        this.full.innerHTML = iconMarkup("full");
         this.toggle.after(this.full);
       } else this.diagram.updateProps({ source });
     } else if (this.diagram) {

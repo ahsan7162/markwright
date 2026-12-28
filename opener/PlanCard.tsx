@@ -91,7 +91,7 @@ export function PlanCard({ attributes, message }: PluginMessageDirectiveProps) {
       <span className="min-w-0 break-words">
         <span className="font-medium text-foreground">{path ?? "Document"}</span>: {text}
       </span>
-      <button type="button" className="rounded border border-border px-2 py-0.5 hover:bg-state-hover" onClick={onClick}>
+      <button type="button" className="bbmd-tool bbmd-lined" onClick={onClick}>
         {label}
       </button>
     </div>

@@ -85,6 +85,7 @@ export const ICONS = {
   "delete-column": `${box(5.5, 1.75, 5, 8)}M6.5 11.75l3 2.75M9.5 11.75l-3 2.75`,
   // Everywhere
   plus: "M8 3v10M3 8h10",
+  minus: "M3 8h10",
   more: `${dot(3.5, 8)}${dot(8, 8)}${dot(12.5, 8)}`,
   changes: "M8 2.5v7M4.5 6h7M4.5 13h7",
   outline: `M2.5 3.5h5M5.5 8h8M5.5 12.5h8M2.5 6v5a1.5 1.5 0 0 0 1.5 1.5M2.5 8h1`,

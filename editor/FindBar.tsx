@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { useEditorState } from "@tiptap/react";
+import { Icon } from "./icons";
 import { endFind, find, foundIn, goToMatch, replaceAll, replaceMatch } from "./find";
 
 /** A new one each time the user asks for the bar. `text`: what was selected, to look for. */
@@ -11,8 +12,9 @@ export interface Finding {
   text: string;
 }
 
-const button = "rounded px-1.5 py-0.5 text-sm text-muted-foreground hover:bg-state-hover hover:text-foreground disabled:opacity-40 aria-pressed:bg-state-active aria-pressed:text-foreground";
-const field = "h-7 min-w-24 flex-1 rounded border border-border bg-transparent px-2 text-sm";
+const button = "bbmd-tool";
+const square = `${button} bbmd-square`;
+const field = "bbmd-field min-w-24 flex-1";
 
 /** Always there, hidden while closed: on a long page, every element added or removed makes bb restyle the whole page. */
 export function FindBar({ editor, finding, onFinding }: { editor: Editor; finding: Finding | null; onFinding(finding: Finding | null): void }) {
@@ -65,7 +67,7 @@ export function FindBar({ editor, finding, onFinding }: { editor: Editor; findin
       role="search"
       aria-label="Find in this document"
       hidden={!open}
-      className="border-b border-border px-3 py-1.5"
+      className="bbmd-find"
       onKeyDown={(event) => {
         if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
         event.preventDefault();
@@ -73,27 +75,27 @@ export function FindBar({ editor, finding, onFinding }: { editor: Editor; findin
       }}
     >
       <div className="flex flex-wrap items-center gap-1">
-        <button type="button" className={button} aria-expanded={finding?.replace ?? false} title="Show or hide Replace" aria-label="Replace" onClick={() => onFinding({ replace: !finding?.replace, text: "" })}>
-          {finding?.replace ? "▾" : "▸"}
+        <button type="button" className={`${square} bbmd-turns`} aria-expanded={finding?.replace ?? false} title="Show or hide Replace" aria-label="Replace" onClick={() => onFinding({ replace: !finding?.replace, text: "" })}>
+          <Icon name="chevron" />
         </button>
         <input ref={input} aria-label="Find" placeholder="Find" spellCheck={false} value={text} onChange={(event) => setText(event.target.value)} onKeyDown={onEnter((event) => go(event.shiftKey ? -1 : 1))} className={field} />
-        <button type="button" className={button} aria-pressed={matchCase} title="Match case" aria-label="Match case" onClick={() => setMatchCase(!matchCase)}>
+        <button type="button" className={square} aria-pressed={matchCase} title="Match case" aria-label="Match case" onClick={() => setMatchCase(!matchCase)}>
           Aa
         </button>
         <span aria-live="polite" className="min-w-16 text-center text-xs text-muted-foreground">
           {did?.doc === editor.state.doc ? did.text : !text ? "" : total ? `${now + 1} of ${total}` : "No results"}
         </span>
-        <button type="button" className={button} disabled={!total} title="Previous (⇧Enter)" aria-label="Previous match" onClick={() => go(-1)}>
-          ↑
+        <button type="button" className={square} disabled={!total} title="Previous (⇧Enter)" aria-label="Previous match" onClick={() => go(-1)}>
+          <Icon name="up" />
         </button>
-        <button type="button" className={button} disabled={!total} title="Next (Enter)" aria-label="Next match" onClick={() => go(1)}>
-          ↓
+        <button type="button" className={square} disabled={!total} title="Next (Enter)" aria-label="Next match" onClick={() => go(1)}>
+          <Icon name="down" />
         </button>
-        <button type="button" className={button} title="Close (Esc)" aria-label="Close find" onClick={close}>
-          ✕
+        <button type="button" className={square} title="Close (Esc)" aria-label="Close find" onClick={close}>
+          <Icon name="close" />
         </button>
       </div>
-      <div className="mt-1 flex flex-wrap items-center gap-1 pl-6" hidden={!finding?.replace}>
+      <div className="mt-1.5 flex flex-wrap items-center gap-1 pl-8" hidden={!finding?.replace}>
         <input aria-label="Replace with" placeholder="Replace with" spellCheck={false} value={other} onChange={(event) => setOther(event.target.value)} onKeyDown={onEnter(replace)} className={field} />
         <button type="button" className={button} disabled={!canReplace} title={fixed ? "This part is kept as written. Change it under Source." : "Replace this one (Enter)"} onClick={replace}>
           Replace

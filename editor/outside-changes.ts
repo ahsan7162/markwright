@@ -382,6 +382,7 @@ function widget(view: EditorView, change: Change, kind: Kind, now: boolean): HTM
   box.setAttribute("role", "group");
   const buttons = document.createElement("div");
   buttons.className = "bbmd-change-buttons";
+  buttons.dataset.kind = kind;
   if (kind === "clash") {
     const label = document.createElement("span");
     label.textContent = !change.old.length ? "They removed this" : change.to > change.from ? "Theirs" : "You removed this";

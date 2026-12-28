@@ -47,6 +47,7 @@ async function mount(text = TEXT) {
 
 const picker = (block: HTMLElement) => block.querySelector<HTMLSelectElement>('select[aria-label="Code language"]')!;
 const button = (block: HTMLElement, label: RegExp) => Array.from(block.querySelectorAll("button")).find((entry) => label.test(entry.textContent ?? "") && !entry.hidden);
+const FULL = '[aria-label="Show the diagram full screen"]';
 const diagrams = (root: HTMLElement) => Array.from(root.querySelectorAll<HTMLElement>('[data-testid="bb-markdown"]'));
 
 /** Position of the end of the code in the code block whose text starts with `prefix`. */
@@ -214,13 +215,13 @@ describe("code block view", () => {
     HTMLDialogElement.prototype.showModal = function () { this.open = true; };
     HTMLDialogElement.prototype.close = function () { this.dispatchEvent(new Event("close")); };
     const { blocks, editor } = await mount();
-    await act(async () => void fireEvent.click(button(blocks()[CODE_BLOCKS]!, /^⤢$/)!));
+    await act(async () => void fireEvent.click(blocks()[CODE_BLOCKS]!.querySelector(FULL)!));
     const dialog = document.querySelector<HTMLElement>("dialog.bbmd-full")!;
     expect(editor.view.dom.contains(dialog)).toBe(false);
     expect(diagrams(dialog).map((entry) => entry.textContent)).toEqual([mermaidFence(DIAGRAM)]);
-    act(() => fireEvent.click(button(dialog, /^✕$/)!));
+    act(() => fireEvent.click(dialog.querySelector('[aria-label^="Close"]')!));
     expect(document.querySelector("dialog")).toBeNull();
-    expect(button(blocks()[0]!, /^⤢$/)).toBeUndefined();
+    expect(blocks()[0]!.querySelector(FULL)).toBeNull();
     vi.unstubAllGlobals();
   });
 

@@ -117,7 +117,7 @@
 [data-kind="restored"] .bbmd-dot { --bbmd-tone: #a371f7; }
 .bbmd-history li > button:is(:hover, [aria-pressed="true"]) > .bbmd-dot { scale: calc(1 + 0.12 * var(--bbmd-move)); }
 @container bbmd-panel (max-width: 660px) { .bbmd-wide { display: none; } }
-@container bbmd-panel (max-width: 490px) { .bbmd-panel-head > .bbmd-segments { order: 1; width: 100%; } .bbmd-panel-head > .bbmd-segments > button { flex: 1; padding: 0 4px; } }
+@container bbmd-panel (max-width: 490px) { .bbmd-panel-head > .bbmd-segments { order: 1; width: 100%; } .bbmd-panel-head > .bbmd-segments > button { flex: auto; padding: 0 4px; } }
 @container bbmd-panel (min-width: 820px) {
   .bbmd-history { display: grid; grid-template-columns: 290px 1fr; }
   .bbmd-history > ul { max-height: calc(46vh - 48px); border: 0; border-right: 1px solid var(--border); }
@@ -138,6 +138,17 @@
 }
 .bbmd-popped { animation: bbmd-pop var(--bbmd-panel) var(--bbmd-spring); }
 
+/* An arrow that points right while closed, and down while open. */
+.bbmd-turns > .bbmd-icon { rotate: -90deg; }
+.bbmd-turns[aria-expanded="true"] > .bbmd-icon { rotate: 0deg; }
+/* The same pictures where there can be hundreds: no elements for them. */
+.bbmd-copy::before, .bbmd-change-buttons button::before { content: ""; flex: none; width: 13px; height: 13px; background: currentColor; -webkit-mask: var(--bbmd-picture) center / contain no-repeat; mask: var(--bbmd-picture) center / contain no-repeat; }
+.bbmd-copy { --bbmd-picture: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 5.5h5A1.5 1.5 0 0 1 13.5 7v5a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 12V7A1.5 1.5 0 0 1 7 5.5zM10.5 5.5V4A1.5 1.5 0 0 0 9 2.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5'/%3E%3C/svg%3E"); }
+.bbmd-change-buttons button { --bbmd-picture: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8.5l3.25 3.25L13 5'/%3E%3C/svg%3E"); }
+.bbmd-change-buttons button:last-child { --bbmd-picture: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 3 2.5 6l3 3M2.5 6h7a3.75 3.75 0 0 1 0 7.5H6'/%3E%3C/svg%3E"); }
+.bbmd-change-buttons[data-kind="clash"] button:last-child { --bbmd-picture: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 3v10M4 9l4 4 4-4'/%3E%3C/svg%3E"); }
+.bbmd-change-buttons[data-kind="suggested"] button:last-child { --bbmd-picture: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 4l8 8M12 4l-8 8'/%3E%3C/svg%3E"); }
+
 /* A button in a bar, a menu or a panel: a picture, words or both. */
 .bbmd-tool { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; min-width: 28px; padding: 0 9px; border-radius: 7px; color: var(--muted-foreground); font: 500 12.5px/1 var(--font-sans, system-ui, sans-serif); white-space: nowrap; cursor: pointer; }
 .bbmd-app .bbmd-tool { transition: background-color var(--bbmd-fast), color var(--bbmd-fast), scale var(--bbmd-fast) var(--bbmd-ease); }
@@ -152,6 +163,12 @@ span + .bbmd-go { width: 12px; height: 12px; opacity: 0.6; }
 .bbmd-tool.bbmd-main:hover:not(:disabled) { background: color-mix(in srgb, var(--primary) 88%, var(--foreground)); color: var(--primary-foreground); }
 .bbmd-tool.bbmd-danger:hover:not(:disabled) { background: color-mix(in srgb, var(--destructive, #f85149) 14%, transparent); color: var(--destructive, #f85149); }
 .bbmd-divider { flex: none; width: 1px; height: 16px; margin: 0 4px; background: var(--border); }
+.bbmd-find, .bbmd-sections { padding: 8px 12px; border-bottom: 1px solid var(--border); font-size: 13px; }
+.bbmd-find .bbmd-field { height: 30px; }
+.bbmd-sections strong { font-weight: 600; }
+.bbmd-section-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; padding-right: 10px; border-radius: 7px; text-align: left; }
+.bbmd-section-row:hover:enabled { background: var(--state-hover, var(--muted)); }
+.bbmd-section-row:disabled { opacity: 0.5; }
 .bbmd-field { padding: 5px 9px; border: 1px solid var(--border); border-radius: 7px; background: transparent; font-size: 13px; line-height: 1.5; outline: none; transition: border-color var(--bbmd-fast), box-shadow var(--bbmd-fast); }
 .bbmd-field:focus { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent); }
 [aria-expanded="true"] > .bbmd-icon.bbmd-plus { rotate: calc(45deg * var(--bbmd-move)); }
@@ -411,7 +428,7 @@ span + .bbmd-go { width: 12px; height: 12px; opacity: 0.6; }
 }
 .bbmd-html { position: relative; margin: 0.75em 0; }
 .bbmd-html > pre { margin: 0; }
-.bbmd-html > button { position: absolute; top: 4px; right: 4px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--background); color: var(--muted-foreground); font-size: 11px; line-height: 20px; opacity: 0; }
+.bbmd-html > button { position: absolute; top: 4px; right: 4px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--background); color: var(--muted-foreground); font: 500 12px/24px var(--font-sans, system-ui, sans-serif); opacity: 0; }
 .bbmd-html:hover > button, .bbmd-html > button:is(:focus-visible, [aria-expanded="true"]) { opacity: 1; }
 .bbmd-html > iframe { display: block; width: 100%; height: 180px; min-height: 60px; margin-top: 4px; border: 1px solid var(--border); border-radius: 6px; resize: vertical; }
 .bbmd-html.ProseMirror-selectednode > pre { outline: 2px solid var(--primary); }
@@ -464,9 +481,13 @@ span + .bbmd-go { width: 12px; height: 12px; opacity: 0.6; }
 .bbmd-fold { font-size: 12px; }
 .bbmd-prose > :is(h1, h2, h3, h4, h5, h6) { scroll-margin-top: calc(var(--bbmd-top, 45px) + 16px); }
 .bbmd-outline-place { position: sticky; height: 0; z-index: 15; }
-.bbmd-outline { position: absolute; right: 8px; top: 8px; width: 208px; overflow-y: auto; padding: 6px 4px; border-radius: 8px; }
+.bbmd-outline { position: absolute; right: 8px; top: 8px; width: 208px; overflow-y: auto; padding: 6px 4px; border-radius: 12px; }
 .bbmd-outline[data-floating] { border: 1px solid var(--border); background: var(--background); box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }
-.bbmd-outline > button { position: relative; display: block; width: 100%; padding: 3px 8px; border-radius: 4px; font-size: 12.5px; line-height: 1.4; text-align: left; color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bbmd-outline-head { display: flex; align-items: center; justify-content: space-between; padding: 0 2px 4px 8px; font-size: 12px; font-weight: 600; color: var(--muted-foreground); }
+/* It glides to where you are. */
+.bbmd-outline-mark { position: absolute; top: 0; left: 4px; right: 4px; border-radius: 7px; background: color-mix(in srgb, var(--primary) 12%, transparent); box-shadow: inset 2px 0 color-mix(in srgb, var(--primary) 75%, var(--foreground)); transition: translate var(--bbmd-panel) var(--bbmd-ease), height var(--bbmd-panel) var(--bbmd-ease), opacity var(--bbmd-fast); }
+@media (prefers-reduced-motion: reduce) { .bbmd-outline-mark, .bbmd-turns > .bbmd-icon { transition: none; } }
+.bbmd-outline > button { transition: color var(--bbmd-fast), background-color var(--bbmd-fast); position: relative; display: block; width: 100%; padding: 5px 8px; border-radius: 7px; font-size: 12.5px; line-height: 1.4; text-align: left; color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bbmd-outline > button:hover { background: var(--muted); color: var(--foreground); }
 .bbmd-outline > button[aria-current] { color: var(--foreground); font-weight: 600; }
 .bbmd-outline > button[data-drop="before"] { box-shadow: inset 0 2px #388bfd; }
@@ -547,14 +568,12 @@ span + .bbmd-go { width: 12px; height: 12px; opacity: 0.6; }
   transition: opacity 0.15s;
 }
 .bbmd-code:hover .bbmd-code-bar, .bbmd-code:focus-within .bbmd-code-bar { opacity: 1; }
-.bbmd-code-bar select, .bbmd-code-bar button {
-  font: 12px var(--font-sans);
-  color: var(--muted-foreground);
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 1px 6px;
-}
+.bbmd-code-bar { gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 9px; background: var(--card); }
+.bbmd-code-bar :is(select, button) { display: inline-flex; align-items: center; gap: 5px; height: 24px; min-height: 0; padding: 0 7px; border: 0; border-radius: 6px; background: transparent; color: var(--muted-foreground); font: 500 12px var(--font-sans, system-ui, sans-serif); cursor: pointer; transition: background-color var(--bbmd-fast), color var(--bbmd-fast); }
+.bbmd-code-bar :is(select, button):hover { background: var(--state-hover, var(--muted)); color: var(--foreground); }
+.bbmd-code-bar [hidden] { display: none; }
+.bbmd-code-bar .bbmd-icon { width: 13px; height: 13px; }
+.bbmd-copy:has(.bbmd-tick)::before { display: none; }
 /* A long block shows its first 20 lines, but all while something in it is found or changed. */
 .bbmd-code-folded:not(.bbmd-found-in, .bbmd-new, .bbmd-mine, .bbmd-old) > pre {
   max-height: calc(20 * 1.55em + 0.8em);
@@ -563,8 +582,8 @@ span + .bbmd-go { width: 12px; height: 12px; opacity: 0.6; }
   mask-image: linear-gradient(#000 calc(100% - 4em), transparent);
 }
 .bbmd-code-folded:is(.bbmd-found-in, .bbmd-new, .bbmd-mine, .bbmd-old) > .bbmd-code-fold { display: none; }
-.bbmd-code-fold { display: block; margin: 4px auto 0; padding: 2px 10px; font: 12px var(--font-sans); color: var(--muted-foreground); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
-.bbmd-code-fold:hover { color: var(--foreground); }
+.bbmd-code-fold { display: block; margin: 6px auto 0; padding: 0 12px; font: 500 12px/26px var(--font-sans, system-ui, sans-serif); color: var(--muted-foreground); border: 1px solid var(--border); border-radius: 13px; cursor: pointer; transition: color var(--bbmd-fast), background-color var(--bbmd-fast); }
+.bbmd-code-fold:hover { color: var(--foreground); background: var(--state-hover, var(--muted)); }
 
 /* A Mermaid diagram replaces its source until "Edit diagram"; a read-only editor always shows the source. */
 .bbmd-code.bbmd-code-diagram > pre { display: none; }
@@ -577,8 +596,6 @@ span + .bbmd-go { width: 12px; height: 12px; opacity: 0.6; }
 .bbmd-full-stage:active { cursor: grabbing; }
 .bbmd-full-stage > * { position: absolute; top: 0; left: 0; width: max-content; min-width: min(900px, 90vw); transform-origin: 0 0; }
 .bbmd-full-bar { position: absolute; top: 12px; right: 12px; display: flex; gap: 4px; padding: 4px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); }
-.bbmd-full-bar button { min-width: 30px; height: 28px; padding: 0 8px; border-radius: 6px; font: 14px var(--font-sans, system-ui, sans-serif); cursor: pointer; }
-.bbmd-full-bar button:hover { background: var(--state-hover, var(--muted)); }
 .bbmd-diagram-error { font-size: 12px; color: var(--destructive, #f85149); margin-top: 0.4em; }
 
 /* Highlight.js tokens on bb's palette-neutral colors */
@@ -668,7 +685,7 @@ span + .bbmd-go { width: 12px; height: 12px; opacity: 0.6; }
 }
 .bbmd-gutter:hover { background: var(--muted); color: var(--foreground); }
 .bbmd-gutter[hidden], .bbmd-task[hidden] { display: none; }
-.bbmd-handle { cursor: grab; touch-action: none; user-select: none; font-size: 14px; }
+.bbmd-handle { cursor: grab; touch-action: none; user-select: none; }
 .bbmd-handle:active { cursor: grabbing; }
 /* The block it has, and where that would go. */
 .bbmd-held { position: absolute; border-radius: 4px; background: color-mix(in srgb, #388bfd 14%, transparent); pointer-events: none; }
@@ -757,18 +774,12 @@ ol > li > .bbmd-by-outside { box-shadow: -1px 0 0 var(--bbmd-beside, var(--backg
 .bbmd-other > * { margin: 0; }
 .bbmd-other > li { list-style: none; }
 .bbmd-other + .bbmd-change-buttons { top: -0.9em; }
-.bbmd-change-buttons { position: absolute; z-index: 5; top: -0.6em; right: 0; display: flex; gap: 2px; }
-.bbmd-change-buttons button, .bbmd-change-buttons span {
-  font: 500 11px/1.5 var(--font-sans, system-ui, sans-serif);
-  color: var(--foreground);
-  background: var(--background);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 0 6px;
-  cursor: pointer;
-}
-.bbmd-change-buttons span { color: var(--muted-foreground); border-color: transparent; cursor: default; }
+.bbmd-change-buttons { position: absolute; z-index: 5; top: -0.6em; right: 0; display: flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 9px; background: var(--background); box-shadow: 0 2px 8px rgb(0 0 0 / 0.12); }
+.bbmd-change-buttons :is(button, span) { display: flex; align-items: center; gap: 5px; padding: 0 8px; border-radius: 6px; color: var(--muted-foreground); font: 500 12px/22px var(--font-sans, system-ui, sans-serif); }
+.bbmd-change-buttons button { color: var(--foreground); cursor: pointer; transition: background-color var(--bbmd-fast), color var(--bbmd-fast); }
 .bbmd-change-buttons button:hover { background: var(--state-hover, var(--muted)); }
+.bbmd-change-buttons button:first-of-type { color: color-mix(in srgb, #3fb950 65%, var(--foreground)); }
+.bbmd-change-buttons button:first-of-type:hover { background: color-mix(in srgb, #3fb950 16%, transparent); }
 /* What floats at the bottom: the tools of a table, and the changes that wait. */
 .bbmd-bottom { position: sticky; bottom: 14px; z-index: 20; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
 .bbmd-dock {

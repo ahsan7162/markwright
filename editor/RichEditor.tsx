@@ -1350,7 +1350,7 @@ export function RichEditor(props: RichEditorProps) {
           setMenu({ kind: "insert", at: gutter.after, anchor: { x: gutter.left + 22, y: gutter.top + 28 } });
         }}
       >
-        +
+        <Icon name="plus" />
       </button>
 
       <button
@@ -1367,12 +1367,12 @@ export function RichEditor(props: RichEditorProps) {
         onPointerDown={pressHandle}
         onClick={openBlockMenu}
       >
-        ⠿
+        <Icon name="grip" />
       </button>
       <button
         ref={foldButton}
         type="button"
-        className="bbmd-gutter bbmd-fold"
+        className="bbmd-gutter bbmd-fold bbmd-turns"
         hidden={fold === null || !!menu || !!held || unsafe}
         aria-expanded={fold === null ? undefined : !fold}
         onMouseLeave={(event) => leaveGutter(event.relatedTarget)}
@@ -1385,7 +1385,7 @@ export function RichEditor(props: RichEditorProps) {
           setGutter({ ...gutter! });
         }}
       >
-        {fold ? "▸" : "▾"}
+        <Icon name="chevron" />
       </button>
       <button
         ref={gitButton}
@@ -1400,7 +1400,7 @@ export function RichEditor(props: RichEditorProps) {
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => gitChange && openCommitted(gitChange)}
       >
-        ±
+        <Icon name="changes" />
       </button>
       <div className="bbmd-held" hidden={!held} style={held ?? undefined} />
       <div className="bbmd-drop" hidden={!drop} style={drop ?? undefined} />
@@ -1418,7 +1418,7 @@ export function RichEditor(props: RichEditorProps) {
         onClick={() => void startTask()}
       >
         <span aria-live="polite">{task?.state ? TASK_TEXT[task.state] : "Send to agent"}</span>
-        <span aria-hidden="true">➤</span>
+        <Icon name="send" />
       </button>
 
       {/* Below the text, so the page doesn't move when one comes. */}

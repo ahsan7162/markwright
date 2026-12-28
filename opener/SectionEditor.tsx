@@ -31,20 +31,20 @@ export function SectionList(props: { text: string; mdx: boolean; mountId: number
     else setProblem(`“${section.title}” can't be opened by itself. Edit it in the source.`);
   };
   return (
-    <section aria-label="Sections of this file" className="border-b border-border px-4 py-2 text-sm">
+    <section aria-label="Sections of this file" className="bbmd-sections">
       <div className="flex flex-wrap items-center gap-2">
-        <span>Edit one section:</span>
+        <strong>Edit one section</strong>
         <input
           type="search"
           aria-label="Find a section"
           placeholder={`Find in ${sections.length} headings`}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          className="min-w-40 flex-1 rounded border border-border bg-transparent px-2 py-0.5 text-sm outline-none focus:border-ring"
+          className="bbmd-field min-w-40 flex-1"
         />
       </div>
       {problem ? <p role="alert" className="pt-1 text-xs text-destructive">{problem}</p> : null}
-      <div className="mt-1 max-h-[35vh] overflow-y-auto">
+      <div className="mt-2 max-h-[35vh] overflow-y-auto">
         {found.slice(0, MOST).map((section) => (
           <button
             key={section.from}
@@ -53,7 +53,7 @@ export function SectionList(props: { text: string; mdx: boolean; mountId: number
             title={fits(section) ? "Edit this section" : "Over 4 MB, too. Choose a part of it."}
             onClick={() => choose(section)}
             style={{ paddingLeft: 8 + Math.max(0, section.level - top) * 14 }}
-            className="flex w-full items-baseline gap-2 rounded py-0.5 pr-2 text-left hover:bg-state-hover disabled:opacity-50"
+            className="bbmd-section-row"
           >
             <span className="min-w-0 flex-1 truncate">{section.title}</span>
             <span className="shrink-0 text-xs text-muted-foreground">{sizeOf(section)}</span>
