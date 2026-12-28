@@ -145,11 +145,13 @@ export function FindReplace(props: { open: boolean; focus: number; found: FindSt
         ) : null}
         <input ref={input} aria-label="Find" placeholder={props.placeholder ?? "Find"} spellCheck={false} value={text} onChange={(event) => setText(event.target.value)} onKeyDown={onEnter((event) => props.onGo(event.shiftKey ? -1 : 1))} className="bbmd-field min-w-24 flex-1" />
         <HowToFind how={how} onHow={setHow} />
-        <span aria-live="polite" className="min-w-16 text-center text-xs text-muted-foreground">{!text ? "" : bad ? "Not a pattern" : props.problem ? props.problem : found.total ? `${(found.at + 1).toLocaleString()} of ${found.total.toLocaleString()}` : "No results"}</span>
-        <button type="button" className={square} disabled={!found.total} title="Previous (⇧Enter, ⇧⌘G)" aria-label="Previous match" onClick={() => props.onGo(-1)}><Icon name="up" /></button>
-        <button type="button" className={square} disabled={!found.total} title="Next (Enter, ⌘G)" aria-label="Next match" onClick={() => props.onGo(1)}><Icon name="down" /></button>
-        {props.extra}
-        <button type="button" className={square} title="Close (Esc)" aria-label="Close find" onClick={props.onClose}><Icon name="close" /></button>
+        <span className="ml-auto flex items-center gap-1">
+          <span aria-live="polite" className="min-w-16 text-center text-xs text-muted-foreground">{!text ? "" : bad ? "Not a pattern" : props.problem ? props.problem : found.total ? `${(found.at + 1).toLocaleString()} of ${found.total.toLocaleString()}` : "No results"}</span>
+          <button type="button" className={square} disabled={!found.total} title="Previous (⇧Enter, ⇧⌘G)" aria-label="Previous match" onClick={() => props.onGo(-1)}><Icon name="up" /></button>
+          <button type="button" className={square} disabled={!found.total} title="Next (Enter, ⌘G)" aria-label="Next match" onClick={() => props.onGo(1)}><Icon name="down" /></button>
+          {props.extra}
+          <button type="button" className={square} title="Close (Esc)" aria-label="Close find" onClick={props.onClose}><Icon name="close" /></button>
+        </span>
       </div>
       {props.onReplace ? (
         <div className="mt-1.5 flex flex-wrap items-center gap-1 pl-8" hidden={!replacing}>
