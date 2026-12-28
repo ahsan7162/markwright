@@ -108,3 +108,17 @@
 .bbmd-finder-list > [aria-disabled] { opacity: 0.45; cursor: default; }
 .bbmd-finder-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .bbmd-finder-name em { margin-left: 8px; color: var(--muted-foreground); font-weight: 400; font-style: normal; font-size: 12px; }
+
+/* Only the lines that Find found (kit/Matching.tsx), and what waits below while a log is followed. */
+.bbmd-pane-body { position: relative; }
+.bbmd-matching { display: flex; flex-direction: column; height: 100%; }
+.bbmd-matching > p { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 8px 4px 16px; border-bottom: 1px solid var(--border); color: var(--muted-foreground); font: 12px var(--font-sans, system-ui, sans-serif); }
+.bbmd-matching-lines { flex: 1; min-height: 0; overflow: auto; outline: none; font: 13px/24px var(--font-mono, ui-monospace, monospace); }
+.bbmd-matching-lines [role="option"] { position: absolute; left: 0; min-width: 100%; height: 24px; padding-right: 24px; white-space: pre; cursor: pointer; }
+.bbmd-matching-lines [role="option"]:hover { background: var(--state-hover, var(--muted)); }
+.bbmd-matching-lines:focus-visible [aria-selected="true"] { background: color-mix(in srgb, var(--primary) 14%, transparent); }
+.bbmd-matching-lines [data-near] { opacity: 0.55; }
+.bbmd-matching-lines small { position: absolute; left: 0; color: var(--muted-foreground); font: inherit; text-align: right; opacity: 0.6; }
+.bbmd-new-lines { position: absolute; bottom: 14px; left: 50%; translate: -50% 0; z-index: 2; padding: 5px 14px; border: 1px solid var(--border); border-radius: 99px; background: var(--popover, var(--card)); box-shadow: 0 4px 16px rgb(0 0 0 / 0.2); font: 600 12px var(--font-sans, system-ui, sans-serif); }
+.bbmd-status-bar .bbmd-level-error { color: var(--destructive, #f85149); font-weight: 600; }
+.bbmd-status-bar .bbmd-level-warning { color: #bf8700; font-weight: 600; }
