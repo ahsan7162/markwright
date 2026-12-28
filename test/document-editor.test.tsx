@@ -1,0 +1,69 @@
+// A Word file in its window: opened, edited, saved, and changed by another program.
+import { readFileSync } from "node:fs";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
+import type { Editor } from "@tiptap/core";
+import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { toText } from "../files/document/text";
+import { OfficePackage, toBase64 } from "../files/office/package";
+import { AUTOSAVE_MS } from "../opener/document-session";
+
+afterEach(cleanup);
+Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL() {} });
+Object.assign(Range.prototype, { getClientRects: () => [new DOMRect()], getBoundingClientRect: () => new DOMRect() });
+Element.prototype.scrollIntoView = () => {};
+const RICH = toBase64(readFileSync("test/office/word-rich.docx"));
+
+async function open(first: string) {
+  const disk = { content: first, sha: 1 };
+  const read = vi.fn(async () => ({ content: disk.content, contentEncoding: "base64" as const, sha256: `sha_${disk.sha}`, sizeBytes: 1, path: "a.docx" }));
+  const write = vi.fn(async ({ content }: { content: string }) => {
+    Object.assign(disk, { content, sha: disk.sha + 1 });
+    return { outcome: "written" as const, sha256: `sha_${disk.sha}`, sizeBytes: 1 };
+  });
+  const app = await loadPluginApp(() => import("../app"));
+  const registration = app.fileOpeners.find(({ id }) => id === "files")!;
+  const sdk = { environments: { get: async () => ({ id: "env_1", hostId: "host_1", path: "/repo" }) }, files: { read, write } };
+  const view = renderSlot(registration, { path: "a.docx", source: { kind: "workspace", environmentId: "env_1", threadId: null, projectId: null }, Original: () => <div>BB PREVIEW</div>, experimental_lineRange: null }, { sdk: sdk as never });
+  return { view, disk, write };
+}
+const editorIn = (page: HTMLElement) => (page as HTMLElement & { editor: Editor }).editor;
+
+describe("a Word file", () => {
+  it("opens, and saves only what was typed", async () => {
+    const { view, disk, write } = await open(RICH);
+    const page = await view.findByRole("textbox", { name: "Document" }, { timeout: 5000 });
+    expect(await view.findByText("86 words")).toBeTruthy();
+    expect(view.getByRole("combobox", { name: "Style of the paragraph" })).toBeTruthy();
+    expect(write).not.toHaveBeenCalled();
+    const editor = editorIn(page);
+    act(() => void editor.view.dispatch(editor.state.tr.insertText("My ", editor.state.selection.from)));
+    await waitFor(() => expect(write).toHaveBeenCalled(), { timeout: AUTOSAVE_MS + 3000 });
+    expect(toText(disk.content)).toBe(toText(RICH).replace("Rich document", "My Rich document"));
+    const [before, after] = [new OfficePackage(RICH), new OfficePackage(disk.content)];
+    expect(before.paths().filter((path) => before.text(path) !== after.text(path))).toEqual(["word/document.xml"]);
+  });
+  it("shows its comments and settles its changes", async () => {
+    const { view } = await open(RICH);
+    const page = await view.findByRole("textbox", { name: "Document" });
+    fireEvent.click(view.getByRole("button", { name: "Comments and changes" }));
+    expect(await view.findByText("Please explain.")).toBeTruthy();
+    fireEvent.click(view.getByRole("button", { name: "Reject all" }));
+    expect(page.textContent).not.toContain("A whole new paragraph.");
+    await waitFor(() => expect(view.queryByRole("button", { name: "Reject all" })).toBeNull());
+  });
+  it("shows what another program wrote", async () => {
+    const { view, disk } = await open(RICH);
+    const page = await view.findByRole("textbox", { name: "Document" });
+    const pack = new OfficePackage(RICH);
+    pack.set("word/document.xml", pack.text("word/document.xml").replace("The end.", "The end, by an agent."));
+    Object.assign(disk, { content: pack.save(), sha: 9 });
+    fireEvent.focus(window);
+    await waitFor(() => expect(view.getByRole("textbox", { name: "Document" }).textContent).toContain("The end, by an agent."), { timeout: 5000 });
+    expect(page.isConnected).toBe(false);
+  });
+  it("that is damaged says so", async () => {
+    const { view } = await open(btoa("PK nothing"));
+    expect(await view.findByText(/can't be opened|Couldn't|couldn't|damaged/i)).toBeTruthy();
+  });
+});
