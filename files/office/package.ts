@@ -13,7 +13,8 @@ interface Entry {
   method: number;
   time: number;
   crc: number;
-  packed: Uint8Array;
+  /** Null: not packed yet, which waits for the save. */
+  packed: Uint8Array | null;
   size: number;
   /** Unpacked, once someone asked for it or changed it. */
   bytes?: Uint8Array;
@@ -124,7 +125,7 @@ export class OfficePackage {
     if (!entry) throw new Error(`a part of it is missing: ${path}.`);
     if (!entry.bytes) {
       if (entry.method !== 0 && entry.method !== 8) throw new Error("it is packed in a way Markwright doesn't know.");
-      entry.bytes = entry.method === 0 ? entry.packed : inflateSync(entry.packed, { out: new Uint8Array(entry.size) });
+      entry.bytes = entry.method === 0 ? entry.packed! : inflateSync(entry.packed!, { out: new Uint8Array(entry.size) });
     }
     return entry.bytes;
   }
@@ -149,7 +150,7 @@ export class OfficePackage {
     if (old && old.crc === crc && old.size === bytes.length) return;
     // Pictures are packed already.
     const store = /\.(png|jpe?g|gif|webp|mp4|m4a|mp3|zip)$/i.test(path);
-    this.entries.set(path, { name: encoder.encode(path), flags: 0x0800, method: store ? 0 : 8, time: old?.time ?? 0x00210000, crc, packed: store ? bytes : deflateSync(bytes, { level: 6 }), size: bytes.length, bytes });
+    this.entries.set(path, { name: encoder.encode(path), flags: 0x0800, method: store ? 0 : 8, time: old?.time ?? 0x00210000, crc, packed: store ? bytes : null, size: bytes.length, bytes });
     this.changed = true;
   }
   /** The document of `xml(path)` was changed. */
@@ -168,9 +169,22 @@ export class OfficePackage {
   /** The file as it is now: exactly the one it was made from when nothing is different. */
   save(): string {
     if (!this.changed) return this.original;
+    for (const entry of this.entries.values()) entry.packed ??= deflateSync(entry.bytes!, { level: entry.size > 4_000_000 ? 1 : 6 });
+    return this.zip();
+  }
+  /** The same without holding up the window, for large files. */
+  async saveLater(): Promise<string> {
+    if (!this.changed) return this.original;
+    if (typeof CompressionStream !== "undefined") for (const entry of this.entries.values()) {
+      if (entry.packed || entry.size < 200_000) continue;
+      entry.packed = new Uint8Array(await new Response(new Blob([entry.bytes as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer());
+    }
+    return this.save();
+  }
+  private zip(): string {
     // The list of types comes first, which is where some programs look for it.
     const all = [...this.entries.entries()].sort(([a], [b]) => Number(b === "[Content_Types].xml") - Number(a === "[Content_Types].xml"));
-    const total = all.reduce((sum, [, { name, packed }]) => sum + 76 + 2 * name.length + packed.length, 22);
+    const total = all.reduce((sum, [, { name, packed }]) => sum + 76 + 2 * name.length + packed!.length, 22);
     const out = new Uint8Array(total);
     const view = new DataView(out.buffer);
     let at = 0;
@@ -180,7 +194,7 @@ export class OfficePackage {
       view.setUint16(from + 4, method, true);
       view.setUint32(from + 6, time, true);
       view.setUint32(from + 10, crc, true);
-      view.setUint32(from + 14, packed.length, true);
+      view.setUint32(from + 14, packed!.length, true);
       view.setUint32(from + 18, size, true);
       view.setUint16(from + 22, name.length, true);
     };
@@ -190,8 +204,8 @@ export class OfficePackage {
       view.setUint32(at, 0x04034b50, true);
       head(at + 4, entry);
       out.set(entry.name, at + 30);
-      out.set(entry.packed, at + 30 + entry.name.length);
-      at += 30 + entry.name.length + entry.packed.length;
+      out.set(entry.packed!, at + 30 + entry.name.length);
+      at += 30 + entry.name.length + entry.packed!.length;
     }
     const start = at;
     all.forEach(([, entry], i) => {
