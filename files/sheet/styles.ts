@@ -152,6 +152,8 @@ export class Styles {
     }
     return look;
   }
+  /** Of a part of a text. */
+  fontLook = (element: Element | null): LookChange => this.font(element);
   private fill(element: Element | null, inRule = false): string | null {
     const pattern = kid(element, "patternFill");
     if (pattern) {
