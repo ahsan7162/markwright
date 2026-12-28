@@ -308,7 +308,7 @@ Markwright can read databases on the machine that runs bb only.
   theirs is green below it, each with **Keep mine** and **Use theirs**. Nothing is saved until
   you have chosen for all of them.
 - When it can't merge, a banner offers **Compare**, **Use theirs** or **Keep mine** for the
-  whole file: in **Source**, when you changed the front matter, and for a draft you restore
+  whole file: in **Source**, where you both changed the same lines or lines next to each other, when you changed the front matter, and for a draft you restore
   after the file has changed.
 - If the editor is clean, an agent's change appears in place as soon as it is written,
   without moving your cursor. (On a machine other than the one that runs bb, it can take up to
