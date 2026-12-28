@@ -5,8 +5,9 @@ import type { Entry } from "../kit/popup";
 import { changesIn, clearFormatting, linkRange, paragraphsIn, removeLink, restartList, settleChanges, type Doc } from "./commands";
 import { tableItems } from "./Toolbar";
 
-export function menuAt(doc: Doc, event: MouseEvent, on: { ask(what: "link" | "comment"): void; alt(): void; chat(ask: boolean): void }): Entry[] {
-  const { view, file } = doc;
+interface On { ask(what: "link" | "comment"): void; alt(): void; chat(ask: boolean): void }
+export function menuAt(doc: Doc, event: MouseEvent, on: On): Entry[] {
+  const { view } = doc;
   const place = view.posAtCoords({ left: event.clientX, top: event.clientY });
   const { selection } = view.state;
   const inside = selection.ranges.some(({ $from, $to }) => place && place.pos >= $from.pos && place.pos <= $to.pos);
@@ -14,6 +15,11 @@ export function menuAt(doc: Doc, event: MouseEvent, on: { ask(what: "link" | "co
     const node = place.inside >= 0 ? view.state.doc.nodeAt(place.inside) : null;
     view.dispatch(view.state.tr.setSelection(node?.isAtom && NodeSelection.isSelectable(node) ? NodeSelection.create(view.state.doc, place.inside) : TextSelection.near(view.state.doc.resolve(place.pos))));
   }
+  return itemsFor(doc, on);
+}
+/** For what is selected. */
+export function itemsFor(doc: Doc, on: On): Entry[] {
+  const { view, file } = doc;
   const { state } = view;
   const { empty, from, to } = state.selection;
   const picture = state.selection instanceof NodeSelection && state.selection.node.type.name === "image";
