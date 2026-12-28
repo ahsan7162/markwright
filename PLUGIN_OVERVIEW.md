@@ -15,7 +15,7 @@
 - A save rewrites only the blocks you changed. The rest keeps its exact bytes, so git diffs stay small. Opening a file never writes to it.
 - Every save is read back first. A change Markdown can't hold exactly isn't written until you choose.
 - It saves by itself, or only when you press **Save** if you turn that off. **History** lists earlier versions, to compare and go back to.
-- In a Git project, a thin line marks what changed since the last commit, and one press puts it back.
+- In a Git project, a thin line marks what changed since the last commit. Press **±** to see what was there, and to put it back.
 
 ## Made for working with agents
 

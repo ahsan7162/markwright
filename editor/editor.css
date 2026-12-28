@@ -773,8 +773,10 @@ ol > li > .bbmd-by-outside { box-shadow: -1px 0 0 var(--bbmd-beside, var(--backg
 .bbmd-prose .bbmd-now > .bbmd-new { background: color-mix(in srgb, #3fb950 24%, transparent); }
 .bbmd-other > * { margin: 0; }
 .bbmd-other > li { list-style: none; }
-.bbmd-other + .bbmd-change-buttons { top: -0.9em; }
-.bbmd-change-buttons { position: absolute; z-index: 5; top: -0.6em; right: 0; display: flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 9px; background: var(--background); box-shadow: 0 2px 8px rgb(0 0 0 / 0.12); }
+/* A row of their own, so they never cover what there is to choose from: above what was here before, else below the other text. */
+.bbmd-change { display: flex; flex-direction: column; }
+.bbmd-old + .bbmd-change-buttons { order: -1; }
+.bbmd-change-buttons { display: flex; align-self: flex-end; gap: 2px; margin: 4px 0; padding: 2px; border: 1px solid var(--border); border-radius: 9px; background: var(--background); box-shadow: 0 2px 8px rgb(0 0 0 / 0.12); }
 .bbmd-change-buttons :is(button, span) { display: flex; align-items: center; gap: 5px; padding: 0 8px; border-radius: 6px; color: var(--muted-foreground); font: 500 12px/22px var(--font-sans, system-ui, sans-serif); }
 .bbmd-change-buttons button { color: var(--foreground); cursor: pointer; transition: background-color var(--bbmd-fast), color var(--bbmd-fast); }
 .bbmd-change-buttons button:hover { background: var(--state-hover, var(--muted)); }
