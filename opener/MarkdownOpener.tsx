@@ -419,8 +419,8 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
         session.writer.current?.command?.("find");
       }}
     >
-      <div data-tools className={`flex items-center gap-1.5 border-b border-border ${card ? "px-3 py-1.5" : "py-2 pl-4 pr-3"}`}>
-        <div className="flex min-w-20 flex-1 items-center gap-2">
+      <div data-tools className={`bbmd-head flex items-center gap-1.5 border-b border-border ${card ? "px-3 py-1.5" : "py-2 pl-4 pr-3"}`}>
+        <div className="bbmd-head-name flex min-w-20 flex-1 items-center gap-2">
           {card ? null : <Icon name={agentFile ? "template-agents" : "file"} className="text-muted-foreground" />}
           {header}
         </div>
@@ -443,9 +443,9 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
           onChoose={(view) => (view === "rich" ? toRich() : toSource())}
         />
         {mode === "source" && !card && canPreview(phase.text) ? (
-          <button type="button" className="bbmd-tool shrink-0" aria-pressed={beside} title="Show how it looks, beside the source" onClick={() => { setBeside(!beside); keep(BESIDE_KEY, !beside); }}>
+          <button type="button" className="bbmd-tool shrink-0" aria-pressed={beside} aria-label="Side by side" title="Show how it looks, beside the source" onClick={() => { setBeside(!beside); keep(BESIDE_KEY, !beside); }}>
             <Icon name="mermaid-class" className="bbmd-turned" />
-            Side by side
+            <span className="bbmd-wide">Side by side</span>
           </button>
         ) : null}
         {card ? (
@@ -457,10 +457,10 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
         <button type="button" className={square} aria-label="History" hidden={!!card} aria-expanded={changes === "earlier"} title="History: see earlier versions of this file" onClick={() => setChanges((shown) => (shown === "earlier" ? null : "earlier"))}>
           <Icon name="history" />
         </button>
-        <button type="button" className={square} aria-label="Export" hidden={!!card} aria-expanded={exporting} title="Export: copy as rich text, or save as HTML, for Word or as PDF" onClick={() => setExporting((shown) => !shown)}>
+        <button type="button" className={`${square} bbmd-head-less`} aria-label="Export" hidden={!!card} aria-expanded={exporting} title="Export: copy as rich text, or save as HTML, for Word or as PDF" onClick={() => setExporting((shown) => !shown)}>
           <Icon name="export" />
         </button>
-        <button type="button" className={square} aria-label="Open in your editor" hidden={!!card} title="Open in your editor" onClick={() => navigate.experimental_openFileExternally({ target: file.target, location: null })}>
+        <button type="button" className={`${square} bbmd-head-less`} aria-label="Open in your editor" hidden={!!card} title="Open in your editor" onClick={() => navigate.experimental_openFileExternally({ target: file.target, location: null })}>
           <Icon name="open" className="bbmd-go" />
         </button>
       </div>
