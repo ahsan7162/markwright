@@ -40,6 +40,9 @@
 .bbmd-cell-icon { margin-right: auto; padding-right: 4px; font-size: 0.85em; pointer-events: none; }
 .bbmd-cell-note { position: absolute; top: 0; right: 0; border: 4px solid transparent; border-top-color: #f59e0b; border-right-color: #f59e0b; }
 .bbmd-cell-stale { position: absolute; top: 0; left: 0; border: 4px solid transparent; border-top-color: var(--primary); border-left-color: var(--primary); }
+/* The button never covers the title. */
+.bbmd-cell[data-filter] { padding-right: 21px; }
+.bbmd-cell[data-filter] .bbmd-cell-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .bbmd-cell-filter { position: absolute; right: 2px; bottom: 2px; z-index: 2; display: grid; place-items: center; width: 17px; height: 17px; border-radius: 5px; background: var(--background); color: var(--muted-foreground); box-shadow: inset 0 0 0 1px var(--border); cursor: pointer; }
 .bbmd-cell-filter:is(:hover, [aria-pressed="true"]) { background: var(--primary); color: var(--primary-foreground); }
 .bbmd-cell-filter .bbmd-icon { width: 11px; height: 11px; }
