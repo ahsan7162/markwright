@@ -23,9 +23,10 @@ function dayOf(at: number) {
   const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 864e5);
   return days === 0 ? "Today" : days === 1 ? "Yesterday" : date.format(at);
 }
+const asItIs = (text: string) => text;
 const problem = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 
-export function EarlierVersions(props: { file: ResolvedFile; now: string; blocked: boolean; onRestore(text: string): void }) {
+export function EarlierVersions(props: { file: ResolvedFile; now: string; blocked: boolean; onRestore(text: string): void; /** The file in lines people can read, where it isn't text itself. */ toText?(content: string): string }) {
   const { hostId: host, absPath: path } = props.file;
   const name = shownPath(props.file);
   const rpc = useRpc<HistoryContract>();
@@ -73,7 +74,8 @@ export function EarlierVersions(props: { file: ResolvedFile; now: string; blocke
   }, [chosen, at, load]);
 
   const text = at !== undefined && shown?.id === chosen ? shown.text : null;
-  const patch = useMemo(() => (text === null || text === props.now ? null : patchOf(text, props.now, name)), [text, props.now, name]);
+  const { toText = asItIs } = props;
+  const patch = useMemo(() => (text === null || text === props.now ? null : patchOf(toText(text), toText(props.now), name)), [text, props.now, name, toText]);
 
   if (error) return <p role="alert" className="bbmd-panel-note text-destructive">Couldn't read the earlier versions: {error}</p>;
   if (!versions) return <p role="status" className="bbmd-panel-note">Loading…</p>;
