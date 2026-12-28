@@ -95,9 +95,9 @@
     "screenshots": [
       "./screenshots/1-overview.png",
       "./screenshots/2-slash-menu.png",
-      "./screenshots/3-mermaid.png",
-      "./screenshots/4-templates.png",
-      "./screenshots/5-conflict.png"
+      "./screenshots/3-agent-changes.png",
+      "./screenshots/4-history.png",
+      "./screenshots/5-templates.png"
     ]
   }
 }
