@@ -1249,6 +1249,7 @@ export function RichEditor(props: RichEditorProps) {
             const box = container.current?.getBoundingClientRect();
             const rect = element.getBoundingClientRect();
             if (!box) return;
+            if (menu?.kind === "insert") return setMenu(null);
             setMenuIndex(0);
             setMenu({ kind: "insert", at: null, anchor: { x: rect.left - box.left, y: rect.bottom - box.top + 4 } });
           }}

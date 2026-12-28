@@ -59,7 +59,7 @@ it("doesn't when that is off, or the system asks for less motion", async () => {
 it("shows the name of a button with its shortcut after a moment", async () => {
   expect(["Bold (⌘B)", "Insert table", "Undo (⌘⇧Z)"].map(wordsAndKeys)).toEqual([["Bold", "⌘B"], ["Insert table", null], ["Undo", "⌘⇧Z"]]);
   const { view } = await open("Text\n");
-  const tip = () => document.querySelector(".bbmd-tip")?.textContent ?? null;
+  const tip = () => document.querySelector(".bbmd-tip:not([hidden])")?.textContent ?? null;
   const bold = view.getByRole("button", { name: "Bold (⌘B)" });
   fireEvent.pointerOver(bold);
   expect(tip()).toBeNull();
@@ -83,6 +83,16 @@ it("copies the link of a heading as GitHub names it", async () => {
   for (const index of [0, 1, 3]) link(index)!.run(dom.editor);
   expect(written).toEqual(["#my_setup-now", "#setup", "#setup-1"]);
   delete (navigator as { clipboard?: unknown }).clipboard;
+  view.lifecycle.unmount();
+});
+
+it("closes the insert menu with the button that opened it", async () => {
+  const { view } = await open("Text\n");
+  const press = () => fireEvent.click(view.getByRole("button", { name: "Insert" }));
+  press();
+  expect(view.getByRole("listbox", { name: "Insert block" })).toBeTruthy();
+  press();
+  expect(view.queryByRole("listbox", { name: "Insert block" })).toBeNull();
   view.lifecycle.unmount();
 });
 

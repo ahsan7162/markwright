@@ -15,7 +15,9 @@ const REST_MS = 350;
 
 /** Goes into the toolbar `bar`. `dom`: where the user types. */
 export function Tips({ bar, dom }: { bar: RefObject<HTMLElement | null>; dom: HTMLElement }) {
-  const [tip, setTip] = useState<{ words: string; keys: string | null; x: number; y: number } | null>(null);
+  const [tip, setTip] = useState<{ words: string; keys: string | null; x: number; y: number }>({ words: "", keys: null, x: 0, y: 0 });
+  // Hidden, not removed: on a long page, every element added or removed makes bb restyle the whole page.
+  const [shown, setShown] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
     const root = bar.current!;
@@ -23,7 +25,7 @@ export function Tips({ bar, dom }: { bar: RefObject<HTMLElement | null>; dom: HT
     const hide = () => {
       clearTimeout(timer.current);
       on = null;
-      setTip(null);
+      setShown(false);
     };
     const over = (event: Event) => {
       const button = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-tip]") : null;
@@ -31,19 +33,20 @@ export function Tips({ bar, dom }: { bar: RefObject<HTMLElement | null>; dom: HT
       const soon = on !== null; // from one to the next, there is no wait
       clearTimeout(timer.current);
       on = button;
-      if (!button) return setTip(null);
+      if (!button) return setShown(false);
       // By touch, or with a click, nobody asks for its name.
       if (event.type === "focusin" && !button.matches(":focus-visible")) return;
       const show = () => {
         const [box, own] = [root.getBoundingClientRect(), button.getBoundingClientRect()];
         const [words, keys] = wordsAndKeys(button.dataset.tip!);
         setTip({ words, keys, x: Math.min(own.left - box.left, Math.max(0, box.width - 260)), y: own.bottom - box.top + 4 });
+        setShown(true);
       };
       if (soon) show();
       else timer.current = setTimeout(show, REST_MS);
     };
     const pressed = (event: KeyboardEvent) => {
-      if (!event.metaKey && !event.ctrlKey) return;
+      if (!(isMacOS() ? event.metaKey : event.ctrlKey)) return; // on a Mac, Ctrl moves the caret
       const keys = `⌘${event.shiftKey ? "⇧" : ""}${event.altKey ? "⌥" : ""}${event.key.toUpperCase()}`;
       const button = Array.from(root.querySelectorAll<HTMLElement>("[data-tip]")).find(({ dataset }) => wordsAndKeys(dataset.tip!)[1] === keys);
       button?.animate?.([{ backgroundColor: "color-mix(in srgb, var(--primary) 35%, transparent)" }, {}], { duration: 600, easing: "ease-out" });
@@ -60,11 +63,11 @@ export function Tips({ bar, dom }: { bar: RefObject<HTMLElement | null>; dom: HT
       dom.removeEventListener("keydown", pressed);
     };
   }, [bar, dom]);
-  return tip ? (
+  return (
     // The button has its name for who can't see this.
-    <div aria-hidden className="bbmd-tip" style={{ left: tip.x, top: tip.y }}>
+    <div aria-hidden hidden={!shown} className="bbmd-tip" style={{ left: tip.x, top: tip.y }}>
       {tip.words}
       {tip.keys ? <ShortcutHint shortcut={{ label: here(tip.keys), ariaKeyshortcuts: spoken(tip.keys) }} /> : null}
     </div>
-  ) : null;
+  );
 }
