@@ -4,6 +4,7 @@ import { useBbNavigate } from "@get-bb/plugin-sdk/app";
 import { Icon } from "../../editor/icons";
 import type { EditorProps } from "../editor";
 import { FindReplace } from "../kit/bar";
+import { useMoreTools } from "../kit/finder";
 import { Drop, Menu, Popup, type At, type Entry } from "../kit/popup";
 import { Canvas, ZOOMS } from "./Canvas";
 import { findAll, rangeOf, replaceIn, type Found } from "./find";
@@ -128,6 +129,7 @@ export function Editor(props: EditorProps) {
     event.stopPropagation();
   };
 
+  useMoreTools(() => [...(s.selected.length ? shapeItems(s, { stage, askLink, openLink }) : []), ...slideItems(s, present, false)]);
   const strips = strip ? <Strip s={s} flat={narrow} onMenu={(at) => setMenu({ at, slides: true })} /> : null;
   return (
     <div ref={root} className="bbmd-slide-app" data-narrow={narrow || undefined} onKeyDown={byKey}>
