@@ -35,7 +35,7 @@ export function Popup(props: { at: At; onClose(): void; children: ReactNode; cla
   useEffect(() => {
     const element = ref.current!;
     const before = document.activeElement as HTMLElement | null;
-    if (!quiet) (element.querySelector<HTMLElement>("[autofocus], [data-first]") ?? element).focus({ preventScroll: true });
+    if (!quiet) (element.querySelector<HTMLElement>("[data-first]") ?? element.querySelector<HTMLElement>('input:not([type="checkbox"], [type="color"]), textarea') ?? element).focus({ preventScroll: true });
     const away = (event: Event) => {
       const target = event.target as Node;
       if (element.contains(target) || (at instanceof Element && at.contains(target)) || (target as Element).closest?.("[data-popup-child]")) return;
@@ -202,6 +202,8 @@ export function Dialog(props: { title: string; onClose(): void; children: ReactN
     const element = ref.current!;
     if (element.showModal) element.showModal();
     else element.setAttribute("open", "");
+    // Not the button that closes it, which the browser takes.
+    (element.querySelector<HTMLElement>('.bbmd-dialog-body :is(input:not([type="checkbox"]), textarea, select)') ?? element.querySelector<HTMLElement>(".bbmd-dialog-body button:not(:disabled), footer button:not(:disabled)"))?.focus();
   }, []);
   return (
     <dialog ref={ref} aria-label={props.title} className={`bbmd-dialog ${props.wide ? "bbmd-dialog-wide" : ""}`} onCancel={(event) => { event.preventDefault(); props.onClose(); }} onKeyDown={(event) => event.stopPropagation()} onPointerDown={(event) => event.target === ref.current && props.onClose()}>
