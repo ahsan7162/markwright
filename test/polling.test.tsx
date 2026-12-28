@@ -457,11 +457,17 @@ describe("the opener's watch settings", () => {
   const source: PluginFileOpenerProps["source"] = { kind: "workspace", environmentId: "env_1", threadId: null, projectId: null };
   const Original = () => <div>BB PREVIEW</div>;
 
+  /** Only checks of the file itself count, not the one for the last commit (`ref`, use-committed.ts). */
+  const onDisk = (read: () => Promise<unknown>) => async ({ ref }: { ref?: string }) => {
+    if (ref) throw new Error("not a git repository");
+    return read();
+  };
+
   async function openWith(content: string, tabVisible: boolean, pointerComesBack = false) {
     const read = vi.fn(async () => ({ content, contentEncoding: "utf8" as const, sha256: "sha_1", sizeBytes: content.length, path: "/repo/README.md" }));
     const sdk = {
       environments: { get: async () => ({ id: "env_1", hostId: "host_1", path: "/repo" }) },
-      files: { read, write: vi.fn(), createPreview: async () => ({ baseUrl: "http://127.0.0.1/preview/abc/" }) },
+      files: { read: onDisk(read), write: vi.fn(), createPreview: async () => ({ baseUrl: "http://127.0.0.1/preview/abc/" }) },
     };
     const app = await loadPluginApp(() => import("../app"));
     const registration = app.fileOpeners.find((entry) => entry.id === "rich-markdown")!;
@@ -494,7 +500,7 @@ describe("the opener's watch settings", () => {
     const read = vi.fn(async () => ({ content, contentEncoding: "utf8" as const, sha256: content, sizeBytes: content.length, path: "/repo/README.md" }));
     const sdk = {
       environments: { get: async () => ({ id: "env_1", hostId: "host_1", path: "/repo" }) },
-      files: { read, write: vi.fn(), createPreview: async () => ({ baseUrl: "http://127.0.0.1/preview/abc/" }) },
+      files: { read: onDisk(read), write: vi.fn(), createPreview: async () => ({ baseUrl: "http://127.0.0.1/preview/abc/" }) },
     };
     const app = await loadPluginApp(() => import("../app"));
     const registration = app.fileOpeners.find((entry) => entry.id === "rich-markdown")!;

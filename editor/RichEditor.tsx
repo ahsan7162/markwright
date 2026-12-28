@@ -429,7 +429,8 @@ export function RichEditor(props: RichEditorProps) {
       if (!own || current.isDestroyed) return;
       if (current.view.composing) return showCommitted(current, AUTHORS_MS);
       if (commit.current?.text !== text) {
-        const opened = openDocument(text, own.codec, { previous: own.baseline });
+        // Mostly the file is as it was committed, and is not read a second time.
+        const opened = text === own.baseline.original ? { ok: true as const, baseline: own.baseline } : openDocument(text, own.codec, { previous: own.baseline });
         commit.current = opened.ok ? { text, baseline: opened.baseline, nodes: opened.baseline.segments.flatMap(({ nodes }) => nodes) } : null;
       }
       markCommitted(current.view, commit.current?.nodes ?? null);

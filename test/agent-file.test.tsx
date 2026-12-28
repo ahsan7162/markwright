@@ -161,15 +161,18 @@ describe("a file for agents in the opener", () => {
     view.lifecycle.unmount();
   });
 
+  /** Without the read of the last commit, which is of the same file. */
+  const onDisk = (read: { mock: { calls: unknown[][] } }) => read.mock.calls.filter(([args]) => !(args as { ref?: string }).ref).length;
+
   it("opens a Cursor rule, and reads no other file for one or for a README", async () => {
     const rule = await open(".cursor/rules/style.mdc", { "/repo/.cursor/rules/style.mdc": "---\nglobs: *.ts\nalwaysApply: false\n---\n\nAs in @docs/a.md.\n" });
-    expect([rule.button()!.textContent, rule.read.mock.calls.length, rule.marks(true)]).toEqual(["Agent file ✓", 1, []]);
+    expect([rule.button()!.textContent, onDisk(rule.read), rule.marks(true)]).toEqual(["Agent file ✓", 1, []]);
     fireEvent.click(rule.button()!);
     expect(rule.view.getByRole("region", { name: "Agent file" }).textContent).toMatch(/Cursor rule.*description not set.*globs \*\.ts.*match globs/);
     rule.view.lifecycle.unmount();
     cleanup();
     const readme = await open("README.md", { "/repo/README.md": "See @docs/a.md.\n" });
-    expect([readme.button(), readme.read.mock.calls.length]).toEqual([null, 1]);
+    expect([readme.button(), onDisk(readme.read)]).toEqual([null, 1]);
     readme.view.lifecycle.unmount();
   });
 });
