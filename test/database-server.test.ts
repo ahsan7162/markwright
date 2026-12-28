@@ -166,6 +166,22 @@ describe("queries", () => {
     expect((await get(at("shop.db"), "run", { statements: ["SELECT body FROM words WHERE words MATCH 'hello'"] })).rows).toEqual([["hello there"]]);
   });
 
+  it("filter and sort what a query gives, all of it", async () => {
+    const run = async (sql: string, filters: unknown[], sort: unknown = null) => (await get(at("shop.db"), "run", { statements: ["SELECT 9", sql], refine: { filters, sort } as never })).rows;
+    const three = "SELECT 1 AS n, 'b' AS t UNION ALL SELECT 2, 'a' UNION ALL SELECT 3, NULL -- the end";
+    expect(await run(three, [], { column: 1, down: true })).toEqual([[1, "b"], [2, "a"], [3, null]]);
+    expect(await run(three, [{ column: "n", test: ">", value: "1" }], { column: 0, down: true })).toEqual([[3, null], [2, "a"]]);
+    expect(await run(three, [{ column: "t", test: "is null", value: "" }])).toEqual([[3, null]]);
+    expect(await run(three, [{ column: "", test: "contains", value: "a" }])).toEqual([[2, "a"]]);
+    // Two columns with one name: the sort goes by the place.
+    expect(await run("WITH x AS (SELECT 1 AS id, 5 AS other UNION ALL SELECT 2, 4) SELECT id, other AS id FROM x", [], { column: 1, down: false })).toEqual([[2, 4], [1, 5]]);
+    // What is past the rows that are shown counts, too.
+    const last = await get(at("many.sqlite"), "run", { statements: ["SELECT rowid AS n FROM t ORDER BY rowid"], refine: { filters: [], sort: { column: 0, down: true } } });
+    expect(last.rows[0]![0]).toBeGreaterThan(10_000);
+    expect(await call(at("shop.db"), { do: "run", statements: ["SELECT 1 AS n"], refine: { filters: [{ column: "gone", test: "is", value: "1" }], sort: null } })).toMatchObject({ error: expect.stringContaining("gone") });
+    expect((await get(at("shop.db"), "value", { of: { sql: three, refine: { filters: [], sort: { column: 0, down: true } } }, row: 0, column: 0 })).cell).toBe(3);
+  });
+
   it("say which statement is wrong", async () => {
     expect(await call(at("shop.db"), { do: "run", statements: ["SELECT 1", "SELEC 2"] })).toMatchObject({ at: 1, error: 'near "SELEC": syntax error' });
   });
