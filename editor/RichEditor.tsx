@@ -225,6 +225,7 @@ export function RichEditor(props: RichEditorProps) {
   const [task, setTask] = useState<Task | null>(null);
   const taskButton = useRef<HTMLButtonElement>(null);
   const sending = useRef(false);
+  const taskShown = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [unsafe, setUnsafe] = useState(false);
   const [finding, setFinding] = useState<Finding | null>(null);
 
@@ -815,7 +816,7 @@ export function RichEditor(props: RichEditorProps) {
     } finally {
       sending.current = false;
     }
-    setTimeout(show, 2000);
+    taskShown.current = setTimeout(show, 2000);
   }
 
   function startNote() {
@@ -1112,7 +1113,10 @@ export function RichEditor(props: RichEditorProps) {
   // With the caret in the document, React would walk all of it before every update on the page.
   useEffect(() => (editor ? hideEditable(editor.view.dom) : undefined), [editor]);
 
-  useEffect(() => () => caretHold.current?.stop(), []);
+  useEffect(() => () => {
+    caretHold.current?.stop();
+    clearTimeout(taskShown.current);
+  }, []);
 
   // Links open with ⌘/Ctrl-click; show the pointer only while the key is down.
   useEffect(() => {
