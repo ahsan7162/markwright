@@ -149,10 +149,10 @@ export function Drop(props: { icon?: IconName; title: string; /** Shown beside o
   const close = () => setAt(null);
   return (
     <>
-      <button type="button" className={`bbmd-tool bbmd-drop ${props.className ?? ""}`} data-tip={props.title} aria-label={wordsAndKeys(props.title)[0]} aria-haspopup={props.items ? "menu" : "dialog"} aria-expanded={at !== null} aria-pressed={props.active} disabled={props.disabled} onMouseDown={(event) => event.preventDefault()} onClick={(event) => setAt(at ? null : event.currentTarget)}>
+      <button type="button" className={`bbmd-tool bbmd-opens ${props.className ?? ""}`} data-tip={props.title} aria-label={wordsAndKeys(props.title)[0]} aria-haspopup={props.items ? "menu" : "dialog"} aria-expanded={at !== null} aria-pressed={props.active} disabled={props.disabled} onMouseDown={(event) => event.preventDefault()} onClick={(event) => setAt(at ? null : event.currentTarget)}>
         {props.icon ? <Icon name={props.icon} /> : null}
         {props.text}
-        <Icon name="chevron" className="bbmd-drop-mark" />
+        <Icon name="chevron" className="bbmd-opens-mark" />
       </button>
       {at ? props.items ? <Menu at={at} items={props.items} label={props.title} onClose={close} /> : <Popup at={at} onClose={close} role="dialog" label={props.title}>{props.children?.(close)}</Popup> : null}
     </>
