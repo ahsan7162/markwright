@@ -1,4 +1,5 @@
 // A Word document to edit, on its page.
+import { isFlag, isNumber, isTop, scrollToTop, topOf, useKept, type Top } from "../../opener/place";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useBbNavigate } from "@get-bb/plugin-sdk/app";
 import { NodeSelection } from "@tiptap/pm/state";
@@ -32,29 +33,15 @@ export interface Copied {
   para: ParaProps;
 }
 
-/** The first block that shows, and how far it is from the top. */
-interface Place {
-  index: number;
-  by: number;
-}
-function placeOf(desk: HTMLElement, text: HTMLElement): Place | null {
-  const { top } = desk.getBoundingClientRect();
-  let [low, high] = [0, text.children.length];
-  while (low < high) {
-    const middle = (low + high) >> 1;
-    if (text.children[middle]!.getBoundingClientRect().top <= top) low = middle + 1;
-    else high = middle;
-  }
-  return low ? { index: low - 1, by: text.children[low - 1]!.getBoundingClientRect().top - top } : null;
-}
-
+const isSide = (value: unknown): value is Side => value === null || value === "outline" || value === "comments";
+const isZoom = (value: unknown): value is number | null => value === null || isNumber(value);
 const SOON_MS = 250;
 const EDGE = 16;
 const PX = 96 / 72;
 
 export function Editor(props: EditorProps) {
   /** What another program wrote shows here, at the place that was looked at. */
-  const [shown, setShown] = useState({ text: props.text, top: null as Place | null, key: 0 });
+  const [shown, setShown] = useState({ text: props.text, top: null as Top | null, key: 0 });
   const [given, setGiven] = useState(props.text);
   if (given !== props.text) {
     setGiven(props.text);
@@ -63,7 +50,7 @@ export function Editor(props: EditorProps) {
   return <DocumentPage key={shown.key} {...props} text={shown.text} top={shown.top} onText={(text, top) => setShown(({ key }) => ({ text, top, key: key + 1 }))} />;
 }
 
-function DocumentPage(props: EditorProps & { top: Place | null; onText(text: string, top: Place | null): void }) {
+function DocumentPage(props: EditorProps & { top: Top | null; onText(text: string, top: Top | null): void }) {
   const { text, writer } = props;
   const file = useMemo(() => new WordFile(text), [text]);
   const scope = `bbmd-doc-${useId().replace(/[^\w-]/g, "")}`;
@@ -75,12 +62,12 @@ function DocumentPage(props: EditorProps & { top: Place | null; onText(text: str
   const [shown, setShown] = useState<Shown | null>(null);
   const [about, setAbout] = useState<{ headings: Heading[]; words: number; letters: number }>({ headings: [], words: 0, letters: 0 });
   const [chosen, setChosen] = useState(0);
-  const [side, setSide] = useState<Side>(null);
+  const [side, setSide] = useKept<Side>(props.place, "side", isSide, null);
   const [open, setOpen] = useState<Open | null>(null);
   const [finding, setFinding] = useState({ open: false, focus: 0 });
   const [found, setFound] = useState({ total: 0, at: 0 });
-  const [zoom, setZoom] = useState<number | null>(null);
-  const [white, setWhite] = useState(false);
+  const [zoom, setZoom] = useKept<number | null>(props.place, "zoom", isZoom, null);
+  const [white, setWhite] = useKept(props.place, "white", isFlag, false);
   const [width, setWidth] = useState(0);
   const [painting, setPainting] = useState<{ copied: Copied; stays: boolean } | null>(null);
   const [version, setVersion] = useState(0);
@@ -220,7 +207,7 @@ function DocumentPage(props: EditorProps & { top: Place | null; onText(text: str
         }
         const old = writer.current;
         writer.current = { ...old!, getText: () => theirs };
-        now.current.props.onText(theirs, desk.current && placeOf(desk.current, doc.view.dom));
+        now.current.props.onText(theirs, desk.current && topOf(desk.current, doc.view.dom));
         return true;
       },
     };
@@ -249,8 +236,20 @@ function DocumentPage(props: EditorProps & { top: Place | null; onText(text: str
   // The paper has its size only now.
   const sized = width > 0;
   useLayoutEffect(() => {
-    const block = sized && props.top ? opened?.view.dom.children[props.top.index] : null;
-    if (block) desk.current!.scrollTop += block.getBoundingClientRect().top - desk.current!.getBoundingClientRect().top - props.top!.by;
+    if (!sized || !opened) return;
+    const [scroller, page2] = [desk.current!, opened.view.dom];
+    const top = props.top ?? props.place.was("top", isTop);
+    if (top) scrollToTop(scroller, page2, top);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onScroll = () => void (timer ??= setTimeout(() => {
+      timer = undefined;
+      props.place.keep({ top: topOf(scroller, page2) ?? undefined });
+    }, 300));
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      clearTimeout(timer);
+      scroller.removeEventListener("scroll", onScroll);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sized, opened]);
 
