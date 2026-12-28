@@ -35,7 +35,7 @@ file on disk stays plain Markdown, and a save rewrites only the blocks they chan
 The editor opens these files read-only in bb's normal preview (the user can still
 edit the source):
 
-- Files larger than 2 MB.
+- Files larger than 4 MB.
 
 Prefer the editable forms when you create or restructure a document the user will edit.
 

@@ -43,7 +43,7 @@
 
 Reference-style links, footnotes, `$$` math blocks and raw HTML show as source inside the document and are saved exactly as they are. So does any other block the editor would change by writing it back. You can edit everything around them, and change them in the **Source** view. Raw HTML is never executed.
 
-A file the editor can't save back exactly even so opens in bb's normal preview, with the reason and an **Edit source** button, and so do files over 2 MB.
+A file the editor can't save back exactly even so opens in bb's normal preview, with the reason and an **Edit source** button, and so do files over 4 MB.
 
 ## Requirements
 

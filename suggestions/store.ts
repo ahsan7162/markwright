@@ -12,7 +12,7 @@ import type { registerNotes } from "../notes/store";
 /** Sent to every open editor when the suggestions for a file change. */
 export const SUGGESTION_CHANGED = "suggestion-changed";
 /** Characters. The rich editor opens nothing larger. */
-const MAX_LENGTH = 2 * 1024 * 1024;
+const MAX_LENGTH = 4 * 1024 * 1024;
 
 const suggestionSchema = z.object({
   id: z.number(),
@@ -85,7 +85,7 @@ export function registerSuggestions(bb: BbPluginApi, database: ReturnType<typeof
             const read = async (file: string) => {
               const text = await readText(bb, host, file);
               if (text === null) throw new PluginCliError(`${file} isn't UTF-8 text.`);
-              if (text.length > MAX_LENGTH) throw new PluginCliError(`${file} is larger than 2 MB, so it doesn't open for rich editing.`, { hint: "Edit the file directly." });
+              if (text.length > MAX_LENGTH) throw new PluginCliError(`${file} is larger than 4 MB, so it doesn't open for rich editing.`, { hint: "Edit the file directly." });
               return text;
             };
             const current = await read(path);

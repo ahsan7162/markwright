@@ -1,8 +1,10 @@
 // A line under each link to a file or a heading that isn't there. Only on screen.
 import { Extension } from "@tiptap/core";
-import type { Node as PMNode } from "@tiptap/pm/model";
-import { Plugin, PluginKey } from "@tiptap/pm/state";
+import type { Fragment, Node as PMNode } from "@tiptap/pm/model";
+import { Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
+import type { ReplaceStep } from "@tiptap/pm/transform";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
+import { isTyping } from "./outside-changes";
 import { hasName, headingsOf, nameIn } from "./headings";
 
 export interface LinkIdea {
@@ -22,11 +24,18 @@ const REST_MS = 500;
 type Broken = ReadonlySet<string>;
 const pluginKey = new PluginKey<{ broken: Broken; marks: DecorationSet }>("bbmdBrokenLinks");
 
-function eachLink(doc: PMNode, visit: (href: string, from: number, to: number) => void) {
+function eachLink(doc: PMNode | Fragment, visit: (href: string, from: number, to: number) => void) {
   doc.descendants((node, at) => {
     const href = node.isInline && node.marks.find(({ type }) => type.name === "link")?.attrs.href;
     if (href) visit(String(href), at, at + node.nodeSize);
   });
+}
+
+/** Such as a pasted one, or a letter typed in one. */
+function bringsLink(tr: Transaction): boolean {
+  let found = false;
+  eachLink((tr.steps[0] as ReplaceStep).slice.content, () => void (found = true));
+  return found;
 }
 
 function draw(doc: PMNode, broken: Broken): DecorationSet {
@@ -69,6 +78,7 @@ export const BrokenLinks = Extension.create<{ missing: Links["missing"] }>({
           init: () => ({ broken: new Set(), marks: DecorationSet.empty }),
           apply(tr, now) {
             const broken = (tr.getMeta(pluginKey) as Broken | undefined) ?? now.broken;
+            if (broken === now.broken && isTyping(tr) && !bringsLink(tr)) return { broken, marks: now.marks.map(tr.mapping, tr.doc) };
             return tr.docChanged || broken !== now.broken ? { broken, marks: draw(tr.doc, broken) } : now;
           },
         },

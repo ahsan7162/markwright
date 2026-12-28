@@ -50,7 +50,7 @@ export function SectionList(props: { text: string; mdx: boolean; mountId: number
             key={section.from}
             type="button"
             disabled={!fits(section)}
-            title={fits(section) ? "Edit this section" : "Over 2 MB, too. Choose a part of it."}
+            title={fits(section) ? "Edit this section" : "Over 4 MB, too. Choose a part of it."}
             onClick={() => choose(section)}
             style={{ paddingLeft: 8 + Math.max(0, section.level - top) * 14 }}
             className="flex w-full items-baseline gap-2 rounded py-0.5 pr-2 text-left hover:bg-state-hover disabled:opacity-50"

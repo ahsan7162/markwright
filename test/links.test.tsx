@@ -146,3 +146,14 @@ it("offers headings here and files, by the arrows", async () => {
   key("Enter");
   expect(await saved()).toBe("# Guide me\n\nGo [x](#guide-me)\n");
 });
+
+it("keeps the marks while the user types, and marks a pasted link that is known to lead nowhere", async () => {
+  const m = await mount("Go [there](gone.md) now\n\nEnd\n", { missing: async (hrefs) => new Set(hrefs.filter((href) => href === "gone.md")) });
+  await m.wait(600);
+  expect(m.broken()).toEqual(["there"]);
+  act(() => m.editor.view.dispatch(m.editor.state.tr.insertText("Oh. ", 1)));
+  expect(m.broken()).toEqual(["there"]);
+  const link = m.editor.schema.marks.link!.create({ href: "gone.md" });
+  act(() => m.editor.view.dispatch(m.editor.state.tr.insert(m.editor.state.doc.content.size - 1, m.editor.schema.text(" here", [link]))));
+  expect(m.broken()).toEqual(["there", " here"]);
+});

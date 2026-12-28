@@ -260,7 +260,7 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
 - Those versions are full copies of the text, in Markwright's own database in bb's data
   folder, on the machine that runs bb. Text you delete from a file stays there until its
   version goes: after 30 days (the next time any version is kept, listed or used for **Who changed what**), or once the file has 100 newer ones or 20 MB of them. A file
-  you rename or move starts a new history. Files over 2 MB have none.
+  you rename or move starts a new history. Files over 4 MB have none.
 - If the file is moved or deleted while it is open, saving stops and a banner offers
   **Save a copy** (to a new file, never over an existing one) or **Put it back here**. If
   the file comes back, Markwright goes on by itself.
@@ -286,7 +286,7 @@ around them. To change one, switch to **Source**:
 A few files still open read-only, in bb's normal preview with a one-line reason and an
 **Edit source** button:
 
-- files over 2 MB. There, choose a heading, and only that section opens for editing. The rest of the file is written back
+- files over 4 MB. There, choose a heading, and only that section opens for editing. The rest of the file is written back
   as it was
 - the rare file whose blocks the editor can't match to their source
 

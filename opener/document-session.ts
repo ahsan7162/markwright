@@ -181,7 +181,7 @@ function readDraft(file: ResolvedFile): Draft | null {
 }
 
 /** Longer texts get no safety copy: localStorage is small, and bb and its plugins share it. */
-const MAX_DRAFT_LENGTH = MAX_RICH_BYTES;
+const MAX_DRAFT_LENGTH = 2 * 1024 * 1024;
 
 /** False when there is no room for the safety copy. The open edits aren't affected. */
 function writeDraft(file: ResolvedFile, text: string, baseSha: string | null): boolean {

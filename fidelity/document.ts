@@ -23,7 +23,7 @@ import { inFileStyle, plain, withoutStyle } from "./style";
 import { joinFile, splitFile, type FileParts } from "./text";
 import { writable } from "./writable";
 
-export const MAX_RICH_BYTES = 2 * 1024 * 1024;
+export const MAX_RICH_BYTES = 4 * 1024 * 1024;
 
 export type GateReason =
   | "too-large"
@@ -32,7 +32,7 @@ export type GateReason =
   | "structure";
 
 export const GATE_MESSAGES: Record<GateReason, string> = {
-  "too-large": "this file is larger than 2 MB",
+  "too-large": "this file is larger than 4 MB",
   unparseable: "the Markdown parser couldn't map this file back to its source",
   mdx: "this file contains MDX/JSX",
   structure: "the editor couldn't map every block back to the source",

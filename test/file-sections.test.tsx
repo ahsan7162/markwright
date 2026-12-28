@@ -1,4 +1,4 @@
-// A file over 2 MB: one section of it opens for editing, and the rest is written back as it was.
+// A file over 4 MB: one section of it opens for editing, and the rest is written back as it was.
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import type { Editor } from "@tiptap/core";
@@ -64,9 +64,9 @@ describe("the sections of a file", () => {
   });
 });
 
-describe("a file over 2 MB in the panel", () => {
+describe("a file over 4 MB in the panel", () => {
   const filler = `${"Some words to fill it up. ".repeat(40)}\n\n`;
-  const big = `# Log\n\n${Array.from({ length: 24 }, (_, i) => `## Day ${i}\n\nText ${i}\n\n${filler.repeat(90)}`).join("")}`;
+  const big = `# Log\n\n${Array.from({ length: 24 }, (_, i) => `## Day ${i}\n\nText ${i}\n\n${filler.repeat(180)}`).join("")}`;
   const setup = async () => {
     expect(big.length).toBeGreaterThan(MAX_RICH_BYTES);
     const disk = { content: big, sha256: "s0" };

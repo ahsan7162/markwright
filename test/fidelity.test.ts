@@ -53,7 +53,7 @@ describe("eligibility gate", () => {
   });
 
   it("names why a file is gated", () => {
-    expect(openDocument("x".repeat(2 * 1024 * 1024 + 1))).toEqual({ ok: false, reason: "too-large" });
+    expect(openDocument("x".repeat(4 * 1024 * 1024 + 1))).toEqual({ ok: false, reason: "too-large" });
     expect(openDocument("import X from 'y'\n\n<X />\n")).toEqual({ ok: false, reason: "mdx" });
   });
 

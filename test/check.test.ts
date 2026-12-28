@@ -38,7 +38,7 @@ describe("bb markwright check", () => {
   });
 
   it("says why a file opens read-only", async () => {
-    expect((await say(`export const a = 1\n\n${"x".repeat(2 * 1024 * 1024)}`))[1]).toMatch(/larger than 2 MB\nSplit it into smaller files\./);
+    expect((await say(`export const a = 1\n\n${"x".repeat(4 * 1024 * 1024)}`))[1]).toMatch(/larger than 4 MB\nSplit it into smaller files\./);
     expect(await say("\0")).toEqual([1, "/repo/docs/a.md doesn't open in Markwright: it isn't UTF-8 text.\n"]);
     expect(await say("```jsx\n<Demo a={1} />\n```\n")).toEqual([0, "/repo/docs/a.md opens for visual editing.\n"]);
   });

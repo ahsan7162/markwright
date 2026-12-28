@@ -365,7 +365,7 @@ describe("file opener", () => {
     const { sdk, write } = fakes("x".repeat(MAX_RICH_BYTES + 1));
     const view = renderSlot(await opener(), { path: "notes.md", source, Original, experimental_lineRange: null }, { sdk: sdk as never });
     expect(await view.findByText("BB PREVIEW")).toBeTruthy();
-    expect(view.getByText(/this file is larger than 2 MB/)).toBeTruthy();
+    expect(view.getByText(/this file is larger than 4 MB/)).toBeTruthy();
     expect(write).not.toHaveBeenCalled();
     view.lifecycle.unmount();
   });

@@ -187,7 +187,7 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
   const [file, setFile] = useState<ResolvedFile | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [previewBase, setPreviewBase] = useState<string | null | undefined>(undefined);
-  /** The part of a file over 2 MB that is open. */
+  /** The part of a file over 4 MB that is open. */
   const [section, setSection] = useState<ChosenSection | null>(null);
   const [beside, setBeside] = useState(() => isKept(BESIDE_KEY));
   const [mode, setMode] = useState<"rich" | "source">("rich");

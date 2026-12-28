@@ -252,7 +252,7 @@ describe("bb markwright propose", () => {
   });
 
   it("says why not", async () => {
-    const all = { ...files(), "/repo/a.txt": "x", "/tmp/front.md": `---\na: 1\n---\n${A}`, "/tmp/crlf.md": A.replace(/\n/g, "\r\n"), "/tmp/big.md": "x".repeat(2 * 1024 * 1024 + 1) };
+    const all = { ...files(), "/repo/a.txt": "x", "/tmp/front.md": `---\na: 1\n---\n${A}`, "/tmp/crlf.md": A.replace(/\n/g, "\r\n"), "/tmp/big.md": "x".repeat(4 * 1024 * 1024 + 1) };
     const { run, waiting } = await start(all, ["host_1", "host_2"]);
     for (const [args, message, context] of [
       ["../a.txt --from /tmp/new.md", /only \.md, \.markdown, \.mdc and \.mdx/],
@@ -260,7 +260,7 @@ describe("bb markwright propose", () => {
       ["../README.md --from /tmp/none.md", /Can't read \/tmp\/none\.md/],
       ["../README.md --from /tmp/crlf.md", /nothing to suggest/],
       ["../README.md --from /tmp/front.md", /front matter is different/],
-      ["../README.md --from /tmp/big.md", /larger than 2 MB/],
+      ["../README.md --from /tmp/big.md", /larger than 4 MB/],
       ["../README.md", /from/],
       ["README.md --from /tmp/new.md", /Pass the full path/, {}],
       ["/repo/README.md --from /tmp/new.md", /Which machine[\s\S]*--host/, {}],
