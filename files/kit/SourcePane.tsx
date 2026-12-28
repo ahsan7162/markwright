@@ -75,11 +75,14 @@ export interface SourcePaneProps {
   text: string;
   label: string;
   syntax: Syntax;
+  /** Shows how the Markdown looks, beside the text. */
+  beside?: boolean;
   /** The pane puts itself here. */
   writer: MutableRefObject<Writer | null>;
   onDirty(): void;
   onText?(text: string): void;
-  onChat(place: string, text: string, ask: boolean): boolean;
+  /** Without it, there is no chat to quote in. */
+  onChat?(place: string, text: string, ask: boolean): boolean;
   /** Tools of this kind of file, at the start of the bar. */
   tools?: ReactNode;
   /** At the bottom, beside the number of lines. */
@@ -363,7 +366,7 @@ export function SourcePane(props: SourcePaneProps) {
   const chat = (ask: boolean) => {
     const { value, selectionStart: from, selectionEnd: to } = area.current!;
     const [first, last] = [lineOf(value, from) + 1, lineOf(value, Math.max(from, to - 1)) + 1];
-    props.onChat(first === last ? `line ${first}` : `lines ${first}-${last}`, value.slice(from, to), ask);
+    props.onChat!(first === last ? `line ${first}` : `lines ${first}-${last}`, value.slice(from, to), ask);
   };
 
   const listed = only && finding.open && query.text !== "";
@@ -382,9 +385,13 @@ export function SourcePane(props: SourcePaneProps) {
         <Drop icon="bullet" title="Change the selected lines" text={<span className="bbmd-wide">Lines</span>} items={entries()} />
         <Tool icon="wrap" title={short ? "Wrap long lines (⌥Z)" : "This text is too long to wrap its lines"} active={wrap && short} disabled={!short} run={turnWrap} />
         <Tool icon="goto" title="Go to a line (⌘L)" run={() => setGoingTo(root.current!.querySelector('[data-tip^="Go to a line"]'))} />
-        <Divider />
-        <Tool icon="chat" title="Quote the selection in the chat" disabled={!place.selected} run={() => chat(false)} />
-        <Tool icon="ask" title="Ask the agent about the selection" disabled={!place.selected} run={() => chat(true)} />
+        {props.onChat ? (
+          <>
+            <Divider />
+            <Tool icon="chat" title="Quote the selection in the chat" disabled={!place.selected} run={() => chat(false)} />
+            <Tool icon="ask" title="Ask the agent about the selection" disabled={!place.selected} run={() => chat(true)} />
+          </>
+        ) : null}
       </Bar>
       <FindReplace open={finding.open} focus={finding.focus} found={{ total: found.all.from.length, at: found.at }} onFind={find} onGo={go} onReplace={replace} onReplaceAll={replaceAll} extra={<button type="button" className="bbmd-tool" aria-pressed={only} title="Show only the lines that have this" onClick={() => setOnly(!only)}>Only these</button>} onClose={() => { setFinding({ ...finding, open: false }); area.current?.focus(); }} />
       {listed ? (
@@ -403,7 +410,7 @@ export function SourcePane(props: SourcePaneProps) {
         kept.keep({ caret: at });
         setPlace({ line: lineOf(value, at) + 1, column: at - value.lastIndexOf("\n", at - 1), selected: selectionEnd - selectionStart });
       }}>
-        <SourceEditor text={props.text} writer={writer} onDirty={props.onDirty} beside={false} plain={{
+        <SourceEditor text={props.text} writer={writer} onDirty={props.onDirty} beside={props.beside ?? false} plain={{
           label: props.label,
           syntax: props.syntax,
           wrap,
