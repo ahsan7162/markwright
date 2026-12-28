@@ -160,6 +160,10 @@ export interface Conflict {
 }
 
 /** The file's text over time, to show what changed. */
+export interface Outside {
+  before: string;
+  now: string;
+}
 export interface History {
   /** When it was opened. */
   opened: string;
@@ -238,6 +242,15 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
   const [draftKept, setDraftKept] = useState(true);
 
   const [history, setHistory] = useState<History>({ opened: "", beforeSave: null, now: "" });
+  /** What something else wrote and the user has not dealt with. Versions that came one after another count as one. */
+  const [outside, setOutside] = useState<Outside | null>(null);
+  const tellOutside = useCallback((now: string) => {
+    const was = savedText.current;
+    setOutside((old) => {
+      const before = old?.now === was ? old.before : was;
+      return before === now ? null : { before, now };
+    });
+  }, []);
 
   const writer = useRef<Writer | null>(null);
   const sha = useRef<string | null>(null); // the disk version our edits are based on
@@ -292,12 +305,13 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     }
     epoch.current += 1;
     sha.current = disk.sha256;
+    tellOutside(disk.content);
     savedText.current = disk.content;
     setHistory(({ opened }) => ({ opened, beforeSave: null, now: disk.content }));
     setConflict(null);
     setStatus("unsaved");
     return true;
-  }, [file]);
+  }, [file, tellOutside]);
 
   /** Keep a version something else wrote. True when it was Markwright, which has kept it already. */
   const keepOutside = useCallback((disk: { content: string; sha256: string }, newest: string | null): boolean => {
@@ -345,6 +359,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
         sha.current = result.sha256;
         savedText.current = result.content;
         setHistory({ opened: result.content, beforeSave: null, now: result.content });
+        setOutside(null);
         dirty.current = false;
         restoring.current = false;
         setStatus("saved");
@@ -569,11 +584,12 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     }
     const own = keepOutside(result, newest);
     sha.current = result.sha256;
+    if (!own) tellOutside(result.content);
     savedText.current = result.content;
     setHistory(({ opened }) => ({ opened, beforeSave: null, now: result.content }));
     if (!writer.current?.applyExternal(result.content, own ? undefined : "outside")) mount(result.content);
     return true;
-  }, [file, readDisk, mount, schedule, keepOutside, meet]);
+  }, [file, readDisk, mount, schedule, keepOutside, meet, tellOutside]);
 
   // One check at a time, so a slow read can never land after a newer one.
   // A request during a check runs once more when it ends.
@@ -888,6 +904,8 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     saveAnyway,
     restoreDraft,
     restoreVersion,
+    outside,
+    dismissOutside: useCallback(() => setOutside(null), []),
     discard,
     discardDraft,
     remount: mount,
