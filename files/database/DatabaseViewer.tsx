@@ -283,9 +283,9 @@ function Viewer({ file, path }: { file: ResolvedFile; path: string }) {
       event.preventDefault();
       event.stopPropagation();
     }}>
-      <div className="flex items-center gap-1.5 border-b border-border py-2 pl-3 pr-3">
+      <div data-tools className="bbmd-head flex items-center gap-1.5 border-b border-border py-2 pl-3 pr-3">
         <button type="button" className={square} aria-label="Tables" aria-expanded={side === true} title="Show or hide the list of tables" onClick={() => setSide(!side)}><Icon name="outline" /></button>
-        <div className="flex min-w-20 flex-1 items-center gap-2">
+        <div className="bbmd-head-name flex min-w-20 flex-1 items-center gap-2">
           <Icon name="database" className="text-muted-foreground" />
           <FileLink target={file.target} className="truncate text-[13.5px] font-semibold hover:underline">{path.split("/").pop()}</FileLink>
           <span className="bbmd-db-label" title="Nothing here can change the database">Read-only</span>
@@ -294,7 +294,7 @@ function Viewer({ file, path }: { file: ResolvedFile; path: string }) {
         {asking.button}
         {finder.button}
         <button type="button" className={square} aria-label="Refresh" title="Read it again" onClick={() => void read()}><Icon name="refresh" /></button>
-        <button type="button" className={square} aria-label="Open in your editor" title="Open in the app your computer uses for it" onClick={() => navigate.experimental_openFileExternally({ target: file.target, location: null })}><Icon name="open" className="bbmd-go" /></button>
+        <button type="button" className={`${square} bbmd-head-less`} aria-label="Open in your editor" title="Open in the app your computer uses for it" onClick={() => navigate.experimental_openFileExternally({ target: file.target, location: null })}><Icon name="open" className="bbmd-go" /></button>
       </div>
       {problem ? <Banner tone="error">{problem} <button type="button" className="bbmd-tool" onClick={() => void read()}>Try again</button></Banner> : null}
       {exporting ? <Banner tone="info">Exporting: {plural(exporting.rows, "row")} so far <button type="button" className="bbmd-tool" onClick={() => { cancelled.current = true; setExporting(null); }}>Cancel</button></Banner> : null}
