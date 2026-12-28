@@ -52,14 +52,15 @@ export interface Syntax {
   partsOf(line: string, state: LineState, after: LineState): Part[];
 }
 
+export const MARKDOWN: Syntax = { stateAfter, partsOf };
+
 /** The lines of a text with the state before each. A change only reads what it can have changed. */
 export class SourceLines {
   lines: string[] = [""];
   /** One more than there are lines: the last is that after the last one. */
   states: LineState[] = ["", ""];
 
-  /** What colours a kind of file. Markdown's, unless another is given. */
-  constructor(private readonly syntax: Syntax = { stateAfter, partsOf }) {}
+  constructor(private readonly syntax: Syntax = MARKDOWN) {}
 
   /** What is different now: lines `from` to `to` are there in place of `removed` old ones. */
   update(text: string): { from: number; to: number; removed: number } {
