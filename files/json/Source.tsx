@@ -22,6 +22,7 @@ export interface SourceProps {
   onDirty(): void;
   onTyped(): void;
   onChat: EditorProps["onChat"];
+  place: EditorProps["place"];
   /** Reads what was typed. */
   settle(): void;
   /** Changes the text, as a step that can be taken back. */
@@ -29,7 +30,7 @@ export interface SourceProps {
   step(which: "undo" | "redo"): void;
 }
 
-export function Source({ json, text, writer, goTo, onDirty, onTyped, onChat, settle, change, step }: SourceProps) {
+export function Source({ json, text, writer, goTo, onDirty, onTyped, onChat, place, settle, change, step }: SourceProps) {
   const { doc } = json.state;
   const first = useRef(true);
   const again = (style: Partial<Style>) => () => {
@@ -76,6 +77,7 @@ export function Source({ json, text, writer, goTo, onDirty, onTyped, onChat, set
           else onTyped();
         }}
         onChat={onChat}
+        place={place}
         tools={<Drop icon="rules" title={doc.broken ? "Format: only when the file has no errors" : "Format"} disabled={doc.broken || !doc.root} text={<span className="bbmd-wide">Format</span>} items={items} />}
         status={<span role="status" className={doc.broken ? "bbmd-json-bad" : undefined}>{doc.broken ? "Not valid JSON" : doc.problems.length ? "Valid, with warnings" : "Valid JSON"}</span>}
       />

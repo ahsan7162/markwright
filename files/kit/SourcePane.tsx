@@ -1,6 +1,7 @@
 // A text with its tools: find and replace, wrapping, going to a line, and what can be done with the lines selected.
 // The text editor is this, and so is the source of a JSON file or of a CSV file.
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MutableRefObject, type ReactNode } from "react";
+import { isNumber, type Place } from "../../opener/place";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MutableRefObject, type ReactNode } from "react";
 import { insteadOf, ruleOf, type Query } from "../../editor/query";
 import { isKept, keep } from "../../editor/focus-mode";
 import { Tool } from "../../editor/Tool";
@@ -92,6 +93,7 @@ export interface SourcePaneProps {
   history?: { undo(): void; redo(): void };
   /** Moves to the end when text comes in from outside, as for a log. */
   follow?: boolean;
+  place: Place;
 }
 
 export function SourcePane(props: SourcePaneProps) {
@@ -277,7 +279,17 @@ export function SourcePane(props: SourcePaneProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [follow, area]);
 
-  const { history } = props;
+  const { history, place: kept } = props;
+  useLayoutEffect(() => {
+    const field = area.current!;
+    const scroller = field.closest<HTMLElement>(".bbmd-source-scroll")!;
+    const caret = kept.was("caret", isNumber) ?? 0;
+    field.setSelectionRange(caret, caret);
+    scroller.scrollTop = kept.was("line", isNumber) ?? 0;
+    const onScroll = () => kept.keep({ line: scroller.scrollTop });
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    return () => scroller.removeEventListener("scroll", onScroll);
+  }, [area, kept]);
   const step = (which: "undo" | "redo") => {
     area.current!.focus({ preventScroll: true });
     if (history) history[which]();
@@ -379,6 +391,7 @@ export function SourcePane(props: SourcePaneProps) {
       <div className="bbmd-pane-body" hidden={listed} onSelect={() => {
         const { value, selectionStart, selectionEnd } = area.current!;
         const at = selectionStart;
+        kept.keep({ caret: at });
         setPlace({ line: lineOf(value, at) + 1, column: at - value.lastIndexOf("\n", at - 1), selected: selectionEnd - selectionStart });
       }}>
         <SourceEditor text={props.text} writer={writer} onDirty={props.onDirty} beside={false} plain={{

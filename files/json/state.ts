@@ -1,8 +1,10 @@
 // The text of a JSON file with one history for all views. The text is what counts: the tree and the table are read from it.
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Node } from "jsonc-parser";
+import type { Place } from "../../opener/place";
 import { Undo } from "../kit/undo";
 import { readDoc, type Doc } from "./doc";
+import { stepsOf, type Step } from "./path";
 import { applyEdit, between, inverse, isBranch, movedBy, valueOf, type Edit } from "./edit";
 
 export interface Json {
@@ -31,11 +33,39 @@ function firstOpen({ root }: Doc): Set<number> {
   return open;
 }
 
-export function useJson(text: string, path: string, onDirty: () => void) {
+/** Values by their paths, which stand when what is before them changed. */
+type Paths = readonly Step[][];
+const arePaths = (value: unknown): value is Paths => Array.isArray(value) && value.every((one) => Array.isArray(one));
+const PATHS = 150;
+function follow(root: Node | undefined, steps: readonly Step[]): Node | null {
+  let node = root;
+  for (const step of steps) {
+    const item = typeof step === "number" ? (node?.type === "array" ? node.children?.[step] : undefined) : node?.type === "object" ? node.children?.find(({ children }) => children?.[0]?.value === step) : undefined;
+    if (!item) return null;
+    node = valueOf(item);
+  }
+  return node ?? null;
+}
+
+export function useJson(text: string, path: string, onDirty: () => void, place: Place) {
   const [state, setState] = useState<Json>(() => {
     const doc = readDoc(text, path);
-    return { doc, open: firstOpen(doc), at: doc.root?.offset ?? null, list: null };
+    const at = follow(doc.root, place.was("at", arePaths)?.[0] ?? []);
+    const open = place.was("open", arePaths)?.flatMap((steps) => follow(doc.root, steps)?.offset ?? []);
+    return { doc, open: open ? new Set(open) : firstOpen(doc), at: (at ?? doc.root)?.offset ?? null, list: null };
   });
+  // Once the user stops: each path is read from the tree.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const { doc, at, open } = state;
+      const steps = (offset: number | null) => {
+        const node = nodeAt(doc.root, offset);
+        return node ? [stepsOf(node)] : [];
+      };
+      place.keep({ at: steps(at), open: open.size > PATHS ? undefined : [...open].flatMap(steps) });
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [state, place]);
   const now = useRef(state);
   /** What takes each step back. A text for each would be the whole file. */
   const [history] = useState(() => new Undo<Edit>());

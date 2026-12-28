@@ -1,5 +1,6 @@
 // Sheets: Excel, CSV and TSV files. The book is a value that is never changed in place (model.ts), what people do with
 // it is in edit.ts, and this file is the window: the keys, the tools, and what is typed.
+import { areNumbers, isText, useKept } from "../../opener/place";
 import { ruleOf, type Query } from "../../editor/query";
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ClipboardEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { useBbNavigate } from "@get-bb/plugin-sdk/app";
@@ -68,6 +69,7 @@ type Open =
 
 const PART_COLORS = ["#1a73e8", "#e8710a", "#9334e6", "#188038", "#d01884", "#007b83"];
 const FONTS = ["Aptos", "Arial", "Calibri", "Cambria", "Courier New", "Georgia", "Helvetica", "Tahoma", "Times New Roman", "Trebuchet MS", "Verdana"];
+const isZooms = (value: unknown): value is Record<string, number> => typeof value === "object" && value !== null && areNumbers(Object.values(value));
 const SEPARATORS = [[",", "Comma"], [";", "Semicolon"], ["\t", "Tab"], ["|", "Bar"]] as const;
 const NUMBER_FORMATS: readonly (readonly [string, string])[] = [["General", "Automatic"], ["@", "Plain text"], ["#,##0.00", "Number"], ["0%", "Percent"], ["0.00E+00", "Scientific"], ["$#,##0.00", "Money"], ["$#,##0", "Money, rounded"], ["yyyy-mm-dd", "Date"], ["d mmm yyyy", "Date in words"], ["h:mm AM/PM", "Time"], ["yyyy-mm-dd hh:mm", "Date and time"], ["[h]:mm:ss", "Duration"]];
 const CHOICE = "bbmd-cell-choice";
@@ -100,13 +102,16 @@ const csvSyntax = (delimiter: string): Syntax => ({
 });
 
 export function Editor(props: EditorProps) {
-  const [shown, setShown] = useState<{ view: string; text: string; id: number; delimiter?: string }>({ view: props.view, text: props.text, id: 0 });
+  const [shown, setShown] = useState<{ view: string; text: string; id: number; delimiter?: string }>(() => ({ view: props.view, text: props.text, id: 0, delimiter: props.place.was("delimiter", isText) }));
   // The other view goes on with what this one has.
   if (shown.view !== props.view) setShown({ ...shown, view: props.view, text: props.writer.current?.getText() ?? props.text, id: shown.id + 1 });
   const extension = extensionOf(props.file.absPath);
   const syntax = useMemo(() => csvSyntax(shown.delimiter ?? (isCsv(props.file.absPath) ? delimiterOf(props.text, extension) : ",")), [props.file.absPath, props.text, extension, shown.delimiter]);
-  if (props.view === "source") return <SourcePane key={shown.id} text={shown.text} label="Source" syntax={syntax} writer={props.writer} onDirty={props.onDirty} onChat={props.onChat} />;
-  return <SheetWindow key={shown.id} {...props} text={shown.text} delimiter={shown.delimiter} onDelimiter={(delimiter) => setShown({ ...shown, delimiter, text: props.writer.current?.getText() ?? props.text, id: shown.id + 1 })} />;
+  if (props.view === "source") return <SourcePane key={shown.id} text={shown.text} label="Source" syntax={syntax} writer={props.writer} onDirty={props.onDirty} onChat={props.onChat} place={props.place} />;
+  return <SheetWindow key={shown.id} {...props} text={shown.text} delimiter={shown.delimiter} onDelimiter={(delimiter) => {
+    props.place.keep({ delimiter });
+    setShown({ ...shown, delimiter, text: props.writer.current?.getText() ?? props.text, id: shown.id + 1 });
+  }} />;
 }
 
 function SheetWindow(props: EditorProps & { text: string; delimiter?: string; onDelimiter(delimiter: string): void }) {
@@ -115,7 +120,10 @@ function SheetWindow(props: EditorProps & { text: string; delimiter?: string; on
   const [, draw] = useReducer((count: number) => count + 1, 0);
   const [start] = useState((): State => {
     const doc = openDoc(props.text, extension, props.delimiter);
-    return { doc, book: doc.opened, sheet: doc.first, ranges: [at(0, 0)], row: 0, col: 0, head: [0, 0] };
+    const own = doc.opened.sheets.find(({ name, hidden }) => name === props.place.was("sheet", isText) && !hidden);
+    const [row = 0, col = 0, r1 = row, c1 = col, r2 = row, c2 = col] = props.place.was("cells", areNumbers) ?? [];
+    const good = own || doc.opened.sheets.length === 1;
+    return good ? { doc, book: doc.opened, sheet: own?.id ?? doc.first, ranges: [{ r1, c1, r2, c2 }], row, col, head: [r2, c2] } : { doc, book: doc.opened, sheet: doc.first, ranges: [at(0, 0)], row: 0, col: 0, head: [0, 0] };
   });
   const state = useRef(start);
   const history = useRef(new Undo<State>());
@@ -124,7 +132,7 @@ function SheetWindow(props: EditorProps & { text: string; delimiter?: string; on
   const [chosenObject, setChosenObject] = useState<number | null>(null);
   const [painter, setPainter] = useState<Clip | null>(null);
   const [copied, setCopied] = useState<{ sheet: number; range: Range } | null>(null);
-  const [zooms, setZooms] = useState<Record<number, number>>({});
+  const [zooms, setZooms] = useKept(props.place, "zooms", isZooms, {});
   const [reached, setReached] = useState({ rows: 0, cols: 0 });
   const [finding, setFinding] = useState({ open: false, focus: 0 });
   const [found, setFound] = useState<{ query: Query; all: { row: number; col: number }[]; at: number }>({ query: { text: "", matchCase: false }, all: [], at: 0 });
@@ -155,7 +163,7 @@ function SheetWindow(props: EditorProps & { text: string; delimiter?: string; on
   const active = cellAt(sheet, now.row, now.col);
   const look = styles?.look(styleAt(sheet, now.row, now.col)) ?? PLAIN;
   const locked = sheet.protected === true;
-  const zoom = zooms[sheet.id] ?? sheet.zoom;
+  const zoom = zooms[sheet.name] ?? sheet.zoom;
   const typed = typing.current;
 
   // ---- The state. ----
@@ -453,11 +461,13 @@ function SheetWindow(props: EditorProps & { text: string; delimiter?: string; on
     scrollTo.current = known?.scroll ?? [0, 0];
   };
   const places = useRef(new Map<number, Pick<State, "ranges" | "row" | "col" | "head"> & { scroll: [number, number] }>());
-  const scrollTo = useRef<[number, number] | null>(null);
+  const scrollTo = useRef<readonly number[] | null>(props.place.was("scroll", areNumbers) ?? null);
   useLayoutEffect(() => {
-    if (scrollTo.current) grid.current!.element.scrollTo(scrollTo.current[0], scrollTo.current[1]);
+    if (scrollTo.current) grid.current!.element.scrollTo(scrollTo.current[0]!, scrollTo.current[1]!);
     scrollTo.current = null;
   }, [sheet.id]);
+
+  useEffect(() => props.place.keep({ sheet: sheet.name, cells: [now.row, now.col, main.r1, main.c1, main.r2, main.c2] }), [props.place, sheet.name, now.row, now.col, main]);
 
   // ---- Typing. ----
 
@@ -1201,7 +1211,11 @@ function SheetWindow(props: EditorProps & { text: string; delimiter?: string; on
           onFill={onFill}
           onFit={(col) => void fit("col", [[col, col]])}
           onFilter={(col, button) => setOpen({ kind: "filter", at: button, col })}
-          onScroll={placeField}
+          onScroll={() => {
+            placeField();
+            const { scrollLeft, scrollTop } = grid.current!.element;
+            props.place.keep({ scroll: [scrollLeft, scrollTop] });
+          }}
           onReach={(row, col) => setReached((old) => ({ rows: row >= size.rows - 10 ? Math.min(MAX_ROWS, size.rows + 200) : old.rows, cols: col >= size.cols - 4 ? Math.min(MAX_COLS, size.cols + 20) : old.cols }))}
         >
           <Objects doc={doc} book={book} sheet={seen} geometry={geometry} dark={dark} chosen={chosenObject} locked={locked} onChoose={setChosenObject} onKey={() => {}} onPlace={(id, anchor) => void run((old, on) => edits.change(old, on, { drawings: sheetOf(old, on).drawings.map((one) => (one.id === id ? { ...one, anchor } : one)) }))}
@@ -1259,7 +1273,7 @@ function SheetWindow(props: EditorProps & { text: string; delimiter?: string; on
         ) : null}
       </div>
       <SheetTabs {...{ book, sheet, visible, naming, setNaming, locked }} isBook={doc.file !== null} delimiter={doc.shape?.delimiter ?? ","} onDelimiter={props.onDelimiter} onShow={(id) => { showSheet(id); if (!typing.current) focus(); }} onRun={run} onMenu={(items, where) => setOpen({ kind: "menu", at: where, items, label: "Sheet" })}
-        end={<><Totals book={book} sheet={sheet} ranges={ranges} show={(number) => (styles && value !== null ? formatNumber(number, look.format, book.date1904).text : number.toLocaleString(undefined, { maximumFractionDigits: 6 }))} />{locked ? <span className="bbmd-sheet-locked"><Icon name="lock" />Protected</span> : null}<span role="group" aria-label="Zoom" className="bbmd-zoom"><button type="button" aria-label="Smaller" onClick={() => setZooms({ ...zooms, [sheet.id]: Math.max(0.4, Math.round((zoom - 0.1) * 10) / 10) })}><Icon name="minus" /></button><button type="button" title="As it was" onClick={() => setZooms({ ...zooms, [sheet.id]: 1 })}>{Math.round(zoom * 100)}%</button><button type="button" aria-label="Larger" onClick={() => setZooms({ ...zooms, [sheet.id]: Math.min(3, Math.round((zoom + 0.1) * 10) / 10) })}><Icon name="plus" /></button></span></>} />
+        end={<><Totals book={book} sheet={sheet} ranges={ranges} show={(number) => (styles && value !== null ? formatNumber(number, look.format, book.date1904).text : number.toLocaleString(undefined, { maximumFractionDigits: 6 }))} />{locked ? <span className="bbmd-sheet-locked"><Icon name="lock" />Protected</span> : null}<span role="group" aria-label="Zoom" className="bbmd-zoom"><button type="button" aria-label="Smaller" onClick={() => setZooms({ ...zooms, [sheet.name]: Math.max(0.4, Math.round((zoom - 0.1) * 10) / 10) })}><Icon name="minus" /></button><button type="button" title="As it was" onClick={() => setZooms({ ...zooms, [sheet.name]: 1 })}>{Math.round(zoom * 100)}%</button><button type="button" aria-label="Larger" onClick={() => setZooms({ ...zooms, [sheet.name]: Math.min(3, Math.round((zoom + 0.1) * 10) / 10) })}><Icon name="plus" /></button></span></>} />
       {dialogs()}
     </div>
   );

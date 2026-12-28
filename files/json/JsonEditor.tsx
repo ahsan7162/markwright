@@ -24,8 +24,8 @@ export const views: FileEditor["views"] = (path, content) => {
   return hasTable(doc.root) ? [tree, { value: "table", label: "Table" }, source] : [tree, source];
 };
 
-export function Editor({ text, file, writer, onDirty, view, onView, onChat, onNotice }: EditorProps) {
-  const json = useJson(text, file.absPath, onDirty);
+export function Editor({ text, file, writer, onDirty, view, onView, onChat, onNotice, place }: EditorProps) {
+  const json = useJson(text, file.absPath, onDirty, place);
   const { state } = json;
   const { doc } = state;
   /** The view that is drawn. It follows `view` once what was typed is read. */
@@ -124,7 +124,7 @@ export function Editor({ text, file, writer, onDirty, view, onView, onChat, onNo
 
   const selected = useMemo(() => nodeAt(doc.root, state.at), [doc, state.at]);
   if (shown === "source") {
-    return <Source json={json} text={start.current} writer={inner} goTo={goTo} onDirty={onDirty} onTyped={onTyped} onChat={onChat} settle={settle} change={change} step={step} />;
+    return <Source json={json} text={start.current} writer={inner} goTo={goTo} onDirty={onDirty} onTyped={onTyped} onChat={onChat} place={place} settle={settle} change={change} step={step} />;
   }
   if (!doc.root) {
     return (

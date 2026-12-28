@@ -49,6 +49,7 @@ export function Editor(props: EditorProps) {
         onText={onText}
         onChat={props.onChat}
         area={area}
+        place={props.place}
         goTo={goTo}
         follow={follow}
         tools={<Tool icon="follow" title="Follow: stay at the end as lines come in" active={follow} run={() => setFollow(!follow)} />}
