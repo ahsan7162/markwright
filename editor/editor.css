@@ -219,6 +219,27 @@
 .bbmd-prose pre.bbmd-raw-definition { cursor: pointer; }
 .bbmd-prose :is(.bbmd-raw-footnote, .bbmd-raw-definition, .bbmd-math-block):hover { background: var(--muted); }
 
+/* The components of an MDX file (components.ts). `--bbmd-depth`: how many of them it is in. */
+.bbmd-tag { margin: 0.5em 0 0.3em; padding: 4px 10px; border: 1px solid var(--border); border-left: 3px solid var(--bbmd-callout, var(--border)); border-radius: 6px; font: 13px/1.6 var(--font-sans, system-ui, sans-serif); background: color-mix(in srgb, var(--bbmd-callout, var(--muted-foreground)) 8%, transparent); cursor: pointer; }
+.bbmd-tag-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin-left: calc(var(--bbmd-depth, 0) * 16px); }
+.bbmd-tag-glyph, .bbmd-tag-name { color: var(--bbmd-callout, var(--muted-foreground)); }
+.bbmd-tag-name { font-weight: 600; }
+.bbmd-tag-title { font-weight: 600; }
+.bbmd-tag-setting, .bbmd-tag-code { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px var(--font-mono, monospace); color: var(--muted-foreground); }
+.bbmd-tag-image { max-height: 320px; max-width: 100%; margin: 6px 0; }
+.bbmd-tag-end { margin: 0 0 0.6em; padding: 0 10px; border-color: transparent; background: none; }
+.bbmd-tag-end .bbmd-tag-row { font-size: 11px; color: var(--muted-foreground); opacity: 0; }
+.bbmd-tag-end:is(:hover, .ProseMirror-selectednode) .bbmd-tag-row { opacity: 1; }
+.bbmd-tag-single { border-color: var(--destructive); }
+.bbmd-tag-single .bbmd-tag-row { opacity: 1; }
+.bbmd-prose .bbmd-inside { margin-left: calc(var(--bbmd-depth) * 16px); }
+.bbmd-prose .bbmd-inside:not(.bbmd-tag) { position: relative; }
+.bbmd-prose .bbmd-inside:not(.bbmd-tag)::before { content: ""; position: absolute; left: -16px; top: -0.5em; bottom: -0.5em; width: 3px; background: var(--bbmd-callout, var(--border)); }
+.bbmd-prose { counter-reset: bbmd-step; }
+.bbmd-tag-is-steps { counter-reset: bbmd-step; }
+.bbmd-tag-is-step { counter-increment: bbmd-step; }
+.bbmd-tag-is-step .bbmd-tag-glyph::before { content: counter(bbmd-step); }
+
 /* A field as high as its text. */
 .bbmd-grows { field-sizing: content; }
 

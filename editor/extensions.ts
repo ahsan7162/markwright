@@ -11,6 +11,7 @@ import { HighlightedCodeBlock } from "./code-highlight";
 import { MdxInline, RawHtmlBlock, RawHtmlInline } from "./nodes/raw-html";
 import { RawTextBlock, RawTextInline } from "./nodes/raw-text";
 import { Callouts } from "./callouts";
+import { drawTags } from "./components";
 import { SmallMarks } from "./small-marks";
 import { SoftBreaks } from "./soft-breaks";
 import { createMarked, readAddress } from "./marked";
@@ -76,7 +77,7 @@ export function createExtensions(options: ExtensionOptions = {}): AnyExtension[]
     ...SmallMarks, // see ./small-marks.ts
     RawHtmlBlock,
     mdx ? MdxInline : RawHtmlInline,
-    RawTextBlock,
+    RawTextBlock.configure({ drawTags: mdx ? drawTags : null, ...(resolveImageSrc ? { imageSrc: resolveImageSrc } : {}) }),
     RawTextInline,
     Callouts,
     SoftBreaks, // see ./soft-breaks.ts

@@ -107,8 +107,9 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
 - **Properties:** the fields at the top of a file (front matter) are a form: text, dates, checkboxes and lists. A change
   rewrites only the lines of that field, so your comments, order and quotes stay. **As text** shows the source, for
   what a form can't show. ⌘Z in a field takes back only what you typed there.
-- **MDX:** `.mdx` files open, too, and `.md` files with MDX code in them. Tags, `import` lines and `{code}` stay as they
-  are, and none of it ever runs. A `{` or `<` that you type is written so that it stays text. Before each save, MDX's own
+- **MDX:** `.mdx` files open, too, and `.md` files with MDX code in them. Components show as what they are: a `<Note>`
+  as a callout around its text, steps with their numbers, cards with their title and settings. Delete one tag of a pair
+  and the other one goes, too. The code in the file stays as it is, and none of it ever runs. A `{` or `<` that you type is written so that it stays text. Before each save, MDX's own
   reader looks at the file: when the site could build it before and can't with your change, Markwright says why and
   waits for you.
 - **Formulas:** `$x_1$` in a line and `$$` blocks are drawn as math, by bb's own renderer. Click one to change it.

@@ -1,6 +1,7 @@
 // Markdown the editor has no node for is kept as its source text: shown as written, not
 // editable, and written back byte for byte. (Raw HTML has nodes of its own in ./raw-html.ts.)
 import { mergeAttributes, Node, type Attributes, type MarkdownToken } from "@tiptap/core";
+import type { drawTags } from "../components";
 import { shownText } from "../shown-text";
 
 export type RawKind =
@@ -61,16 +62,18 @@ const attributes: Attributes = {
   },
 };
 
-export const RawTextBlock = Node.create({
+export const RawTextBlock = Node.create<{ drawTags: typeof drawTags | null; imageSrc(src: string): string }>({
   name: "rawTextBlock",
+  addOptions: () => ({ drawTags: null, imageSrc: (src) => src }),
   group: "block",
   atom: true,
   selectable: true,
   draggable: false,
   addAttributes: () => attributes,
-  parseHTML: () => [{ tag: "pre[data-bbmd-raw]", priority: 60 }], // before the code block's `pre`
+  parseHTML: () => [{ tag: "div[data-bbmd-raw]" }, { tag: "pre[data-bbmd-raw]", priority: 60 }], // before the code block's `pre`
   renderHTML({ node, HTMLAttributes }) {
     const { raw, kind } = node.attrs as { raw: string; kind: RawKind };
+    if (kind === "tag" && this.options.drawTags) return this.options.drawTags(raw, mergeAttributes(HTMLAttributes, { class: "bbmd-raw-text" }), this.options.imageSrc);
     return ["pre", mergeAttributes(HTMLAttributes, { class: `bbmd-raw-text bbmd-raw-${kind}`, title: kind === "source" || kind === "code" ? "Kept as written. Edit it in the source view." : "Click to edit" }), shownText(kind, raw)];
   },
   renderText: ({ node }) => String(node.attrs.raw),
