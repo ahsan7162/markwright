@@ -2,6 +2,7 @@
 import type { ComponentType, MutableRefObject } from "react";
 import type { useSdk } from "@get-bb/plugin-sdk/app";
 import type { Writer } from "../opener/document-session";
+import type { Place } from "../opener/place";
 import type { ResolvedFile } from "../opener/resolve-file";
 
 export interface EditorProps {
@@ -9,6 +10,8 @@ export interface EditorProps {
   text: string;
   file: ResolvedFile;
   sdk: ReturnType<typeof useSdk>;
+  /** Where the user was in this file, to begin there, and to keep it. */
+  place: Place;
   /**
    * The editor puts itself here. `getText()` gives the file with all edits, at once, and exactly `text` without any.
    * `applyExternal(text)` shows another version and can keep the place; false asks for a new editor.

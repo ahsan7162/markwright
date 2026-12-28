@@ -11,9 +11,10 @@ import { describeChange } from "../opener/changes";
 import { useCommands } from "../opener/commands";
 import { useDocumentSession } from "../opener/document-session";
 import { MAX_QUOTE, quoted } from "../opener/Notes";
+import { isText, placeIn } from "../opener/place";
 import { Segments } from "../opener/Panel";
 import { resolveFile, shownPath, type ResolvedFile } from "../opener/resolve-file";
-import { ChangesPanel, ChatBox, ConflictBanner, DraftBanner, Loading, SaveProblem, SaveState, useTabVisible, type Changes } from "../opener/shell";
+import { ChangesPanel, ChatBox, ConflictBanner, DraftBanner, Loading, OutsideBanner, SaveProblem, SaveState, useTabVisible, type Changes } from "../opener/shell";
 import { useFileWatch } from "../watch/use-file-watch";
 import type { FileEditor } from "./editor";
 import { useFinder } from "./kit/finder";
@@ -105,7 +106,13 @@ function OpenFile({ path, source, Original, load, icon, autosave, visible }: Plu
   const [changes, setChanges] = useState<Changes | null>(null);
   const [comparing, setComparing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [view, setView] = useState<string | null>(null);
+  const place = useMemo(() => file && placeIn(file), [file]);
+  const [chosenView, setChosenView] = useState<string | null>(null);
+  const view = chosenView ?? place?.was("view", isText);
+  const setView = (next: string) => {
+    setChosenView(next);
+    place?.keep({ view: next });
+  };
   const chatBox = useRef<ReturnType<typeof useComposer> | null>(null);
   const frame = useRef<HTMLDivElement>(null);
   const finder = useFinder(frame);
@@ -152,9 +159,11 @@ function OpenFile({ path, source, Original, load, icon, autosave, visible }: Plu
     return true;
   };
 
+  // A log that grows is no news: Follow shows it.
+  const grew = session.outside !== null && kindOf(path)?.id === "text" && session.outside.now.startsWith(session.outside.before);
   const problem = loaded.problem ?? (phase.kind === "error" ? phase.message : null);
   if (problem) return <Problem text={problem} Original={Original} />;
-  if (!file || !editor || phase.kind !== "ready") return <Loading />;
+  if (!file || !editor || !place || phase.kind !== "ready") return <Loading />;
   const failed = (reason: string) => <Problem text={reason} Original={Original} />;
   return (
     <div
@@ -191,7 +200,7 @@ function OpenFile({ path, source, Original, load, icon, autosave, visible }: Plu
         </button>
       </div>
       {changes ? (
-        <ChangesPanel shown={changes} onShow={setChanges} file={file} path={path} session={session} toText={toText} onRestore={(text) => {
+        <ChangesPanel shown={changes} onShow={setChanges} file={file} path={path} session={session} toText={toText} offersOutside={!grew} onRestore={(text) => {
           setChanges(null);
           setComparing(false);
           void session.restoreVersion(text);
@@ -199,6 +208,12 @@ function OpenFile({ path, source, Original, load, icon, autosave, visible }: Plu
         }} />
       ) : null}
       <ConflictBanner file={file} path={path} session={session} comparing={comparing} onCompare={setComparing} onOpenCopy={openCopy} onTook={(mine) => undoable("Took the version on disk.", mine)} toText={toText} />
+      {grew ? null : <OutsideBanner session={session} onSee={() => setChanges("outside")} onUndo={(before) => {
+        setChanges(null);
+        session.dismissOutside();
+        void session.restoreVersion(before);
+        toast("Took back what was changed outside. History still has it.");
+      }} />}
       <DraftBanner session={session} onRestore={() => {
         const shown = session.writer.current?.getText() ?? phase.text;
         if (session.restoreDraft()) undoable("Draft restored.", shown);
@@ -208,7 +223,7 @@ function OpenFile({ path, source, Original, load, icon, autosave, visible }: Plu
       <ChatBox box={chatBox} />
       <div className="bbmd-file min-h-0 flex-1">
         <Guard key={phase.mountId} failed={failed}>
-          {finder.around(<editor.Editor text={phase.text} file={file} sdk={sdk} writer={session.writer} onDirty={session.markDirty} view={shownView} onView={setView} onChat={onChat} onNotice={setNotice} />)}
+          {finder.around(<editor.Editor text={phase.text} file={file} sdk={sdk} place={place} writer={session.writer} onDirty={session.markDirty} view={shownView} onView={setView} onChat={onChat} onNotice={setNotice} />)}
         </Guard>
       </div>
       {finder.list}
