@@ -1,6 +1,6 @@
 // Looks into a SQLite database: its tables and their rows, what they are made of, and what a query gives. It only
 // reads. The server does all of that in a process of its own (server.ts), so the size of the file doesn't matter.
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { experimental_FileLink as FileLink, experimental_saveFile as saveFile, useBbNavigate, useComposer, useRpc, useSdk, type PluginFileOpenerProps } from "@get-bb/plugin-sdk/app";
 import { Icon, type IconName } from "../../editor/icons";
 import { Banner } from "../../opener/Banner";
@@ -10,6 +10,8 @@ import { Segments } from "../../opener/Panel";
 import { resolveFile, shownPath, type ResolvedFile } from "../../opener/resolve-file";
 import { ChatBox, Loading, useTabVisible } from "../../opener/shell";
 import { useFileWatch } from "../../watch/use-file-watch";
+import { useFinder } from "../kit/finder";
+import { later } from "../kit/later";
 import { isCut, plural, sizeText, writerOf } from "./values";
 import type { Answer, Asks, databaseContract, Entry, Overview, TableInfo, View } from "./contract";
 import { Data } from "./Data";
@@ -18,7 +20,7 @@ import type { AskFor } from "./rows";
 import { Structure } from "./Structure";
 import "./database.css";
 
-const Diagram = lazy(() => import("./Diagram").then((module) => ({ default: module.Diagram })));
+const Diagram = later(() => import("./Diagram").then((module) => module.Diagram));
 
 const square = "bbmd-tool bbmd-square";
 /** An export is made in the memory of this window. */
@@ -256,6 +258,7 @@ function Viewer({ file, path }: { file: ResolvedFile; path: string }) {
     run: () => setFinding((old) => old + 1),
   });
 
+  const finder = useFinder(box);
   const step = (by: number) => {
     setTrail((old) => ({ ...old, at: old.at + by }));
     setPart(null);
@@ -263,7 +266,7 @@ function Viewer({ file, path }: { file: ResolvedFile; path: string }) {
   };
   const entry = entries?.find(({ name }) => name === table);
   return (
-    <div ref={box} onPointerDownCapture={isUsed} onFocusCapture={isUsed} className="bbmd-app bbmd-db flex h-full min-h-0 flex-col bg-background" onKeyDown={(event) => {
+    <div ref={box} onPointerDownCapture={isUsed} onFocusCapture={isUsed} onKeyDownCapture={finder.onKey} className="bbmd-app bbmd-db flex h-full min-h-0 flex-col bg-background" onKeyDown={(event) => {
       const mod = event.metaKey || event.ctrlKey;
       if (mod && event.key.toLowerCase() === "f" && tab === "data") setFinding((old) => old + 1);
       else if (event.altKey && event.key === "ArrowLeft" && trail.at > 0) step(-1);
@@ -280,6 +283,7 @@ function Viewer({ file, path }: { file: ResolvedFile; path: string }) {
           <span className="bbmd-db-label" title="Nothing here can change the database">Read-only</span>
         </div>
         <Segments label="View" value={tab} items={TABS} onChoose={(next) => { setTab(next); setPart(null); }} />
+        {finder.button}
         <button type="button" className={square} aria-label="Refresh" title="Read it again" onClick={() => void read()}><Icon name="refresh" /></button>
         <button type="button" className={square} aria-label="Open in your editor" title="Open in the app your computer uses for it" onClick={() => navigate.experimental_openFileExternally({ target: file.target, location: null })}><Icon name="open" className="bbmd-go" /></button>
       </div>
@@ -290,7 +294,7 @@ function Viewer({ file, path }: { file: ResolvedFile; path: string }) {
       {!overview ? (problem ? <div className="flex-1" /> : <Loading />) : (
         <div className="bbmd-db-body">
           {side ? <Side entries={overview.entries} counts={counts} chosen={part?.name ?? table ?? null} onOpen={openEntry} foot={`${sizeText(overview.size)} · ${overview.encoding}${overview.log ? " · WAL" : ""}`} /> : null}
-          <main className="bbmd-db-main">
+          {finder.around(<main className="bbmd-db-main">
             {tab !== "sql" && (view || picture) ? (
               <div className="bbmd-db-place">
                 <button type="button" className={square} aria-label="Back" title="Back (⌥←)" disabled={trail.at <= 0} onClick={() => step(-1)}><Icon name="back" /></button>
@@ -310,9 +314,10 @@ function Viewer({ file, path }: { file: ResolvedFile; path: string }) {
             ) : (
               <Data ask={ask} view={view} onView={onView} info={tables[view.table]} tables={tables} version={version} detail={detail} onDetail={setDetail} finding={finding} exporting={exporting !== null} onExport={(format) => void onExport({ view }, format)} onChat={onChat} onNotice={setNotice} />
             )}
-          </main>
+          </main>)}
         </div>
       )}
+      {finder.list}
     </div>
   );
 }
