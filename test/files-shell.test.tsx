@@ -68,6 +68,32 @@ describe("a text file", () => {
     await waitFor(() => expect(view.getByText("Saved: 1 line changed")).toBeTruthy());
   });
 
+  it("says that something else changed the file, shows all of it, and takes it back", async () => {
+    const { view, disk } = await open("told.txt", "one\ntwo\n");
+    const field = (await view.findByLabelText("Text", { selector: "textarea" })) as HTMLTextAreaElement;
+    const outside = async (content: string, sha: number) => {
+      Object.assign(disk, { content, sha });
+      await act(async () => void window.dispatchEvent(new Event("focus")));
+      await waitFor(() => expect(field.value).toBe(content));
+    };
+    await outside("one\n2\n", 7);
+    await outside("1\n2\n", 8);
+    fireEvent.click(await view.findByRole("button", { name: "See what changed" }));
+    await waitFor(() => expect(view.getByRole("button", { name: "Changed outside" })).toBeTruthy());
+    fireEvent.click(view.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(disk.content).toBe("one\ntwo\n"), { timeout: AUTOSAVE_MS + 2000 });
+    expect(view.queryByText("This file was changed outside Markwright.")).toBeNull();
+  });
+
+  it("isn't told about lines a program adds to a log", async () => {
+    const { view, disk } = await open("grows.log", "one\n");
+    const field = (await view.findByLabelText("Text", { selector: "textarea" })) as HTMLTextAreaElement;
+    Object.assign(disk, { content: "one\ntwo\n", sha: 7 });
+    await act(async () => void window.dispatchEvent(new Event("focus")));
+    await waitFor(() => expect(field.value).toBe("one\ntwo\n"));
+    expect(view.queryByText("This file was changed outside Markwright.")).toBeNull();
+  });
+
   it("joins what an agent wrote elsewhere in the file meanwhile, without asking", async () => {
     const { view, disk } = await open("notes.txt", "one\ntwo\nthree\nfour\n");
     const field = (await view.findByLabelText("Text", { selector: "textarea" })) as HTMLTextAreaElement;
