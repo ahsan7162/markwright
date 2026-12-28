@@ -78,7 +78,7 @@ export function Source({ json, text, writer, goTo, onDirty, onTyped, onChat, pla
         }}
         onChat={onChat}
         place={place}
-        tools={<Drop icon="rules" title={doc.broken ? "Format: only when the file has no errors" : "Format"} disabled={doc.broken || !doc.root} text={<span className="bbmd-wide">Format</span>} items={items} />}
+        tools={<Drop icon="rules" title={doc.lines ? "Format: not for a file with a value on each line" : doc.broken ? "Format: only when the file has no errors" : "Format"} disabled={doc.broken || !doc.root || !!doc.lines} text={<span className="bbmd-wide">Format</span>} items={items} />}
         status={<span role="status" className={doc.broken ? "bbmd-json-bad" : undefined}>{doc.broken ? "Not valid JSON" : doc.problems.length ? "Valid, with warnings" : "Valid JSON"}</span>}
       />
     </div>
