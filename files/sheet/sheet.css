@@ -1,1 +1,139 @@
-/* Styles of this editor. What all editors share is in ../files.css and ../../editor/editor.css. */
+/* Styles of the sheet editor. What all editors share is in ../files.css and ../../editor/editor.css. */
+.bbmd-sheets { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.bbmd-sheet-format { min-width: 62px; text-align: left; }
+.bbmd-sheet-font { width: 104px; }
+.bbmd-formula-bar { flex: none; display: flex; align-items: flex-start; min-height: 30px; border-bottom: 1px solid var(--border); font: 13px/20px var(--font-sans, system-ui, sans-serif); }
+.bbmd-formula-bar > input { width: 104px; height: 29px; padding: 0 10px; border: 0; border-right: 1px solid var(--border); background: transparent; font-weight: 500; outline: none; }
+.bbmd-formula-bar > input:focus { background: color-mix(in srgb, var(--primary) 9%, transparent); }
+.bbmd-formula-bar > span { padding: 5px 4px 0 10px; color: var(--muted-foreground); font: italic 12.5px/20px Georgia, serif; user-select: none; }
+.bbmd-formula-bar > textarea { flex: 1; min-width: 0; min-height: 29px; max-height: 110px; padding: 5px 10px 4px 6px; border: 0; background: transparent; color: var(--foreground); resize: none; outline: none; field-sizing: content; }
+.bbmd-formula-bar > textarea[data-spilled] { opacity: 0.55; }
+.bbmd-sheet-box { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.bbmd-sheet-box[data-painting] .bbmd-sheet { cursor: copy; }
+
+.bbmd-sheet { --line: color-mix(in srgb, var(--border) 75%, transparent); --head: color-mix(in srgb, var(--muted) 60%, var(--background)); position: absolute; inset: 0; overflow: auto; outline: none; background: var(--background); color: var(--foreground); font: 13px/1.3 var(--font-sans, system-ui, sans-serif); cursor: cell; overflow-anchor: none; user-select: none; -webkit-user-select: none; contain: strict; }
+.bbmd-sheet-space { position: relative; }
+.bbmd-sheet-top { position: sticky; top: 0; z-index: 4; background: var(--background); }
+.bbmd-sheet-top[data-held] { box-shadow: 0 1px 0 color-mix(in srgb, var(--foreground) 28%, transparent); }
+.bbmd-sheet-heads { position: relative; z-index: 2; }
+.bbmd-sheet-corner { position: sticky; left: 0; z-index: 2; background: var(--head); }
+.bbmd-sheet-heads .bbmd-sheet-head { position: absolute; top: 0; }
+.bbmd-sheet-rows { position: absolute; left: 0; }
+.bbmd-sheet-row { position: absolute; width: 0; }
+.bbmd-sheet-held { position: sticky; left: 0; z-index: 3; height: 100%; }
+.bbmd-sheet-part { position: absolute; top: 0; }
+.bbmd-sheet-part[data-held] { background: var(--background); box-shadow: 1px 0 0 color-mix(in srgb, var(--foreground) 28%, transparent); }
+.bbmd-sheet-head { position: relative; display: grid; place-items: center; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--head); color: var(--muted-foreground); font-size: 11.5px; font-variant-numeric: tabular-nums; cursor: default; }
+.bbmd-sheet-head[data-on] { background: color-mix(in srgb, var(--primary) 20%, var(--background)); color: var(--foreground); font-weight: 600; }
+.bbmd-sheet-head > i { position: absolute; touch-action: none; }
+.bbmd-sheet-head > i[data-size="col"] { top: 0; right: -4px; z-index: 1; width: 8px; height: 100%; cursor: col-resize; }
+.bbmd-sheet-head > i[data-size="row"] { left: 0; bottom: -3px; z-index: 1; width: 100%; height: 6px; cursor: row-resize; }
+.bbmd-sheet-head > i:hover { background: var(--primary); opacity: 0.6; }
+
+.bbmd-cell { position: absolute; top: 0; display: flex; padding: 1px 4px; border-right: 1px solid transparent; border-bottom: 1px solid transparent; white-space: pre; overflow: visible; }
+.bbmd-sheet[data-lines] .bbmd-cell { border-right-color: var(--line); border-bottom-color: var(--line); }
+.bbmd-cell[data-merged] { z-index: 1; background: var(--background); overflow: hidden; }
+.bbmd-cell-text { position: relative; min-width: 0; max-width: 100%; overflow: hidden; pointer-events: none; }
+.bbmd-cell-number { display: inline-block; }
+.bbmd-cell[data-link] .bbmd-cell-text { text-decoration: underline; text-underline-offset: 2px; }
+.bbmd-cell-bar { position: absolute; top: 2px; bottom: 2px; opacity: 0.55; border-radius: 2px; pointer-events: none; }
+.bbmd-cell-icon { margin-right: auto; padding-right: 4px; font-size: 0.85em; pointer-events: none; }
+.bbmd-cell-note { position: absolute; top: 0; right: 0; border: 4px solid transparent; border-top-color: #f59e0b; border-right-color: #f59e0b; }
+.bbmd-cell-stale { position: absolute; top: 0; left: 0; border: 4px solid transparent; border-top-color: var(--primary); border-left-color: var(--primary); }
+.bbmd-cell-filter { position: absolute; right: 2px; bottom: 2px; z-index: 2; display: grid; place-items: center; width: 17px; height: 17px; border-radius: 5px; background: var(--background); color: var(--muted-foreground); box-shadow: inset 0 0 0 1px var(--border); cursor: pointer; }
+.bbmd-cell-filter:is(:hover, [aria-pressed="true"]) { background: var(--primary); color: var(--primary-foreground); }
+.bbmd-cell-filter .bbmd-icon { width: 11px; height: 11px; }
+
+.bbmd-sheet-mark { position: absolute; z-index: 2; top: 0; bottom: 0; pointer-events: none; --mark: var(--primary); }
+.bbmd-sheet-mark[data-kind="chosen"] { background: color-mix(in srgb, var(--mark) 12%, transparent); }
+.bbmd-sheet-mark[data-kind="active"] { background: none; }
+.bbmd-sheet-mark[data-kind="found"] { background: color-mix(in srgb, #facc15 38%, transparent); }
+.bbmd-sheet-mark[data-kind="part"] { background: color-mix(in srgb, var(--mark) 12%, transparent); }
+.bbmd-sheet-mark:is([data-kind="chosen"], [data-kind="active"], [data-kind="part"], [data-kind="copied"], [data-kind="fill"]) { border: 0 solid var(--mark); }
+.bbmd-sheet-mark:is([data-kind="copied"], [data-kind="fill"], [data-kind="part"]) { border-style: dashed; }
+.bbmd-sheet-mark:not([data-kind="found"])[data-top] { border-top-width: 1.5px; top: -1px; }
+.bbmd-sheet-mark:not([data-kind="found"])[data-bottom] { border-bottom-width: 1.5px; }
+.bbmd-sheet-mark:not([data-kind="found"])[data-left] { border-left-width: 1.5px; }
+.bbmd-sheet-mark:not([data-kind="found"])[data-right] { border-right-width: 1.5px; }
+.bbmd-sheet-mark[data-kind="active"]:is([data-top], [data-bottom]) { border-width: 2px; }
+.bbmd-sheet-mark[data-kind="active"]:not([data-top]) { border-top-width: 0; }
+.bbmd-sheet-mark[data-kind="active"]:not([data-bottom]) { border-bottom-width: 0; }
+.bbmd-sheet-handle { position: absolute; bottom: -4px; z-index: 3; width: 8px; height: 8px; border: 1px solid var(--background); border-radius: 50%; background: var(--primary); cursor: crosshair; touch-action: none; }
+.bbmd-sheet-line { position: absolute; z-index: 6; background: var(--primary); pointer-events: none; }
+.bbmd-sheet-line[data-axis="col"] { top: 0; bottom: 0; width: 2px; }
+.bbmd-sheet-line[data-axis="row"] { left: 0; right: 0; height: 2px; }
+
+.bbmd-sheet-over { position: absolute; right: 0; bottom: 0; overflow: clip; pointer-events: none; }
+.bbmd-sheet-over > * { position: absolute; pointer-events: auto; }
+.bbmd-sheet-input { width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; outline: none; overflow: hidden; pointer-events: none; font: 13px/1.3 var(--font-sans, system-ui, sans-serif); }
+.bbmd-sheet-input[data-open] { z-index: 2; width: auto; height: auto; padding: 1px 4px; field-sizing: content; overflow: auto; opacity: 1; background: var(--background); color: var(--foreground); box-shadow: 0 0 0 2px var(--primary), 0 4px 16px rgb(0 0 0 / 0.2); pointer-events: auto; }
+.bbmd-cell-choice { display: grid; place-items: center; width: 20px; margin-left: 2px; border: 1px solid var(--border); border-radius: 5px; background: var(--background); color: var(--muted-foreground); }
+.bbmd-cell-choice .bbmd-icon { width: 12px; height: 12px; }
+.bbmd-cell-card { z-index: 1; max-width: 280px; padding: 8px 11px; border: 1px solid var(--border); border-radius: 10px; background: var(--popover, var(--card)); color: var(--popover-foreground, var(--foreground)); box-shadow: 0 4px 18px rgb(0 0 0 / 0.18); font: 12.5px/1.45 var(--font-sans, system-ui, sans-serif); animation: bbmd-fade var(--bbmd-fast); }
+.bbmd-cell-card p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.bbmd-cell-card strong { display: block; }
+.bbmd-cell-card > * + * { margin-top: 6px; }
+.bbmd-cell-card button { display: flex; align-items: center; gap: 6px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: color-mix(in srgb, var(--primary) 75%, var(--foreground)); }
+.bbmd-cell-card button:hover { text-decoration: underline; }
+.bbmd-offers { max-width: 440px; padding: 5px; }
+.bbmd-offers button { display: flex; gap: 12px; align-items: baseline; width: 100%; padding: 4px 9px; border-radius: 7px; text-align: left; white-space: nowrap; }
+.bbmd-offers button > span { overflow: hidden; text-overflow: ellipsis; color: var(--muted-foreground); font-size: 12px; }
+.bbmd-offers button[aria-selected="true"] { background: var(--state-hover, var(--muted)); }
+.bbmd-offers p { padding: 3px 7px; }
+.bbmd-offers p > span[data-at] { font-weight: 700; color: color-mix(in srgb, var(--primary) 70%, var(--foreground)); }
+.bbmd-offers p > small { display: block; color: var(--muted-foreground); }
+
+.bbmd-object { position: absolute; z-index: 1; border: 1px solid var(--border); border-radius: 6px; background: var(--card, var(--background)); cursor: move; outline: none; }
+.bbmd-object[data-kind="image"], .bbmd-object[data-kind="other"] { border-color: transparent; background: none; }
+.bbmd-object > :is(svg, img) { display: block; width: 100%; height: 100%; }
+.bbmd-object[data-chosen] { box-shadow: 0 0 0 2px var(--primary); }
+.bbmd-object-word { display: grid; place-items: center; height: 100%; padding: 8px; color: var(--muted-foreground); font-size: 12px; text-align: center; }
+.bbmd-object > i { position: absolute; width: 10px; height: 10px; border: 2px solid var(--primary); border-radius: 50%; background: var(--background); touch-action: none; }
+.bbmd-object > i[data-grip^="n"] { top: -6px; } .bbmd-object > i[data-grip^="s"] { bottom: -6px; }
+.bbmd-object > i[data-grip$="w"] { left: -6px; } .bbmd-object > i[data-grip$="e"] { right: -6px; }
+.bbmd-object > i:is([data-grip="n"], [data-grip="s"]) { left: calc(50% - 5px); cursor: ns-resize; }
+.bbmd-object > i:is([data-grip="e"], [data-grip="w"]) { top: calc(50% - 5px); cursor: ew-resize; }
+.bbmd-object > i:is([data-grip="nw"], [data-grip="se"]) { cursor: nwse-resize; } .bbmd-object > i:is([data-grip="ne"], [data-grip="sw"]) { cursor: nesw-resize; }
+
+.bbmd-sheet-foot { flex: none; display: flex; align-items: center; gap: 12px; min-height: 34px; padding: 0 10px; border-top: 1px solid var(--border); color: var(--muted-foreground); font: 12px var(--font-sans, system-ui, sans-serif); white-space: nowrap; overflow: hidden; }
+.bbmd-sheet-tabs { display: flex; gap: 2px; min-width: 60px; overflow-x: auto; scrollbar-width: none; }
+.bbmd-sheet-tabs > button { flex: none; position: relative; height: 26px; padding: 0 11px; border-radius: 7px; font-weight: 500; font-size: 12.5px; touch-action: none; }
+.bbmd-sheet-tabs > button:hover { background: var(--state-hover, var(--muted)); color: var(--foreground); }
+.bbmd-sheet-tabs > button[aria-selected="true"] { background: color-mix(in srgb, var(--primary) 15%, transparent); color: var(--foreground); font-weight: 600; }
+.bbmd-sheet-tabs > button::after { content: ""; position: absolute; left: 9px; right: 9px; bottom: 2px; height: 2px; border-radius: 1px; background: var(--tab, transparent); }
+.bbmd-sheet-tabs > button[data-drop] { box-shadow: inset 2px 0 0 var(--primary); }
+.bbmd-sheet-tabs > input { height: 26px; padding: 0 9px; border: 1px solid var(--primary); border-radius: 7px; background: transparent; color: var(--foreground); font-size: 12.5px; outline: none; }
+.bbmd-totals { display: flex; gap: 14px; font-variant-numeric: tabular-nums; overflow: hidden; }
+.bbmd-sheet-locked { display: inline-flex; align-items: center; gap: 5px; }
+.bbmd-zoom { display: inline-flex; align-items: center; }
+.bbmd-zoom button { height: 24px; min-width: 22px; display: grid; place-items: center; border-radius: 6px; }
+.bbmd-zoom button:hover { background: var(--state-hover, var(--muted)); color: var(--foreground); }
+.bbmd-zoom .bbmd-icon { width: 11px; height: 11px; }
+@container (max-width: 720px) { .bbmd-totals > .bbmd-wide { display: none; } }
+
+.bbmd-dialog-row { display: flex; align-items: flex-end; gap: 10px; }
+.bbmd-dialog-row > label { flex: 1; min-width: 0; }
+.bbmd-dialog-problem { color: var(--muted-foreground); font-weight: 400; }
+.bbmd-samples { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.bbmd-samples > button:not(.bbmd-tool) { min-width: 58px; height: 30px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; font-weight: 500; }
+.bbmd-samples > button:not(.bbmd-tool)[aria-pressed="true"] { border-color: var(--primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 45%, transparent); }
+.bbmd-rules { display: flex; flex-direction: column; gap: 4px; max-height: 320px; overflow: auto; }
+.bbmd-rules > li { display: flex; align-items: center; gap: 10px; padding: 5px 6px; border-radius: 9px; }
+.bbmd-rules > li:hover { background: var(--state-hover, var(--muted)); }
+.bbmd-rules > li > span { flex: none; display: grid; place-items: center; width: 40px; height: 26px; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--border); }
+.bbmd-rules > li > p { flex: 1; min-width: 0; overflow-wrap: anywhere; } .bbmd-rules small { display: block; color: var(--muted-foreground); }
+.bbmd-sample-text { min-height: 24px; font-size: 18px; font-variant-numeric: tabular-nums; }
+.bbmd-formats { display: grid; max-height: 220px; overflow: auto; }
+.bbmd-formats > button { display: flex; justify-content: space-between; gap: 16px; padding: 4px 9px; border-radius: 7px; } .bbmd-formats > button:is(:hover, [aria-pressed="true"]) { background: var(--state-hover, var(--muted)); }
+.bbmd-formats code { font-size: 12px; } .bbmd-formats span { color: var(--muted-foreground); }
+.bbmd-sheet-filter { width: 264px; }
+.bbmd-sheet-filter fieldset:disabled { opacity: 0.45; }
+.bbmd-sheet-filter-test { display: grid; gap: 5px; padding: 4px; } .bbmd-sheet-filter fieldset { padding: 4px; } .bbmd-sheet-filter .bbmd-field { width: 100%; height: 30px; }
+.bbmd-sheet-filter-all { display: flex; gap: 14px; padding: 6px 4px; color: color-mix(in srgb, var(--primary) 75%, var(--foreground)); font-size: 12px; } .bbmd-sheet-filter-all button:hover { text-decoration: underline; }
+.bbmd-sheet-filter-list { max-height: 210px; overflow: auto; } .bbmd-sheet-filter-list p { padding: 4px; color: var(--muted-foreground); }
+.bbmd-sheet-filter-list label { display: flex; align-items: center; gap: 8px; padding: 3px 4px; border-radius: 6px; content-visibility: auto; contain-intrinsic-height: 24px; } .bbmd-sheet-filter-list label:hover { background: var(--state-hover, var(--muted)); }
+.bbmd-sheet-filter-list span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .bbmd-sheet-filter-list small { color: var(--muted-foreground); }
+.bbmd-sheet-filter footer, .bbmd-note-editor footer { display: flex; justify-content: space-between; padding: 8px 4px 2px; }
+.bbmd-note-editor { width: 260px; padding: 10px; } .bbmd-note-editor textarea { width: 100%; margin-top: 4px; resize: vertical; } .bbmd-note-editor small { color: var(--muted-foreground); }
+.bbmd-borders > div { display: grid; grid-template-columns: 1fr 1fr; } .bbmd-borders > label { display: flex; align-items: center; gap: 8px; padding: 8px 6px 4px; } .bbmd-borders select { height: 28px; padding: 0 6px; } .bbmd-borders input { width: 26px; height: 26px; padding: 0; border: 0; background: none; }
+.bbmd-borders i { width: 14px; height: 14px; margin: 0 3px; border: 1px dotted var(--muted-foreground); } .bbmd-borders i:is([data-where="all"], [data-where="outer"]) { border: 1.5px solid var(--foreground); } .bbmd-borders i[data-where="top"] { border-top: 1.5px solid var(--foreground); } .bbmd-borders i[data-where="bottom"] { border-bottom: 1.5px solid var(--foreground); } .bbmd-borders i[data-where="left"] { border-left: 1.5px solid var(--foreground); } .bbmd-borders i[data-where="right"] { border-right: 1.5px solid var(--foreground); } .bbmd-borders i:is([data-where="all"], [data-where="inner"]) { background: linear-gradient(var(--foreground), var(--foreground)) center / 100% 1px no-repeat, linear-gradient(var(--foreground), var(--foreground)) center / 1px 100% no-repeat; }
