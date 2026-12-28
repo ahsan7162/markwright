@@ -559,6 +559,9 @@ export interface Clip {
   /** What went to the clipboard, to know it again. */
   text: string;
 }
+/** Rows as columns. */
+export const turned = (rows: readonly (readonly string[])[]): string[][] => Array.from({ length: Math.max(0, ...rows.map((row) => row.length)) }, (_, col) => rows.map((row) => row[col] ?? ""));
+
 export type PasteHow = "all" | "values" | "formulas" | "looks" | "turned";
 
 export function rangeText(book: Book, id: number, range: Range, styles: Styles | null): string {
