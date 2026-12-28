@@ -32,6 +32,8 @@ export function useNotes(file: ResolvedFile | null) {
   });
 
   return {
+    /** The notes as the store has them now. */
+    read: () => call.current.call("note_list", { host: file!.hostId, path: file!.absPath }),
     notes: found?.file === file ? found!.notes : NONE,
     /** These fail when the store does: the user has to know. */
     add: async (note: NewNote) => {
