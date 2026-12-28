@@ -16,8 +16,9 @@ it("keeps names from a hostile file out of the styles and the tags", () => {
   }
   const file = new WordFile(pack.save());
   const place = document.createElement("div");
-  openEditor(file, place, { ask() {}, problem() {}, props: {} } as never);
+  const { editor } = openEditor(file, place, { ask() {}, problem() {}, props: {} } as never);
   expect(sheetOf(file, ".s")).not.toMatch(/<|url\(/);
   expect(place.querySelector("[onerror], [src='x'], script")).toBeNull();
   expect(Array.from(place.querySelectorAll<HTMLElement>("[style]")).map((element) => element.style.cssText).join()).not.toContain("url(");
+  editor.destroy();
 });
