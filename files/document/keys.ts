@@ -1,8 +1,8 @@
 // The keys of Word and Google Docs.
 import { baseKeymap } from "@tiptap/pm/commands";
-import { redo, undo } from "@tiptap/pm/history";
+import { closeHistory, redo, undo } from "@tiptap/pm/history";
 import { keymap } from "@tiptap/pm/keymap";
-import type { Command, Plugin } from "@tiptap/pm/state";
+import { Plugin, type Command } from "@tiptap/pm/state";
 import { goToNextCell, isInTable } from "@tiptap/pm/tables";
 import { backspace, clearFormatting, enter, grow, indent, insertBreak, insertText, paragraphsIn, selectAll, setParagraphs, setRun, setStyle, shownAt, toggleChecks, toggleList, type Doc } from "./commands";
 import type { RunProps } from "./props";
@@ -27,6 +27,26 @@ function stepSize(doc: Doc, by: 1 | -1) {
   setRun(doc, (run) => {
     const size = run.size ?? base ?? 11;
     return { size: by > 0 ? (SIZES.find((one) => one > size) ?? size + 10) : ([...SIZES].reverse().find((one) => one < size) ?? Math.max(1, size - 1)) };
+  });
+}
+
+/** `- `, `1. ` and `[] ` at the start of a paragraph begin a list. ⌘Z brings back what was typed. */
+function startsList(docOf: () => Doc | null): Plugin {
+  return new Plugin({
+    props: {
+      handleTextInput(view, from, to, text) {
+        const { $from } = view.state.selection;
+        const typed = $from.parent.textBetween(0, $from.parentOffset, " ", " ");
+        const start = /^(?:([-*•])|(1[.)])|(\[ ?\]))$/.exec(typed);
+        const doc = docOf();
+        if (text !== " " || from !== to || !start || !doc || $from.parent.type.name !== "paragraph") return false;
+        view.dispatch(view.state.tr.insertText(" "));
+        view.dispatch(closeHistory(view.state.tr.delete($from.start(), from + 1)));
+        if (start[3]) toggleChecks(doc);
+        else toggleList(doc, start[1] ? "bullet" : "number");
+        return true;
+      },
+    },
   });
 }
 
@@ -58,6 +78,7 @@ export function keys(docOf: () => Doc | null, ask: (what: Ask) => void): Plugin[
     return style ? setStyle(doc, style.id) : false;
   })]));
   return [
+    startsList(docOf),
     keymap({
       ...headings,
       "Mod-Alt-0": does((doc) => setStyle(doc, doc.file.styles.normal?.id ?? "")),
