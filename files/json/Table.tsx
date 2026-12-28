@@ -10,6 +10,7 @@ import { Bar, Divider, FindReplace } from "../kit/bar";
 import { isSet, passes, type Filter } from "../kit/filter";
 import { Filters } from "../kit/Filters";
 import { boxOf, Grid, oneCell, toTsv, type GridCell, type GridColumn, type Range } from "../kit/Grid";
+import { useMoreTools } from "../kit/finder";
 import { Dialog, Drop, Menu, type At, type Entry } from "../kit/popup";
 import { copyOf, existing, freeKey, fresh, insertAt, isBranch, keyOf, layout, rearrange, setKey, setValue, sourceOf, sourceOfTyped, styleOf, together, valueOf, type Edit } from "./edit";
 import { jsonPath, stepsOf, type Step } from "./path";
@@ -330,6 +331,7 @@ function Rows({ json, doc, list, all, readOnly, onChat, onNotice, onTree, findin
     return true;
   };
 
+  useMoreTools(cellMenu);
   return (
     <div className="bbmd-pane bbmd-json" onPaste={(event) => {
       if ((event.target as Element).matches("input, textarea")) return;
