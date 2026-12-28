@@ -54,7 +54,7 @@ function drawBars(doc: PMNode): DecorationSet {
     doc,
     sections
       .filter(({ node, total }) => total && node.type.name === "heading")
-      .map(({ at, node, done, total }) => Decoration.node(at, at + node.nodeSize, { class: "bbmd-progress", "data-progress": `${done} of ${total} done`, style: `--bbmd-done: ${done / total}` })),
+      .map(({ at, node, done, total }) => Decoration.node(at, at + node.nodeSize, { class: `bbmd-progress${done === total ? " bbmd-done" : ""}`, "data-progress": `${done} of ${total} done`, style: `--bbmd-done: ${done / total}` })),
   );
 }
 

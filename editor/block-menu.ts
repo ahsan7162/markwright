@@ -2,9 +2,11 @@
 import { isMacOS, type Editor } from "@tiptap/core";
 import { NodeRange, type Node as PMNode } from "@tiptap/pm/model";
 import type { Transaction } from "@tiptap/pm/state";
+import { toast } from "sonner";
 import { blockStep, deleteBlock, duplicateBlock, isList } from "./blocks";
 import { CALLOUT_MARKER } from "./callouts";
 import { CATALOG, type CatalogItem } from "./catalog";
+import { headingsOf } from "./headings";
 
 const LIST_NAMES: Record<string, string> = { bulletList: "bullet", orderedList: "numbered", taskList: "checklist" };
 const LISTS = Object.values(LIST_NAMES);
@@ -54,11 +56,19 @@ export function turnInto(editor: Editor, pos: number, id: string) {
   return chain.run();
 }
 
+function copyLink({ state }: Editor, pos: number) {
+  const heading = headingsOf(state.doc).find(({ at }) => at === pos);
+  const written = (heading && navigator.clipboard?.writeText(`#${heading.id}`)) ?? Promise.reject(new Error("no clipboard"));
+  written.then(() => toast.success(`Link copied: #${heading!.id}`), () => toast.error("Couldn't copy the link."));
+}
+
 export function blockMenu(doc: PMNode, pos: number): CatalogItem[] {
   const edit = (change: (tr: Transaction, pos: number) => void) => (editor: Editor) => editor.chain().focus().command(({ tr }) => (change(blockStep(tr), pos), true)).run();
   const inList = isList(doc.resolve(pos).parent);
+  const link: CatalogItem = { id: "copy-link", label: "Copy link to heading", glyph: "#", group: "Block", aliases: [], run: (editor) => copyLink(editor, pos) };
   return [
     { id: "duplicate", label: "Duplicate", hint: isMacOS() ? "⌘D" : "Ctrl+D", glyph: "⧉", group: "Block", aliases: [], run: edit(duplicateBlock) },
+    ...(doc.nodeAt(pos)?.type.name === "heading" ? [link] : []),
     { id: "delete", label: "Delete", glyph: "✕", group: "Block", aliases: [], run: edit(deleteBlock) },
     ...turnsInto(doc, pos)
       .map((id): CatalogItem => ({ ...CATALOG.find((item) => item.id === id)!, group: inList && LISTS.includes(id) ? "Turn the list into" : "Turn into", run: (editor) => turnInto(editor, pos, id) }))

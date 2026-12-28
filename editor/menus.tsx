@@ -1,5 +1,6 @@
 // Menus and popovers drawn inside the editor's own container (no portals), so
 // they stay inside the plugin root and pick up its styles.
+import { experimental_Icon as Icon } from "@get-bb/plugin-sdk/app";
 import type { LinkIdea } from "./broken-links";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { Editor } from "@tiptap/core";
@@ -54,7 +55,7 @@ export function opensUp(editor: Editor, pos: number, bar: HTMLElement | null): b
 }
 
 export function floating(anchor: Anchor, above = false): CSSProperties {
-  return { position: "absolute", left: Math.max(0, anchor.x), top: anchor.y, zIndex: 30, transform: above ? "translateY(-100%)" : undefined };
+  return { position: "absolute", left: Math.max(0, anchor.x), top: anchor.y, zIndex: 30, transform: above ? "translateY(-100%)" : undefined, transformOrigin: above ? "0 0" : undefined };
 }
 
 export function CatalogMenu(props: {
@@ -65,6 +66,8 @@ export function CatalogMenu(props: {
   onHover(index: number): void;
   onChoose(item: CatalogItem): void;
   query?: string;
+  /** Opened by typing, which happens all day. */
+  typed?: boolean;
   label: string;
 }) {
   const list = useRef<HTMLDivElement>(null);
@@ -103,8 +106,8 @@ export function CatalogMenu(props: {
     );
   });
   return (
-    <div ref={list} className="bbmd-menu" role="listbox" aria-label={props.label} style={{ ...floating(props.anchor, props.above), left: `max(0px, min(${props.anchor.x}px, 100% - 250px))` }}>
-      {rows.length ? rows : <div className="px-2 py-1.5 text-muted-foreground">No block matches “{props.query}”</div>}
+    <div ref={list} className={`bbmd-menu ${props.typed ? "bbmd-typed" : ""}`} role="listbox" aria-label={props.label} style={{ ...floating(props.anchor, props.above), left: `max(0px, min(${props.anchor.x}px, 100% - 250px))` }}>
+      {rows.length ? rows : <div className="px-2 py-1.5 text-muted-foreground">No block matches “{props.query}”. Try “table”, “code” or “list”.</div>}
     </div>
   );
 }
@@ -262,7 +265,7 @@ export function SelectionBar(props: { anchor: Anchor; measure(): Anchor | null; 
   const [anchor, setAnchor] = useState(props.anchor);
   // Again once the page is laid out: in a table the toolbar has more buttons, maybe a row more.
   useLayoutEffect(() => setAnchor(props.measure() ?? props.anchor), [props.anchor]);
-  const button = (label: string, title: string, active: boolean, run: () => void, className = "") => (
+  const button = (label: ReactNode, title: string, active: boolean, run: () => void, className = "") => (
     <button
       type="button"
       title={title}
@@ -283,7 +286,7 @@ export function SelectionBar(props: { anchor: Anchor; measure(): Anchor | null; 
           {button("I", "Italic (⌘I)", editor.isActive("italic"), () => editor.chain().focus().toggleItalic().run(), "italic")}
           {button("S", "Strikethrough (⌘⇧X)", editor.isActive("strike"), () => editor.chain().focus().toggleStrike().run(), "line-through")}
           {button("<>", "Inline code (⌘E)", editor.isActive("code"), () => editor.chain().focus().toggleCode().run(), "font-mono text-xs")}
-          {button("🔗", "Link (⌘K)", editor.isActive("link"), props.onLink)}
+          {button(<Icon name="Link" aria-hidden className="bbmd-icon" />, "Link (⌘K)", editor.isActive("link"), props.onLink)}
           {button("H", "Highlight (⌘⇧H)", editor.isActive("mark"), () => editor.chain().focus().toggleMark("mark").run(), "bbmd-highlight-button")}
         </>
       ) : null}

@@ -11,6 +11,12 @@
 @media (prefers-reduced-motion: reduce) { :root { --bbmd-move: 0; } }
 
 @keyframes bbmd-in { from { opacity: 0; translate: 0 calc(-8px * var(--bbmd-move)); } }
+@keyframes bbmd-open { from { opacity: 0; scale: calc(1 - 0.05 * var(--bbmd-move)); } }
+@keyframes bbmd-fade { from { opacity: 0; } }
+@keyframes bbmd-pulse { 50% { opacity: 0.4; } }
+@keyframes bbmd-write { from { clip-path: inset(-20% 100% -20% 0); } to { clip-path: inset(-20% 0 -20% 0); } }
+@keyframes bbmd-blink { 0%, 94%, 100% { scale: 1; } 97% { scale: 1 0.1; } }
+@keyframes bbmd-wink { 30%, 70% { scale: 1 0.1; } }
 @keyframes bbmd-shake {
   20%, 60% { translate: calc(-6px * var(--bbmd-move)); }
   40%, 80% { translate: calc(6px * var(--bbmd-move)); }
@@ -38,6 +44,38 @@
 .bbmd-state:not([data-state="saved"]) path { stroke-dashoffset: 1.1; transition: none; }
 .bbmd-state[data-state="unsaved"] circle { opacity: 0.6; }
 .bbmd-state[data-state="saving"] circle { animation: bbmd-breathe 1.2s ease-in-out infinite; }
+
+/* Two names, so that it starts again when the view changes. */
+@keyframes bbmd-fade-too { from { opacity: 0; } }
+.bbmd-view { animation: bbmd-fade var(--bbmd-normal) ease-out; }
+.bbmd-view[data-mode="source"] { animation-name: bbmd-fade-too; }
+.bbmd-diagram svg { animation: bbmd-fade var(--bbmd-normal) ease-out; }
+.bbmd-loading > div { margin-bottom: 14px; border-radius: 6px; background: var(--muted); animation: bbmd-pulse 1.4s ease-in-out infinite; }
+.bbmd-tick { display: inline-block; width: 12px; height: 12px; margin-right: 3px; vertical-align: -1px; fill: none; stroke: #3fb950; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; animation: bbmd-pop var(--bbmd-fast) var(--bbmd-ease); }
+@keyframes bbmd-pop { from { opacity: 0; scale: calc(1 - 0.4 * var(--bbmd-move)); } }
+.bbmd-tip { position: absolute; z-index: 40; display: flex; align-items: center; gap: 6px; max-width: 260px; padding: 3px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--popover, var(--card)); color: var(--popover-foreground, var(--foreground)); box-shadow: 0 4px 12px rgb(0 0 0 / 0.15); font-size: 12px; pointer-events: none; animation: bbmd-open var(--bbmd-fast) var(--bbmd-ease); transform-origin: 0 0; }
+
+/* Icons do a small move under a mouse. */
+.bbmd-icon { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; transition: scale var(--bbmd-normal) var(--bbmd-ease), rotate var(--bbmd-normal) var(--bbmd-ease), translate var(--bbmd-normal) var(--bbmd-ease); }
+@media (hover: hover) and (pointer: fine) {
+  button:hover > .bbmd-icon { scale: calc(1 + 0.08 * var(--bbmd-move)); }
+  button[title="Open in your editor"]:hover > .bbmd-icon { translate: calc(1px * var(--bbmd-move)) calc(-1px * var(--bbmd-move)); }
+}
+[aria-expanded="true"] > .bbmd-icon.bbmd-plus { rotate: calc(45deg * var(--bbmd-move)); }
+.bbmd-gutter.bbmd-plus { transition: rotate var(--bbmd-normal) var(--bbmd-ease), scale var(--bbmd-fast) var(--bbmd-ease); }
+.bbmd-gutter.bbmd-plus[aria-expanded="true"] { rotate: calc(45deg * var(--bbmd-move)); }
+
+/* The empty page. */
+.bbmd-welcome { font: italic 22px/1.4 "Bradley Hand", "Segoe Print", "Comic Neue", cursive; color: var(--muted-foreground); }
+.bbmd-writes { animation: bbmd-write 1.4s ease-in-out; }
+.bbmd-face { border-radius: 8px; color: var(--muted-foreground); }
+.bbmd-face :is(rect, path) { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.bbmd-eye { fill: currentColor; transform-box: fill-box; transform-origin: center; }
+@media (prefers-reduced-motion: no-preference) {
+  .bbmd-eye { animation: bbmd-blink 7s infinite; }
+  .bbmd-eye.bbmd-wink { animation: bbmd-wink 420ms ease-in-out; }
+}
+@media (prefers-reduced-motion: reduce) { .bbmd-writes { animation-name: bbmd-fade; } }
 
 /* Document typography for the rich editor, on bb's theme variables so it follows light and dark mode. */
 .bbmd-prose {
@@ -67,10 +105,12 @@
   font: 400 12px/20px var(--font-sans, system-ui, sans-serif);
   color: var(--muted-foreground);
   background:
-    linear-gradient(var(--primary), var(--primary)) 0 50% / calc(120px * var(--bbmd-done)) 4px no-repeat,
+    linear-gradient(var(--bbmd-bar, var(--primary)), var(--bbmd-bar, var(--primary))) 0 50% / calc(120px * var(--bbmd-done)) 4px no-repeat,
     linear-gradient(var(--border), var(--border)) 0 50% / 120px 4px no-repeat;
 }
 .bbmd-prose .bbmd-glow { animation: bbmd-glow 1.5s ease-out; }
+.bbmd-prose .bbmd-progress::after { transition: background-size var(--bbmd-panel) var(--bbmd-ease); }
+.bbmd-prose .bbmd-done { --bbmd-bar: #3fb950; }
 /* A box another program ticked: strong at first, then what is there. */
 .bbmd-ticked { animation: bbmd-ticked 2s ease-out; }
 @keyframes bbmd-ticked { from, 25% { background-color: color-mix(in srgb, #3fb950 45%, transparent); } }
@@ -86,9 +126,21 @@
 .bbmd-prose li + li { margin-top: 0.2em; }
 .bbmd-prose ul[data-type="taskList"] { list-style: none; padding-left: 0.25em; }
 .bbmd-prose ul[data-type="taskList"] > li { display: flex; gap: 0.5em; align-items: flex-start; }
-.bbmd-prose ul[data-type="taskList"] > li > label { margin-top: 0.3em; user-select: none; }
+.bbmd-prose ul[data-type="taskList"] > li > label { margin-top: 0.35em; line-height: 1; user-select: none; }
 .bbmd-prose ul[data-type="taskList"] > li > div { flex: 1; min-width: 0; }
-.bbmd-prose ul[data-type="taskList"] > li[data-checked="true"] > div { color: var(--muted-foreground); text-decoration: line-through; }
+.bbmd-prose ul[data-type="taskList"] > li > div { text-decoration: line-through transparent; transition: color 150ms, text-decoration-color 150ms; }
+.bbmd-prose ul[data-type="taskList"] > li[data-checked="true"] > div { color: var(--muted-foreground); text-decoration-color: currentColor; transition: color 300ms, text-decoration-color 40ms 260ms; }
+/* The box is drawn here, so that its tick can draw itself. */
+@media not (forced-colors: active) {
+  .bbmd-prose ul[data-type="taskList"] > li > label > input { appearance: none; display: block; position: relative; width: 15px; height: 15px; margin: 0; border: 1.5px solid var(--muted-foreground); border-radius: 4px; cursor: pointer; transition: background-color 120ms, border-color 120ms; }
+  .bbmd-prose ul[data-type="taskList"] > li > label > input::before {
+    content: ""; position: absolute; inset: 0.5px; background: var(--primary-foreground, #fff); clip-path: inset(0 100% 0 0); transition: clip-path 120ms;
+    mask: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.5 5 9l4.5-5.5'/%3E%3C/svg%3E");
+  }
+  .bbmd-prose ul[data-type="taskList"] > li > label > input:checked { background-color: var(--primary); border-color: var(--primary); }
+  .bbmd-prose ul[data-type="taskList"] > li > label > input:checked::before { clip-path: inset(0); transition: clip-path 240ms ease-out 60ms; }
+  .bbmd-prose ul[data-type="taskList"] > li > label > input:focus-visible { outline: 2px solid var(--ring, var(--primary)); outline-offset: 1px; }
+}
 .bbmd-prose blockquote {
   border-left: 3px solid var(--border);
   padding: 0.1em 0 0.1em 1em;
@@ -424,6 +476,8 @@
   padding: 4px;
   font-size: 13px;
 }
+.bbmd-menu { animation: bbmd-open 150ms var(--bbmd-ease); transform-origin: 0 0; }
+.bbmd-menu.bbmd-typed { animation: bbmd-fade var(--bbmd-fast) ease-out; }
 .bbmd-menu-group { padding: 6px 8px 2px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted-foreground); }
 .bbmd-menu-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px; border-radius: 6px; text-align: left; cursor: pointer; }
 .bbmd-menu-item[aria-selected="true"] { background: var(--accent, var(--muted)); }

@@ -52,7 +52,9 @@ import { applySteps, threeWay } from "./three-way";
 import { SmartPaste } from "./paste";
 import { markTicked, Progress } from "./progress";
 import { keepRecent, recentBlocks } from "./recent";
+import { celebrate, sweep } from "./ticked";
 import { Toolbar } from "./Toolbar";
+import { Welcome } from "./Welcome";
 
 /**
  * From this many blocks, the browser lays out only the ones near the screen (see editor.css).
@@ -85,6 +87,8 @@ export interface RichEditorProps {
   links?: Links;
   /** What makes a site of this file. */
   tool?: DocsTool;
+  /** A burst when a checklist is finished. */
+  confetti?: boolean;
   /** The file in the last commit. Null: there is none. */
   committed?: string | null;
   /** Save pasted and dropped images. Without it they are left out. */
@@ -1115,6 +1119,26 @@ export function RichEditor(props: RichEditorProps) {
     };
   }, [editor]);
 
+  // The checkboxes aren't React's, so it doesn't tell of them.
+  useEffect(() => {
+    const dom = editor?.view.dom;
+    const ticked = ({ target }: Event) => {
+      if (!(target instanceof HTMLInputElement) || !target.checked) return;
+      sweep(target);
+      if (live.current.confetti) setTimeout(() => celebrate(target)); // once the document has it
+    };
+    dom?.addEventListener("change", ticked);
+    return () => dom?.removeEventListener("change", ticked);
+  }, [editor]);
+
+  // An image comes in softly, where it would appear at once.
+  useEffect(() => {
+    const dom = editor?.view.dom;
+    const arrived = ({ target }: Event) => void (target instanceof HTMLImageElement && target.animate?.([{ opacity: 0 }, {}], { duration: 180 }));
+    dom?.addEventListener("load", arrived, true);
+    return () => dom?.removeEventListener("load", arrived, true);
+  }, [editor]);
+
   // The outline goes beside the text where there is room.
   useEffect(() => {
     if (!outline || !container.current || !bar.current || typeof ResizeObserver === "undefined") return;
@@ -1229,6 +1253,7 @@ export function RichEditor(props: RichEditorProps) {
             setMenu({ kind: "insert", at: null, anchor: { x: rect.left - box.left, y: rect.bottom - box.top + 4 } });
           }}
           onFind={() => openFind(false)}
+          inserting={menu?.kind === "insert"}
           outline={outline}
           git={props.committed == null ? null : gitMarks.current}
           onGit={() => {
@@ -1270,7 +1295,7 @@ export function RichEditor(props: RichEditorProps) {
 
       {selection?.isEmpty && !unsafe && !compact ? (
         <div className="mx-auto mt-6 max-w-3xl px-12">
-          <p className="text-sm text-muted-foreground">Start typing, press / for blocks, or begin from a template:</p>
+          <Welcome />
           <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
             {DOCUMENT_TEMPLATES.map((template) => (
               <button
@@ -1305,8 +1330,9 @@ export function RichEditor(props: RichEditorProps) {
       <button
         ref={gutterButton}
         type="button"
-        className="bbmd-gutter"
-        hidden={!gutter || !!menu || !!held || unsafe || compact}
+        className="bbmd-gutter bbmd-plus"
+        aria-expanded={menu?.kind === "insert"}
+        hidden={!gutter || (!!menu && !(menu.kind === "insert" && menu.at === gutter.after)) || !!held || unsafe || compact}
         onMouseLeave={(event) => leaveGutter(event.relatedTarget)}
         style={gutter ? { top: gutter.top, left: gutter.left } : undefined}
         title="Insert a block below"
@@ -1314,6 +1340,7 @@ export function RichEditor(props: RichEditorProps) {
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => {
           if (!gutter) return;
+          if (menu) return setMenu(null);
           setMenuIndex(0);
           setMenu({ kind: "insert", at: gutter.after, anchor: { x: gutter.left + 22, y: gutter.top + 28 } });
         }}
@@ -1420,7 +1447,7 @@ export function RichEditor(props: RichEditorProps) {
         </span>
       </div>
 
-      {menu ? <CatalogMenu label={menu.kind === "block" ? "This block" : menu.kind === "emoji" ? "Emoji" : "Insert block"} anchor={menu.anchor} above={"query" in menu && menu.above} items={itemsFor(menu)} index={menuIndex} query={"query" in menu ? menu.query : ""} onHover={setMenuIndex} onChoose={choose} /> : null}
+      {menu ? <CatalogMenu label={menu.kind === "block" ? "This block" : menu.kind === "emoji" ? "Emoji" : "Insert block"} anchor={menu.anchor} above={"query" in menu && menu.above} items={itemsFor(menu)} index={menuIndex} query={"query" in menu ? menu.query : ""} typed={"query" in menu} onHover={setMenuIndex} onChoose={choose} /> : null}
 
       {showSelectionBar ? (() => {
         const above = () => anchorAt(editor, selection.from!, container.current, false);

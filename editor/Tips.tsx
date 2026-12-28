@@ -1,0 +1,70 @@
+// The names of the buttons in a toolbar, with their shortcut, and which button a shortcut was.
+import { experimental_ShortcutHint as ShortcutHint } from "@get-bb/plugin-sdk/app";
+import { isMacOS } from "@tiptap/core";
+import { useEffect, useRef, useState, type RefObject } from "react";
+
+/** "Bold (⌘B)" → the words, and the keys. */
+export function wordsAndKeys(title: string): [words: string, keys: string | null] {
+  const match = /^(.*) \(([⌘⇧⌥].*)\)$/.exec(title);
+  return match ? [match[1]!, match[2]!] : [title, null];
+}
+const here = (keys: string) => (isMacOS() ? keys : keys.replace("⌘", "Ctrl+").replace("⇧", "Shift+").replace("⌥", "Alt+"));
+const spoken = (keys: string) => [...keys].map((key) => ({ "⌘": isMacOS() ? "Meta" : "Control", "⇧": "Shift", "⌥": "Alt" })[key] ?? key).join("+");
+
+const REST_MS = 350;
+
+/** Goes into the toolbar `bar`. `dom`: where the user types. */
+export function Tips({ bar, dom }: { bar: RefObject<HTMLElement | null>; dom: HTMLElement }) {
+  const [tip, setTip] = useState<{ words: string; keys: string | null; x: number; y: number } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => {
+    const root = bar.current!;
+    let on: Element | null = null;
+    const hide = () => {
+      clearTimeout(timer.current);
+      on = null;
+      setTip(null);
+    };
+    const over = (event: Event) => {
+      const button = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-tip]") : null;
+      if (button === on) return;
+      const soon = on !== null; // from one to the next, there is no wait
+      clearTimeout(timer.current);
+      on = button;
+      if (!button) return setTip(null);
+      // By touch, or with a click, nobody asks for its name.
+      if (event.type === "focusin" && !button.matches(":focus-visible")) return;
+      const show = () => {
+        const [box, own] = [root.getBoundingClientRect(), button.getBoundingClientRect()];
+        const [words, keys] = wordsAndKeys(button.dataset.tip!);
+        setTip({ words, keys, x: Math.min(own.left - box.left, Math.max(0, box.width - 260)), y: own.bottom - box.top + 4 });
+      };
+      if (soon) show();
+      else timer.current = setTimeout(show, REST_MS);
+    };
+    const pressed = (event: KeyboardEvent) => {
+      if (!event.metaKey && !event.ctrlKey) return;
+      const keys = `⌘${event.shiftKey ? "⇧" : ""}${event.altKey ? "⌥" : ""}${event.key.toUpperCase()}`;
+      const button = Array.from(root.querySelectorAll<HTMLElement>("[data-tip]")).find(({ dataset }) => wordsAndKeys(dataset.tip!)[1] === keys);
+      button?.animate?.([{ backgroundColor: "color-mix(in srgb, var(--primary) 35%, transparent)" }, {}], { duration: 600, easing: "ease-out" });
+    };
+    root.addEventListener("pointerover", over);
+    root.addEventListener("focusin", over);
+    for (const type of ["pointerleave", "pointerdown", "focusout"]) root.addEventListener(type, hide);
+    dom.addEventListener("keydown", pressed);
+    return () => {
+      hide();
+      root.removeEventListener("pointerover", over);
+      root.removeEventListener("focusin", over);
+      for (const type of ["pointerleave", "pointerdown", "focusout"]) root.removeEventListener(type, hide);
+      dom.removeEventListener("keydown", pressed);
+    };
+  }, [bar, dom]);
+  return tip ? (
+    // The button has its name for who can't see this.
+    <div aria-hidden className="bbmd-tip" style={{ left: tip.x, top: tip.y }}>
+      {tip.words}
+      {tip.keys ? <ShortcutHint shortcut={{ label: here(tip.keys), ariaKeyshortcuts: spoken(tip.keys) }} /> : null}
+    </div>
+  ) : null;
+}

@@ -114,6 +114,9 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
   put it back. The ± in the toolbar turns the marks off.
 - **bb's command menu:** ⇧⌘P has the commands of the document you were in last: switch to the source (⌥⌘U), show the
   outline (⌥⌘O), insert a table (⌥⌘T), a checklist or a code block, find, and save. bb's settings change the shortcuts.
+- **Link to a heading:** press **⠿** beside it and choose **Copy link to heading**. The name is the one GitHub uses.
+- **Checklists:** tick the last open box of a list for a little confetti. Turn it off with **Celebrate finished
+  checklists** in Markwright's settings in bb. With the system's "Reduce motion" on, nothing moves.
 - **Export:** copy what is selected, or everything, as rich text for an email or a document in the cloud, save the document
   as one HTML file or for Word, or print it, where you can also save a PDF. The images of the project come along. Diagrams
   and formulas come as their source.

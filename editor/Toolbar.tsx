@@ -1,10 +1,12 @@
 import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
-import type { ReactNode } from "react";
+import { experimental_Icon as Icon } from "@get-bb/plugin-sdk/app";
+import { useRef, type ReactNode } from "react";
 import { glowAdded } from "./glow";
 import { isFocusMode, toggleFocusMode } from "./focus-mode";
 import { hasLineSigns, toggleLineSigns } from "./line-signs";
 import { alignColumns, columnAlign, sortRows, type Align } from "./table-tools";
+import { Tips } from "./Tips";
 import { wordCount } from "./words";
 
 const BLOCK_TYPES = [
@@ -33,8 +35,9 @@ function setBlock(editor: Editor, value: string) {
   else chain.setHeading({ level: Number(value.slice(1)) as 1 | 2 | 3 | 4 | 5 | 6 }).run();
 }
 
-export function Toolbar(props: { editor: Editor; onLink(): void; onInsert(anchor: HTMLElement): void; onImage(anchor: HTMLElement): void; onFind(): void; outline: boolean; onOutline(): void; /** Null: nothing to compare with. */ git: boolean | null; onGit(): void }) {
+export function Toolbar(props: { editor: Editor; onLink(): void; onInsert(anchor: HTMLElement): void; onImage(anchor: HTMLElement): void; /** Its menu is open. */ inserting: boolean; onFind(): void; outline: boolean; onOutline(): void; /** Null: nothing to compare with. */ git: boolean | null; onGit(): void }) {
   const { editor } = props;
+  const bar = useRef<HTMLDivElement>(null);
   const state = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -65,7 +68,7 @@ export function Toolbar(props: { editor: Editor; onLink(): void; onInsert(anchor
   const button = (label: ReactNode, title: string, active: boolean | null, run: () => void, className = "", disabled = false) => (
     <button
       type="button"
-      title={title}
+      data-tip={title}
       aria-label={title}
       aria-pressed={active ?? undefined}
       disabled={disabled}
@@ -80,7 +83,8 @@ export function Toolbar(props: { editor: Editor; onLink(): void; onInsert(anchor
   const chain = () => editor.chain().focus();
 
   return (
-    <div className="border-b border-border">
+    <div ref={bar} className="relative border-b border-border">
+      <Tips bar={bar} dom={editor.view.dom} />
       <div role="toolbar" aria-label="Formatting" className="flex flex-wrap items-center gap-0.5 px-3 py-1.5">
         <select
           aria-label="Block type"
@@ -99,7 +103,7 @@ export function Toolbar(props: { editor: Editor; onLink(): void; onInsert(anchor
         {button("I", "Italic (⌘I)", state.italic, () => chain().toggleItalic().run(), "italic")}
         {button("S", "Strikethrough (⌘⇧X)", state.strike, () => chain().toggleStrike().run(), "line-through")}
         {button("<>", "Inline code (⌘E)", state.code, () => chain().toggleCode().run(), "font-mono text-xs")}
-        {button("🔗", "Link (⌘K)", state.link, props.onLink)}
+        {button(<Icon name="Link" aria-hidden className="bbmd-icon" />, "Link (⌘K)", state.link, props.onLink)}
         {button("H", "Highlight (⌘⇧H)", state.mark, () => chain().toggleMark("mark").run(), "bbmd-highlight-button")}
         {button(<kbd className="bbmd-key">K</kbd>, "Keyboard key", state.kbd, () => chain().toggleMark("kbd").run())}
         {button("x²", "Raised text", state.sup, () => chain().unsetMark("sub").toggleMark("sup").run())}
@@ -110,10 +114,10 @@ export function Toolbar(props: { editor: Editor; onLink(): void; onInsert(anchor
         {button("☑", "Checklist", state.task, () => chain().toggleTaskList().run())}
         {button("❝", "Quote", state.quote, () => chain().toggleBlockquote().run())}
         {divider}
-        {button("⊞ Table", "Insert table", null, () => chain().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run())}
+        {button(<><Icon name="GridView" aria-hidden className="bbmd-icon" /> Table</>, "Insert table", null, () => chain().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run())}
         <button
           type="button"
-          title="Insert image"
+          data-tip="Insert image"
           aria-label="Insert image"
           onMouseDown={(event) => event.preventDefault()}
           onClick={(event) => props.onImage(event.currentTarget)}
@@ -123,14 +127,15 @@ export function Toolbar(props: { editor: Editor; onLink(): void; onInsert(anchor
         </button>
         <button
           type="button"
-          title="Insert a block, diagram, callout or template"
+          data-tip="Insert a block, diagram, callout or template"
+          aria-expanded={props.inserting}
           aria-label="Insert"
           aria-haspopup="listbox"
           onMouseDown={(event) => event.preventDefault()}
           onClick={(event) => props.onInsert(event.currentTarget)}
           className="h-7 rounded px-2 text-sm text-muted-foreground hover:bg-state-hover hover:text-foreground"
         >
-          + Insert
+          <Icon name="Plus" aria-hidden className="bbmd-icon bbmd-plus" /> Insert
         </button>
         <span className="flex min-w-0 flex-auto items-center justify-end gap-0.5">
           {/* A width of its own, not `basis-40`: the row around it would go by the text, and selecting some would move the buttons to another row. */}
@@ -144,9 +149,9 @@ export function Toolbar(props: { editor: Editor; onLink(): void; onInsert(anchor
           {button("☰", "Outline: the headings of this file", props.outline, props.onOutline)}
           {button("#", "Show Markdown signs on the line you are in", state.lineSigns, () => toggleLineSigns(editor), "font-mono")}
           {button("◎", "Focus mode: fade all but the block you are in", state.focusMode, () => toggleFocusMode(editor))}
-          {button("⌕ Find", "Find and replace (⌘F)", null, props.onFind)}
-          {button("↶", "Undo (⌘Z)", null, () => chain().undo().run(), "", !state.canUndo)}
-          {button("↷", "Redo (⌘⇧Z)", null, () => chain().redo().run(), "", !state.canRedo)}
+          {button(<><Icon name="Search" aria-hidden className="bbmd-icon" /> Find</>, "Find and replace (⌘F)", null, props.onFind)}
+          {button(<Icon name="ArrowTurnBackward" aria-hidden className="bbmd-icon" />, "Undo (⌘Z)", null, () => chain().undo().run(), "", !state.canUndo)}
+          {button(<Icon name="ArrowTurnForward" aria-hidden className="bbmd-icon" />, "Redo (⌘⇧Z)", null, () => chain().redo().run(), "", !state.canRedo)}
         </span>
       </div>
       {state.table ? (

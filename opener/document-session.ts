@@ -786,12 +786,14 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     void save({ expectedSha256: disk ? disk.diskSha : sha.current, unproven: true });
   }, [save]);
 
-  const restoreDraft = useCallback(() => {
-    if (!draft || !file) return;
+  /** False: there was none, or the file changed since, and the user has to choose. */
+  const restoreDraft = useCallback((): boolean => {
+    if (!draft || !file) return false;
     setDraft(null);
     dirty.current = true;
     version.current += 1;
-    if (draft.baseSha !== sha.current) {
+    const same = draft.baseSha === sha.current;
+    if (!same) {
       // The file changed since the draft was taken: let the user choose, never overwrite silently.
       setConflict({ diskText: savedText.current, diskSha: sha.current, mine: draft.text, base: null, asks: false });
       setStatus("conflict");
@@ -800,6 +802,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
       schedule();
     }
     mount(draft.text, true);
+    return same;
   }, [draft, file, mount, schedule]);
 
   /** Go back to an earlier version: it replaces the open text, and is saved like any edit. */

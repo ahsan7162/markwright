@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObjec
 import {
   experimental_Diff as Diff,
   experimental_FileLink as FileLink,
+  experimental_Icon as Icon,
   experimental_useTabVisible,
   useBbNavigate,
   useComposer,
@@ -10,6 +11,7 @@ import {
   useSdk,
   type PluginFileOpenerProps,
 } from "@get-bb/plugin-sdk/app";
+import { toast } from "sonner";
 import { isKept, keep } from "../editor/focus-mode";
 import type { SavedImage, SaveImages } from "../editor/images";
 import { toolOf } from "./docs-tool";
@@ -83,6 +85,7 @@ function SaveCopy(props: { file: ResolvedFile; save(to: ResolvedFile, anyway: bo
       if (result === "saved") {
         setCopy(to);
         setPath(null);
+        toast(`Saved a copy as ${to.absPath.split("/").pop()}.`);
         props.onOpen(to);
       } else {
         setAnyway(result === "inexact");
@@ -351,6 +354,14 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
     run();
   };
 
+  /** A note for what is done, with the way back to `before`. It goes with the file. */
+  const undoable = (words: string, before: string) => {
+    if (noted.current !== undefined) toast.dismiss(noted.current); // without one, it would be all of bb's
+    noted.current = toast(words, { action: { label: "Undo", onClick: () => replace(() => void session.restoreVersion(before)) } });
+  };
+  const noted = useRef<string | number>(undefined);
+  useEffect(() => () => void (noted.current !== undefined && toast.dismiss(noted.current)), [file]);
+
   const openInTab = async () => {
     await session.flush(); // the tab starts from the file, or from the draft
     if (!navigate.experimental_openFilePreview({ target: file!.target, location: null, opener: "rich-markdown" })) setNotice("bb couldn't open this file in a tab here.");
@@ -458,7 +469,14 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
   }
   if (!file || phase.kind === "loading" || previewBase === undefined) {
     if (card) return card.loading;
-    return <div className="p-6 text-sm text-muted-foreground" role="status">Loading…</div>;
+    return (
+      <div className="bbmd-loading mx-auto max-w-3xl px-12 pt-16" role="status">
+        <span className="sr-only">Loading…</span>
+        {[40, 92, 86, 60, 90, 72].map((width, i) => (
+          <div key={i} aria-hidden style={{ width: `${width}%`, height: i ? 12 : 24 }} />
+        ))}
+      </div>
+    );
   }
 
   const gated = section ? null : phase.gate;
@@ -542,7 +560,7 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
           Export
         </button>
         <button type="button" className={action} hidden={!!card} title="Open in your editor" onClick={() => navigate.experimental_openFileExternally({ target: file.target, location: null })}>
-          ↗
+          <Icon name="ArrowUpRight" aria-hidden className="bbmd-icon" />
         </button>
       </div>
 
@@ -580,6 +598,7 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
                 setChanges(null);
                 setComparing(false);
                 replace(() => void session.restoreVersion(text));
+                toast("Went back to an earlier version.");
               }}
             />
           ) : patch ? <Diff patch={patch} path={path} /> : <p className="px-4 pb-2 text-xs text-muted-foreground">{shownFrom === null ? "The file was changed outside Markwright since the last save." : "Nothing has changed."}</p>}
@@ -610,7 +629,12 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
                 {comparing ? "Hide changes" : "Compare"}
               </button>
               {asks ? null : (
-                <button type="button" className={action} onClick={() => { setComparing(false); session.takeTheirs(); }}>
+                <button type="button" className={action} onClick={() => {
+                  const mine = session.writer.current?.getText() ?? conflict.mine;
+                  setComparing(false);
+                  session.takeTheirs();
+                  undoable("Took the version on disk.", mine);
+                }}>
                   Use theirs
                 </button>
               )}
@@ -658,7 +682,10 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
       {draft && !conflict && !held ? (
         <Banner tone="info">
           {draft.discarded ? "Your unsaved changes were thrown away." : "Unsaved changes from an earlier session were kept."}
-          <button type="button" className={action} onClick={() => replace(session.restoreDraft)}>
+          <button type="button" className={action} onClick={() => {
+            const shown = session.writer.current?.getText() ?? phase.text;
+            replace(() => void (session.restoreDraft() && undoable("Draft restored.", shown)));
+          }}>
             {draft.discarded ? "Bring them back" : "Restore"}
           </button>
           <button type="button" className={action} onClick={session.discardDraft}>
@@ -709,7 +736,7 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
       {gated === "too-large" && mode === "rich" && !card ? <SectionList text={phase.text} mdx={mdx} mountId={phase.mountId} onChoose={setSection} /> : null}
 
       {card ? null : <ChatBox box={chatBox} />}
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div data-mode={mode} className="bbmd-view min-h-0 flex-1 overflow-y-auto">
         {mode === "source" ? (
           <SourceEditor key={`s${phase.mountId}`} text={sourceSeed.mountId === phase.mountId ? sourceSeed.text : phase.text} writer={session.writer} onDirty={session.markDirty} beside={beside} />
         ) : section ? (
@@ -717,7 +744,7 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
         ) : !phase.opened.ok ? (
           <Original />
         ) : (
-          <RichEditor key={`r${phase.mountId}`} text={phase.text} opened={phase.opened} before={replaced} resolveImageSrc={resolveImageSrc} onImages={addImages} links={links} tool={toolOf(file)?.tool} writer={session.writer} onDirty={session.markDirty} onOpenLink={openLink} imports={agentFile?.imports} onOpenImport={openImport} suggestion={suggestion} unsaved={phase.startDirty} onSuggestion={onSuggestion} onMerge={session.mergeAgain} authors={authors} onOutsideUndone={(now) => setUndone(now ? phase.mountId : null)} compact={!!card} committed={committed} {...(card ? {} : { onChat: toChat, onTask: startTask, notes, onNote: noteStore.add })} />
+          <RichEditor key={`r${phase.mountId}`} text={phase.text} opened={phase.opened} before={replaced} resolveImageSrc={resolveImageSrc} onImages={addImages} links={links} tool={toolOf(file)?.tool} writer={session.writer} onDirty={session.markDirty} onOpenLink={openLink} imports={agentFile?.imports} onOpenImport={openImport} suggestion={suggestion} unsaved={phase.startDirty} onSuggestion={onSuggestion} onMerge={session.mergeAgain} authors={authors} onOutsideUndone={(now) => setUndone(now ? phase.mountId : null)} compact={!!card} confetti={settings.values?.confetti !== false} committed={committed} {...(card ? {} : { onChat: toChat, onTask: startTask, notes, onNote: noteStore.add })} />
         )}
       </div>
     </div>

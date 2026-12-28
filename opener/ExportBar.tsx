@@ -52,7 +52,7 @@ export function ExportBar(props: { sdk: ReturnType<typeof useSdk>; file: Resolve
           {label}
         </button>
       ))}
-      <span role="status" className="min-w-0 flex-1 text-muted-foreground">{busy ? "Working…" : said}</span>
+      <span role="status" className="min-w-0 flex-1 text-muted-foreground">{said?.startsWith("Copied") && !busy ? <svg aria-hidden className="bbmd-tick" viewBox="0 0 12 12"><path d="M2.5 6.5 5 9l4.5-5.5" /></svg> : null}{busy ? "Working…" : said}</span>
       <button type="button" className="rounded px-2 py-0.5 hover:bg-state-hover" onClick={props.onClose}>
         Close
       </button>

@@ -3,6 +3,7 @@ import { act, cleanup, render, waitFor } from "@testing-library/react";
 import type { Editor } from "@tiptap/core";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { createRef, type MutableRefObject } from "react";
+import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RichEditor } from "../editor/RichEditor";
 import { openDocument } from "../fidelity/document";
@@ -298,6 +299,19 @@ describe("merging in the whole app", () => {
     act(() => void document.editor.commands.undo());
     await waitFor(() => expect(again.disk.content).toBe(draft), { timeout: AUTOSAVE_MS + 2000 });
     again.view.lifecycle.unmount();
+  });
+
+  it("brings back what was there with the Undo of a note", async () => {
+    drafts.clear();
+    localStorage.setItem(draftKey, JSON.stringify({ text: BASE.replace("First", "Draft First"), baseSha: "sha_old", at: Date.now() }));
+    const s = await start(true);
+    await s.click("Restore");
+    await s.click("Use theirs");
+    const last = toast.getHistory().at(-1) as unknown as { title: string; action: { onClick(): void } };
+    expect(last.title).toBe("Took the version on disk.");
+    await act(async () => last.action.onClick());
+    await waitFor(() => expect(s.disk.content).toBe(BASE.replace("First", "Draft First")), { timeout: AUTOSAVE_MS + 2000 });
+    s.view.lifecycle.unmount();
   });
 
   it("goes on when the file is as it was again", async () => {

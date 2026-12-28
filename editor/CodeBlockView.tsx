@@ -216,6 +216,7 @@ class CodeBlockNodeView implements NodeView {
     const say = (words: string) => {
       if (this.destroyed) return;
       this.copy.textContent = words;
+      if (words === "Copied") this.copy.insertAdjacentHTML("afterbegin", TICK);
       if (this.copiedTimer) clearTimeout(this.copiedTimer);
       this.copiedTimer = setTimeout(() => {
         this.copiedTimer = null;
@@ -270,6 +271,9 @@ class CodeBlockNodeView implements NodeView {
     this.diagram = null;
   }
 }
+
+/** It pops in, before the word. */
+const TICK = '<svg aria-hidden="true" class="bbmd-tick" viewBox="0 0 12 12"><path d="M2.5 6.5 5 9l4.5-5.5"/></svg>';
 
 export const codeBlockView: NodeViewRenderer = ({ node, editor, getPos }: NodeViewRendererProps) =>
   new CodeBlockNodeView(node, editor, getPos as () => number | undefined);
