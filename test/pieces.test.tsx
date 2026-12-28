@@ -135,3 +135,31 @@ describe("reference links", () => {
     expect(view.queryByRole("form")).toBeNull();
   });
 });
+
+describe("front matter", () => {
+  const TEXT = "---\n# by hand\ntitle:  'Old' # keep\ntags: [a, b]\n---\nText.\n";
+  it("is a form that changes only the line of its field", async () => {
+    const { view, saved } = await mount(TEXT);
+    const title = view.getByLabelText("title") as HTMLInputElement;
+    fireEvent.focus(title);
+    for (const value of ["It", "It's ", "It's new"]) fireEvent.change(title, { target: { value } });
+    fireEvent.blur(title);
+    expect(title.value).toBe("It's new");
+    const tag = view.getByLabelText("tags");
+    fireEvent.change(tag, { target: { value: "c d" } });
+    fireEvent.keyDown(tag, { key: "Enter" });
+    fireEvent.click(view.getByRole("button", { name: "Remove a" }));
+    const next = TEXT.replace("'Old'", "'It''s new'").replace("[a, b]", "[b, c d]");
+    expect(await saved()).toEqual({ text: next, proven: true });
+
+    fireEvent.click(view.getByRole("button", { name: "As text" }));
+    const all = view.getByLabelText("Front matter") as HTMLTextAreaElement;
+    fireEvent.change(all, { target: { value: "a: 1\n---" } });
+    expect(view.getByRole("alert")).toBeTruthy();
+    expect((await saved()).text).toBe(next);
+    fireEvent.change(all, { target: { value: "a: 1" } });
+    fireEvent.click(view.getByRole("button", { name: "As form" }));
+    fireEvent.click(view.getByRole("button", { name: "Remove a" }));
+    expect(await saved()).toEqual({ text: "Text.\n", proven: true });
+  });
+});

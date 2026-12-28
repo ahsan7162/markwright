@@ -497,6 +497,12 @@ export interface Saved {
   proven: boolean;
 }
 
+/** The file when nothing in its text changed. Its front matter isn't in the document, and can be another by now. */
+function unchanged({ original, parts, lead, segments }: Baseline): string {
+  if (splitFile(original).frontMatter === parts.frontMatter) return original;
+  return joinFile(parts, lead + segments.map(({ raw, trail }) => raw + trail).join(""), original);
+}
+
 /** saveDocument, also returning the parse its final "re-parses equivalent" proof made. */
 export function saveWithProof(doc: PMNode, baseline: Baseline, codec: MarkdownCodec = sharedCodec()): Saved {
   const nodes = contentNodes(doc);
@@ -509,7 +515,7 @@ function saveNodes(current: PMNode[], baseline: Baseline, codec: MarkdownCodec):
   const serialized = codec.serialize(current);
   // The same text can still hide a change Markdown can't write, such as a heading in a table cell.
   const sameText = serialized === baseline.canonical;
-  if (sameText && equivalent(baseline.segments.flatMap((segment) => segment.nodes), current)) return { text: baseline.original, proof: null, proven: true };
+  if (sameText && equivalent(baseline.segments.flatMap((segment) => segment.nodes), current)) return { text: unchanged(baseline), proof: null, proven: true };
   const prove = (body: string) => {
     const { doc: parsed, ok, same } = proveBody(body, current, codec);
     return ok ? { body, doc: parsed, same } : null;
@@ -525,7 +531,7 @@ function saveNodes(current: PMNode[], baseline: Baseline, codec: MarkdownCodec):
       (spaced === reused ? null : prove(spaced)) ??
       prove(withNewline(serializeBlocks(current.map(plain), codec, contextOf(current).part), baseline.endsWithNewline));
     // Markdown has no way to write some edits, such as two numbered lists with nothing between them. The untouched blocks still keep their bytes, so only the edited one can come back different.
-    if (!proven) return { text: sameText ? baseline.original : joinFile(baseline.parts, spaced, baseline.original), proof: null, proven: false };
+    if (!proven) return { text: sameText ? unchanged(baseline) : joinFile(baseline.parts, spaced, baseline.original), proof: null, proven: false };
   }
   // Equal nodes serialize to the same text, so the new baseline's canonical form is already known.
   return { text: undone?.body === proven.body ? undone.text : joinFile(baseline.parts, proven.body, baseline.original), proof: { body: proven.body, doc: proven.doc, canonical: proven.same ? serialized : undefined }, proven: true };
@@ -572,14 +578,14 @@ export async function saveWithRemoteProof(doc: PMNode, baseline: Baseline, codec
   const current = contentNodes(doc).map(withAddresses);
   // The baseline's own blocks, untouched: they serialize to its canonical form, so this is
   // the "unchanged" case of saveWithProof, found without serializing anything.
-  if (baselineBlocks(current, baseline)) return { text: baseline.original, proof: null, proven: true };
+  if (baselineBlocks(current, baseline)) return { text: unchanged(baseline), proof: null, proven: true };
   const undone = undoneFile(current, baseline);
   const body = undone?.body ?? reusedBody(current, baseline, codec);
   const answer = await remote(doc, body).catch(() => null);
   if (!answer) return saveWithProof(doc, baseline, codec);
   // Not proven: the fallbacks (and their own proofs) run here, exactly as in saveWithProof.
   if (!answer.ok) return saveWithProof(doc, baseline, codec);
-  if (answer.serialized === baseline.canonical) return { text: baseline.original, proof: null, proven: true };
+  if (answer.serialized === baseline.canonical) return { text: unchanged(baseline), proof: null, proven: true };
   const text = undone?.text ?? joinFile(baseline.parts, body, baseline.original);
   // The proof's parse is equal to `current`, so `current` stands in for it when re-baselining.
   // An equivalent but unequal parse isn't here; re-baselining then parses the body itself.

@@ -162,6 +162,11 @@ describe("merging in the editor", () => {
     expect([s.results, await s.text()]).toEqual([["can't"], front("mine")]);
     s.view.unmount();
 
+    const one = await mount(front("mine"), front("base"));
+    one.merge(edit(front("base"), ["First  line.", "First line, theirs."]));
+    expect([one.results, await one.text()]).toEqual([["merged"], edit(front("mine"), ["First  line.", "First line, theirs."])]);
+    one.view.unmount();
+
     const two = await mount(BASE);
     two.merge(edit(BASE, ["First  line.", "First line, theirs."]));
     expect(two.bar()).toBe("1 block changed outside Markwright");

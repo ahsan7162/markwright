@@ -219,6 +219,9 @@
 .bbmd-prose pre.bbmd-raw-definition { cursor: pointer; }
 .bbmd-prose :is(.bbmd-raw-footnote, .bbmd-raw-definition, .bbmd-math-block):hover { background: var(--muted); }
 
+/* A field as high as its text. */
+.bbmd-grows { field-sizing: content; }
+
 /* A formula takes the place of its source (math.ts). Not of what Find found in it. */
 .bbmd-math { cursor: pointer; border-radius: 4px; }
 .bbmd-math:not(.bbmd-math-block) :is(div, p):not(.katex *) { display: inline; margin: 0; font: inherit; }

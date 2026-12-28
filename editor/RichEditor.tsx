@@ -38,6 +38,7 @@ import { bringIn, CHOICES, clearAll, clearChanges, crossing, currentChange, drop
 import { MathDrawings } from "./math";
 import { PieceForm } from "./PieceForm";
 import { pieceForm, type PieceForm as PieceFields } from "./raw-pieces";
+import { Properties } from "./Properties";
 import { References } from "./references";
 import { StatusLabels } from "./status";
 import { applySteps, threeWay } from "./three-way";
@@ -138,6 +139,7 @@ export function RichEditor(props: RichEditorProps) {
   const { opened } = props;
   const [frontMatter, setFrontMatter] = useState(opened.frontMatter);
   const fidelity = useRef<{ codec: MarkdownCodec; baseline: Baseline } | null>(null);
+  const [fieldsOpen, setFieldsOpen] = useState(!props.compact);
   /** The fields a template put at the top, and how many steps ⌘Z had once it was in. */
   const filled = useRef<{ fields: string; depth: number } | null>(null);
   // The last text a save produced, with the parse its proof made, and what it was made from.
@@ -321,7 +323,9 @@ export function RichEditor(props: RichEditorProps) {
 
   function putFields(fields: string) {
     const own = fidelity.current!;
-    own.baseline = { ...own.baseline, lead: fields ? "\n" : "", parts: { ...own.baseline.parts, frontMatter: fields } };
+    const { lead, parts } = own.baseline;
+    // An empty line below fields that weren't there before.
+    own.baseline = { ...own.baseline, lead: fields && parts.frontMatter ? lead : fields ? "\n" : "", parts: { ...parts, frontMatter: fields } };
     setFrontMatter(fields);
   }
 
@@ -900,9 +904,9 @@ export function RichEditor(props: RichEditorProps) {
         if (!own || editor.isDestroyed) return "can't";
         const { state } = editor;
         const [from, to] = [base, theirs].map((text) => openDocument(text, own.codec, { previous: own.baseline }));
-        // Front matter isn't in the document, so what the user changed in it can't be merged.
+        // Front matter isn't in the document: only one of the two can have changed it.
         const front = own.baseline.parts.frontMatter;
-        if (!from!.ok || !to!.ok || (front !== from!.baseline.parts.frontMatter && front !== to!.baseline.parts.frontMatter)) {
+        if (!from!.ok || !to!.ok || (front !== from!.frontMatter && front !== to!.frontMatter && from!.frontMatter !== to!.frontMatter)) {
           merging.current = null;
           if (kindOf(state) === "clash") editor.view.dispatch(clearChanges(state.tr, state));
           return "can't";
@@ -920,7 +924,8 @@ export function RichEditor(props: RichEditorProps) {
         applySteps(tr, steps);
         own.baseline = { ...to!.baseline, earlier: filesBefore(state, own, true), suggested: own.baseline.suggested };
         readBlocksAgain(tr, reread.current(tr.doc));
-        setFrontMatter(to!.frontMatter);
+        if (front !== from!.frontMatter) putFields(front);
+        else setFrontMatter(to!.frontMatter);
         if (!live.current.compact) markChanges(tr, withoutChanges(state));
         if (tr.docChanged) markTicked(tr, state.doc);
         if (tr.docChanged) glowChanged(tr, state.doc);
@@ -1107,11 +1112,17 @@ export function RichEditor(props: RichEditorProps) {
       ) : null}
 
       {frontMatter ? (
-        <details open={frontMatter === filled.current?.fields} className={compact ? "px-4 pt-3 text-xs" : "mx-auto mt-4 max-w-3xl px-12 text-sm"}>
-          <summary className="cursor-pointer select-none text-muted-foreground">Properties (front matter, read-only)</summary>
-          <pre className="mt-2 overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs">{frontMatter.trimEnd()}</pre>
-          {frontMatter === filled.current?.fields ? <p className="mt-2 text-muted-foreground">Fill these in under Source, at the top right.</p> : null}
-        </details>
+        <Properties
+          front={frontMatter}
+          open={fieldsOpen}
+          compact={compact}
+          editable={!unsafe}
+          onOpen={setFieldsOpen}
+          onChange={(fields) => {
+            putFields(fields);
+            live.current.onDirty();
+          }}
+        />
       ) : null}
 
       {selection?.isEmpty && !unsafe && !compact ? (

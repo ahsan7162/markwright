@@ -104,6 +104,9 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
 - **Large diagrams:** point at one and press ⤢ to see it full screen. Pinch or ⌘-scroll to zoom, drag to move.
 - **Mermaid:** diagrams render in place through bb's own renderer. **Edit diagram**
   shows the source, and the diagram updates as you type.
+- **Properties:** the fields at the top of a file (front matter) are a form: text, dates, checkboxes and lists. A change
+  rewrites only the lines of that field, so your comments, order and quotes stay. **As text** shows the source, for
+  what a form can't show. ⌘Z in a field takes back only what you typed there.
 - **Formulas:** `$x_1$` in a line and `$$` blocks are drawn as math, by bb's own renderer. Click one to change it.
   Prices, such as $5 and $10, stay text.
 - **Footnotes:** `[^1]` is a small number with its note on hover. Click the number, or the note at the end, to change the

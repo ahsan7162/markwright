@@ -61,11 +61,10 @@ describe("a template with fields", () => {
     return { view, editor, write, choose, undo, redo, saves, fields, hold, release: () => act(async () => release!()) };
   }
 
-  it("fills the whole file, and says where to fill in the fields", async () => {
+  it("fills the whole file, with its fields as a form", async () => {
     const s = await open();
     s.choose("skill");
     expect(s.fields()!.open).toBe(true);
-    expect(s.fields()!.textContent).toMatch(/Fill these in under Source/);
     await s.saves(SKILL);
     expect(s.view.getByRole("button", { name: /^Agent file/ }).textContent).toBe("Agent file ⚠ 2");
     expect(openDocument(SKILL).ok && SKILL.startsWith("---\nname:") && SKILL.includes("\n---\n\n# Skill name\n")).toBe(true);
@@ -129,7 +128,7 @@ describe("a template with fields", () => {
     const own = "---\nname: my-skill\ndescription: Does it.\n---\n";
     const s = await open(own);
     s.choose("skill");
-    expect(s.fields()!.open).toBe(false);
+    expect(s.fields()!.open).toBe(true);
     await waitFor(() => expect(s.write).toHaveBeenCalled(), { timeout: 3000 });
     await s.saves(own + fillTemplate(template("skill").markdown));
     s.undo();

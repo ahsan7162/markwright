@@ -18,7 +18,7 @@ export function agentFileAt(path: string): AgentFile | null {
 
 /**
  * The top-level fields of front matter, each on one line.
- * shortcut: it reads lines, not YAML, as `globs: *.ts` in a Cursor rule isn't YAML. Use a parser when fields can be edited here.
+ * shortcut: it reads lines, not YAML, as `globs: *.ts` in a Cursor rule isn't YAML. Those that can be edited are read in editor/front-matter.ts.
  */
 export function fieldsOf(frontMatter: string): Map<string, string> {
   const fields = new Map<string, string>();
