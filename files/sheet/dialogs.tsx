@@ -67,7 +67,9 @@ export function FilterPopup(props: { at: Element; sheet: Sheet; col: number; sty
   const own = col - filter.range.c1;
   const rule = filter.columns.get(own) ?? null;
   const [query, setQuery] = useState("");
-  const [tests, setTests] = useState(() => (rule?.kind === "test" ? { op: rule.tests[0]!.op, value: rule.tests[0]!.value } : { op: "contains" as TestOp, value: "" }));
+  const [tests, setTests] = useState(() => [0, 1].map((i) => (rule?.kind === "test" ? rule.tests[i] : undefined) ?? { op: "contains" as TestOp, value: "" }));
+  const [and, setAnd] = useState(rule?.kind !== "test" || rule.and);
+  const isTest = tests.some(({ value }) => value !== "");
   // What the other columns' filters leave.
   const texts = useMemo(() => {
     const found = new Map<string, { value: Scalar; count: number }>();
@@ -91,7 +93,7 @@ export function FilterPopup(props: { at: Element; sheet: Sheet; col: number; sty
     setShow(next);
   };
   const apply = () => {
-    if (tests.value) props.onRule({ kind: "test", tests: [tests], and: true });
+    if (isTest) props.onRule({ kind: "test", tests: tests.filter(({ value }) => value !== ""), and });
     else {
       // A search with Enter shows what it found.
       const wanted = query ? new Set(fits.map(([text]) => text).filter((text) => show.has(text))) : show;
@@ -105,11 +107,18 @@ export function FilterPopup(props: { at: Element; sheet: Sheet; col: number; sty
         <button type="button" className="bbmd-popup-item" onClick={() => { props.onSort(false); props.onClose(); }}><span className="bbmd-popup-icon"><Icon name="sort-down" /></span>Sort A to Z</button>
         <button type="button" className="bbmd-popup-item" onClick={() => { props.onSort(true); props.onClose(); }}><span className="bbmd-popup-icon"><Icon name="sort-up" /></span>Sort Z to A</button>
         <div className="bbmd-popup-line" />
-        <div className="bbmd-sheet-filter-test">
-          <select aria-label="Condition" className="bbmd-field" value={tests.op} onChange={(event) => setTests({ ...tests, op: event.target.value as TestOp })}>{OPS.map(([op, words]) => <option key={op} value={op}>{words}</option>)}</select>
-          <input aria-label="Value" className="bbmd-field" placeholder="Any value" value={tests.value} onChange={(event) => setTests({ ...tests, value: event.target.value })} />
-        </div>
-        <fieldset disabled={tests.value !== ""}>
+        {tests.map((test, i) => {
+          const set2 = (change: Partial<typeof test>) => setTests(tests.map((one, at) => (at === i ? { ...one, ...change } : one)));
+          // The second one only once there is a first.
+          return i === 0 || isTest ? (
+            <div key={i} className="bbmd-sheet-filter-test">
+              {i ? <select aria-label="Both conditions, or one of them" className="bbmd-field" value={and ? "and" : "or"} onChange={(event) => setAnd(event.target.value === "and")}><option value="and">and</option><option value="or">or</option></select> : null}
+              <select aria-label={i ? "Second condition" : "Condition"} className="bbmd-field" value={test.op} onChange={(event) => set2({ op: event.target.value as TestOp })}>{OPS.map(([op, words]) => <option key={op} value={op}>{words}</option>)}</select>
+              <input aria-label={i ? "Second value" : "Value"} className="bbmd-field" placeholder="Any value" value={test.value} onChange={(event) => set2({ value: event.target.value })} />
+            </div>
+          ) : null;
+        })}
+        <fieldset disabled={isTest}>
           <input data-first className="bbmd-field" aria-label="Search the values" placeholder="Search the values" value={query} onChange={(event) => setQuery(event.target.value)} />
           <div className="bbmd-sheet-filter-all">
             <button type="button" onClick={() => set(fits.map(([text]) => text), true)}>Choose all</button>
