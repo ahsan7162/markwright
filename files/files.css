@@ -143,9 +143,10 @@
 /* What is in a column. */
 .bbmd-stats-title { padding: 4px 6px 2px; max-width: 264px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; }
 .bbmd-stats { display: grid; gap: 10px; width: 264px; padding: 6px; font-size: 12.5px; }
-.bbmd-stats dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 10px; }
+.bbmd-stats dl { display: flex; flex-wrap: wrap; gap: 8px 10px; margin: 0; }
+.bbmd-stats dl > div { min-width: 77px; } /* three in a row, and a long number takes more */
 .bbmd-stats dt, .bbmd-stats p, .bbmd-stats small { color: var(--muted-foreground); font-size: 11.5px; }
-.bbmd-stats dd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; }
+.bbmd-stats dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; }
 .bbmd-stats-bars { display: flex; align-items: stretch; gap: 2px; height: 64px; border-bottom: 1px solid var(--border); }
 .bbmd-stats-bars button { flex: 1; display: flex; align-items: flex-end; min-width: 0; }
 .bbmd-stats-bars span { width: 100%; border-radius: 2px 2px 0 0; background: color-mix(in srgb, var(--primary) 65%, transparent); }
