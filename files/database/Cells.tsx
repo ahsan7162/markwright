@@ -1,0 +1,176 @@
+// The rows of a table or of a query, and all that can be done with those that are selected.
+import { useCallback, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { experimental_copyToClipboard as copyToClipboard } from "@get-bb/plugin-sdk/app";
+import { boxOf, Grid, oneCell, type GridCell, type GridColumn, type Range } from "../kit/Grid";
+import { Menu, type At, type Entry } from "../kit/popup";
+import { FORMATS, isCut, plural, shown, textOf, write, type Format } from "./values";
+import type { Answer, Cell } from "./contract";
+import { Detail } from "./Detail";
+
+/** Rows that are copied at once. An export has no such limit. */
+const MOST_COPIED = 50_000;
+
+export interface ColumnOf {
+  name: string;
+  type: string;
+  tip?: string;
+  /** What its arrow says. */
+  link?: string;
+}
+export interface CellsProps {
+  label: string;
+  /** For INSERT, and for the chat. */
+  table: string;
+  columns: readonly ColumnOf[];
+  count: number;
+  rows: ReadonlyMap<number, Cell[]>;
+  /** Changes with `rows`. */
+  version: unknown;
+  from?: string;
+  range: Range | null;
+  onRange(range: Range): void;
+  /** Values that aren't cut off, to copy them. */
+  full(from: number, count: number): Promise<Cell[][]>;
+  whole(row: number, column: number): Promise<Answer<"value">>;
+  onVisible?(first: number, last: number): void;
+  sort?: { column: number; down: boolean } | null;
+  onSort?(column: number): void;
+  onHead?(column: number, at: At): void;
+  onLink?(cell: Cell, column: number): void;
+  /** More for the menu of one cell. */
+  items?(cell: Cell, column: number): Entry[];
+  detail: boolean;
+  onDetail(open: boolean): void;
+  onChat(place: string, text: string, ask: boolean): void;
+  onNotice(text: string | null): void;
+  empty: ReactNode;
+}
+
+function widthOf(name: string, note: string, rows: Iterable<Cell[]>, column: number): number {
+  let most = name.length + (note ? note.length * 0.8 + 1 : 0) + 4;
+  let left = 40;
+  for (const row of rows) {
+    if (!left--) break;
+    most = Math.max(most, Math.min(44, shown(row[column] ?? null).text.length + 3));
+  }
+  return Math.round(Math.min(340, Math.max(64, most * 7.7 + 22)));
+}
+
+export function Cells(props: CellsProps) {
+  const { columns, rows, count, range, onNotice } = props;
+  const [widths, setWidths] = useState<Record<string, number>>({});
+  const [menu, setMenu] = useState<At | null>(null);
+  const names = columns.map(({ name, type }) => `${name} ${type}`).join("\n");
+  const first = useRef<{ names: string; widths: number[] }>({ names: "", widths: [] });
+  // From the first rows there are, so that a column doesn't change while the user scrolls.
+  if (first.current.names !== names || (!first.current.widths.length && rows.size)) first.current = { names, widths: rows.size ? columns.map(({ name, type }, i) => widthOf(name, type, rows.values(), i)) : [] };
+  const drawn = useMemo(() => columns.map(({ name, type, tip }, i): GridColumn => ({ name, note: type.toLowerCase(), tip, width: first.current.widths[i] ?? 120 })), [columns, first.current.widths]);
+  const links = columns.map(({ link }) => link);
+  const cell = useCallback((row: number, column: number): GridCell | null => {
+    const value = rows.get(row)?.[column];
+    if (value === undefined) return null;
+    const look = shown(value);
+    return value !== null && links[column] ? { ...look, link: links[column] } : look;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, props.version, columns]);
+
+  const box = range && count && columns.length ? boxOf({ row: Math.min(range.row, count - 1), toRow: Math.min(range.toRow, count - 1), column: Math.min(range.column, columns.length - 1), toColumn: Math.min(range.toColumn, columns.length - 1) }) : null;
+  const one = box && box.top === box.bottom && box.left === box.right;
+  const at = range && box ? { row: Math.min(range.toRow, count - 1), column: Math.min(range.toColumn, columns.length - 1) } : null;
+  const atCells = at ? rows.get(at.row) : undefined;
+
+  /** The selected values, whole. Those that aren't here yet are asked for. */
+  const selected = async (most: number): Promise<{ columns: string[]; rows: Cell[][] }> => {
+    const { top, bottom, left, right } = box!;
+    const here: Cell[][] = [];
+    for (let row = top; row <= bottom && here.length < most; row += 1) {
+      const cells = rows.get(row)?.slice(left, right + 1);
+      if (!cells || cells.some(isCut)) break;
+      here.push(cells);
+    }
+    const end = Math.min(bottom + 1, top + most);
+    while (top + here.length < end) {
+      const more = await props.full(top + here.length, Math.min(5000, end - top - here.length));
+      if (!more.length) break;
+      here.push(...more.map((cells) => cells.slice(left, right + 1)));
+    }
+    return { columns: columns.slice(left, right + 1).map(({ name }) => name), rows: here };
+  };
+  const copy = async (format: Format) => {
+    if (!box) return;
+    try {
+      const { columns: own, rows: values } = await selected(MOST_COPIED);
+      const single = one && format === "Table" ? textOf(values[0]?.[0] ?? null) : write(format, own, values, props.table);
+      if (!(await copyToClipboard({ text: single }))) return onNotice("Couldn't copy.");
+      const all = box.bottom - box.top + 1;
+      const cut = values.reduce((sum, cells) => sum + cells.filter(isCut).length, 0);
+      onNotice(all > values.length ? `Only the first ${plural(values.length, "row")} were copied. Export the table to get all of them.` : cut ? `${plural(cut, "value")} of more than 5 MB, or 1 MB for a blob, ${cut === 1 ? "was" : "were"} cut off.` : null);
+    } catch (cause) {
+      onNotice(`Couldn't copy: ${(cause as Error).message}`);
+    }
+  };
+  const chat = async (ask: boolean) => {
+    if (!box) return;
+    try {
+      const { columns: own, rows: values } = await selected(500);
+      const all = box.bottom - box.top + 1;
+      const where = all === 1 ? `row ${box.top + 1}` : `rows ${box.top + 1}-${box.bottom + 1}`;
+      props.onChat(`${props.table}, ${where}${values.length < all ? `, the first ${values.length} here` : ""}`, write("CSV", own, values, props.table), ask);
+    } catch (cause) {
+      onNotice(`Couldn't put that in the chat: ${(cause as Error).message}`);
+    }
+  };
+  const act = useRef({ chat });
+  act.current = { chat };
+
+  const entries = (): Entry[] => {
+    if (!box || !at) return [];
+    const value = atCells?.[at.column];
+    return [
+      ...(one && value !== undefined ? (props.items?.(value, at.column) ?? []) : []),
+      { label: "Show it beside the table", icon: "side-panel", keys: "Enter", run: () => props.onDetail(true) },
+      "-",
+      { label: "Copy", icon: "copy", keys: "⌘C", run: () => void copy("Table") },
+      { label: "Copy as", items: FORMATS.map((format): Entry => ({ label: format === "Table" ? "Text with tabs" : format === "INSERT" ? "INSERT statements" : format, run: () => void copy(format) })) },
+      "-",
+      { label: "Quote in the chat", icon: "chat", run: () => void chat(false) },
+      { label: "Ask the agent about it", icon: "ask", run: () => void chat(true) },
+    ];
+  };
+  const onKey = (event: KeyboardEvent): boolean => {
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "c") void copy("Table");
+    else if (event.key === "Escape" && props.detail) props.onDetail(false);
+    else return false;
+    return true;
+  };
+
+  return (
+    <div className="bbmd-db-cells">
+      <div className="bbmd-db-grid">
+        <Grid
+          label={props.label}
+          columns={drawn}
+          count={count}
+          cell={cell}
+          version={cell}
+          from={props.from}
+          range={range}
+          onRange={props.onRange}
+          widths={widths}
+          onWidth={(name, width) => setWidths({ ...widths, [name]: width })}
+          sort={props.sort}
+          onSort={props.onSort}
+          onHead={props.onHead}
+          onMenu={setMenu}
+          onVisible={props.onVisible}
+          onOpen={() => props.onDetail(true)}
+          onLink={props.onLink && ((row, column) => props.onLink!(rows.get(row)![column]!, column))}
+          onKey={onKey}
+          empty={props.empty}
+        />
+      </div>
+      {props.detail && at && atCells ? <Detail columns={columns} row={at.row} column={at.column} cells={atCells} whole={props.whole} onColumn={(column) => props.onRange(oneCell(at.row, column))} onClose={() => props.onDetail(false)} /> : null}
+      {menu ? <Menu at={menu} items={entries()} label="These cells" onClose={() => setMenu(null)} /> : null}
+    </div>
+  );
+}
