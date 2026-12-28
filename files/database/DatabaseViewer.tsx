@@ -14,7 +14,7 @@ import { useFileWatch } from "../../watch/use-file-watch";
 import { useFinder } from "../kit/finder";
 import { later } from "../kit/later";
 import { isCut, plural, sizeText, writerOf } from "./values";
-import type { Answer, Asks, databaseContract, Entry, Overview, TableInfo, View } from "./contract";
+import type { Answer, Asks, databaseContract, Entry, Overview, Result, TableInfo, View } from "./contract";
 import { Data } from "./Data";
 import { AskError, Query } from "./Query";
 import type { AskFor } from "./rows";
@@ -228,7 +228,7 @@ function Viewer({ file, path }: { file: ResolvedFile; path: string }) {
   });
   const { onChat } = asking;
 
-  const onExport = async (of: { view: View } | { sql: string }, format: "CSV" | "JSON") => {
+  const onExport = async (of: { view: View } | Result, format: "CSV" | "JSON") => {
     cancelled.current = false;
     setExporting({ rows: 0 });
     setNotice(null);
@@ -314,7 +314,7 @@ function Viewer({ file, path }: { file: ResolvedFile; path: string }) {
               </div>
             ) : null}
             {tab === "sql" ? (
-              <Query ask={ask} stop={stop} storage={`markwright:sql:${host}:${absPath}`} text={query} onText={(sql) => place.keep({ sql })} tables={tables} detail={detail} onDetail={setDetail} exporting={exporting !== null} onExport={(format, sql) => void onExport({ sql }, format)} onChat={onChat} onNotice={setNotice} />
+              <Query ask={ask} stop={stop} storage={`markwright:sql:${host}:${absPath}`} text={query} onText={(sql) => place.keep({ sql })} tables={tables} detail={detail} onDetail={setDetail} exporting={exporting !== null} onExport={(format, of) => void onExport(of, format)} onChat={onChat} onNotice={setNotice} />
             ) : tab === "structure" && picture ? (
               <Suspense fallback={<Loading />}>{whole ? <Diagram tables={tables} chosen={table ?? null} onTable={openTable} /> : <Loading />}</Suspense>
             ) : !view || !entry ? (

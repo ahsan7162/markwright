@@ -4,12 +4,14 @@ import { Tool } from "../../editor/Tool";
 import type { Writer } from "../../opener/document-session";
 import { SourceEditor } from "../../opener/SourceEditor";
 import { Bar, Divider } from "../kit/bar";
-import type { Range } from "../kit/Grid";
-import { Drop, Popup } from "../kit/popup";
+import { isSet, type Filter } from "../kit/filter";
+import { Filters } from "../kit/Filters";
+import { oneCell, type Range } from "../kit/Grid";
+import { Drop, Menu, Popup, type At, type Entry } from "../kit/popup";
 import { typeInto } from "../kit/SourcePane";
 import { Cells } from "./Cells";
-import { plural } from "./values";
-import type { Answer, TableInfo } from "./contract";
+import { plural, textOf } from "./values";
+import type { Answer, Cell, Result as ResultOf, TableInfo } from "./contract";
 import type { AskFor } from "./rows";
 import { completionsAt, placeOfError, sql, statementsOf, type Completion } from "./sql";
 
@@ -54,12 +56,18 @@ export interface QueryProps {
   detail: boolean;
   onDetail(open: boolean): void;
   exporting: boolean;
-  onExport(format: "CSV" | "JSON", sql: string): void;
+  onExport(format: "CSV" | "JSON", of: ResultOf): void;
   onChat(place: string, text: string, ask: boolean): void;
   onNotice(text: string | null): void;
 }
 
-type Result = { kind: "rows"; ran: Answer<"run">; last: string } | { kind: "plan"; steps: Answer<"plan">["steps"]; sql: string } | { kind: "error"; message: string; from: number; to: number };
+type Refine = NonNullable<ResultOf["refine"]>;
+const AS_IT_IS: Refine = { filters: [], sort: null };
+/** Its rows can be filtered and sorted: it can stand in another statement. */
+const isSelect = (sql: string) => /^(?:\s|--[^\n]*\n|\/\*[\s\S]*?\*\/)*(?:SELECT|WITH|VALUES)\b/i.test(sql);
+
+/** `note`: which of the statements it was. */
+type Result = { kind: "rows"; ran: Answer<"run">; last: string; note: string } | { kind: "plan"; steps: Answer<"plan">["steps"]; sql: string } | { kind: "error"; message: string; from: number; to: number };
 
 export function Query({ ask, stop, storage, text, onText: onKeep, tables, detail, onDetail, exporting, onExport, onChat, onNotice }: QueryProps) {
   const area = useRef<HTMLTextAreaElement | null>(null);
@@ -80,27 +88,55 @@ export function Query({ ask, stop, storage, text, onText: onKeep, tables, detail
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const run = async (how: "run" | "plan") => {
+  const [refine, setRefine] = useState(AS_IT_IS);
+  const [focus, setFocus] = useState(0);
+  const [head, setHead] = useState<{ column: number; at: At } | null>(null);
+  /** The filters that have a value. Those are what the database is asked. */
+  const refined = JSON.stringify({ ...refine, filters: refine.filters.filter(isSet) });
+  const shownRefined = useRef(JSON.stringify(AS_IT_IS));
+  useEffect(() => {
+    if (result?.kind !== "rows" || refined === shownRefined.current) return;
+    let gone = false;
+    shownRefined.current = refined;
+    setBusy(true);
+    running.current = 1;
+    ask("run", { statements: [result.last], refine: JSON.parse(refined) as Refine }).then((ran) => {
+      if (gone) return;
+      setResult({ ...result, ran });
+      setRange(ran.rows.length ? oneCell(0, 0) : null);
+      onNotice(null);
+    }, (cause) => gone || onNotice(`Couldn't filter or sort this result: ${(cause as Error).message}`)).finally(() => {
+      if (running.current > 0) running.current = 0;
+      if (!gone) setBusy(false);
+    });
+    return () => void (gone = true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refined]);
+
+  /** `run`: what is selected, or the statement with the caret. */
+  const run = async (how: "run" | "all" | "plan") => {
     if (busy) return;
     const { value, selectionStart, selectionEnd } = area.current!;
-    const chosen = value.slice(selectionStart, selectionEnd).trim() ? [selectionStart, selectionEnd] as const : null;
-    const statements = statementsOf(chosen ? value.slice(...chosen) : value).map((one) => ({ ...one, at: one.at + (chosen?.[0] ?? 0) }));
-    if (!statements.length) return;
+    const chosen = how !== "all" && value.slice(selectionStart, selectionEnd).trim() ? [selectionStart, selectionEnd] as const : null;
+    const all = statementsOf(chosen ? value.slice(...chosen) : value).map((one) => ({ ...one, at: one.at + (chosen?.[0] ?? 0) }));
+    if (!all.length) return;
+    const own = all.filter(({ at }) => at <= selectionStart).at(-1) ?? all[0]!;
+    const statements = how === "run" && !chosen ? [own] : all;
     setOffers(null);
     setBusy(true);
     onNotice(null);
     running.current = 1;
     try {
       if (how === "plan") {
-        // Of a few statements, the one the caret is in.
-        const own = statements.filter(({ at }) => at <= selectionStart).at(-1) ?? statements[0]!;
         setResult({ kind: "plan", sql: own.text, steps: (await ask("plan", { sql: own.text })).steps });
       } else {
         const ran = await ask("run", { statements: statements.map((one) => one.text) });
-        setResult({ kind: "rows", ran, last: statements[statements.length - 1]!.text });
+        shownRefined.current = JSON.stringify(AS_IT_IS);
+        setRefine(AS_IT_IS);
+        setResult({ kind: "rows", ran, last: statements[statements.length - 1]!.text, note: statements.length === 1 && all.length > 1 ? `Statement ${all.indexOf(own) + 1} of ${all.length}` : "" });
         setRange(ran.rows.length ? { row: 0, column: 0, toRow: 0, toColumn: 0 } : null);
       }
-      setHistory(keepQuery(storage, (chosen ? value.slice(...chosen) : value).trim()));
+      setHistory(keepQuery(storage, (statements.length === 1 ? statements[0]!.text : chosen ? value.slice(...chosen) : value).trim()));
     } catch (cause) {
       const { message, at = 0 } = cause as AskError;
       const failed = statements[at] ?? statements[0]!;
@@ -150,7 +186,7 @@ export function Query({ ask, stop, storage, text, onText: onKeep, tables, detail
 
   const onKeyDown = (event: KeyboardEvent) => {
     const mod = event.metaKey || event.ctrlKey;
-    if (mod && event.key === "Enter") void run("run");
+    if (mod && event.key === "Enter") void run(event.shiftKey ? "all" : "run");
     else if (event.key === " " && event.ctrlKey) offer(true);
     else if (event.key === "Escape" && busy) stop();
     else if (offers && event.key === "Escape") setOffers(null);
@@ -185,14 +221,57 @@ export function Query({ ask, stop, storage, text, onText: onKeep, tables, detail
   const steps = ran?.steps ?? [];
   const last = steps.at(-1);
 
+  const source: ResultOf | null = result?.kind === "rows" ? { sql: result.last, refine: JSON.parse(refined) as Refine } : null;
+  const can = source !== null && isSelect(source.sql);
+  const addFilter = (filter: Filter) => {
+    setRefine({ ...refine, filters: [...refine.filters, filter] });
+    setFocus(focus + 1);
+  };
+  const sortBy = (column: number, down: boolean | null) => setRefine({ ...refine, sort: down === null ? null : { column, down } });
+  const headMenu = (column: number): Entry[] => {
+    const name = ran!.columns[column]!;
+    return [
+      { label: "Sort A to Z", icon: "sort-down", on: refine.sort?.column === column && !refine.sort.down, run: () => sortBy(column, false) },
+      { label: "Sort Z to A", icon: "sort-up", on: refine.sort?.column === column && refine.sort.down, run: () => sortBy(column, true) },
+      refine.sort && { label: "Don't sort", run: () => sortBy(column, null) },
+      "-",
+      { label: "Filter…", icon: "filter", run: () => addFilter({ column: name, test: "contains", value: "" }) },
+    ];
+  };
+  const cellItems = (cell: Cell, column: number): Entry[] => {
+    if (cell !== null && typeof cell === "object" && !("n" in cell)) return [];
+    const name = ran!.columns[column]!;
+    return [
+      { label: "Only rows with this value", icon: "filter", run: () => addFilter({ column: name, test: cell === null ? "is null" : "is", value: textOf(cell) }) },
+      { label: "Only rows without it", run: () => addFilter({ column: name, test: cell === null ? "isn't null" : "isn't", value: textOf(cell) }) },
+    ];
+  };
+  /** With what went wrong, which is often what the question is about. */
+  const chat = (asks: boolean) => {
+    const { value, selectionStart: from, selectionEnd: to } = area.current!;
+    const words = value.slice(from, to).trim() || value.trim();
+    if (words) onChat("SQL", `${words}${result?.kind === "error" ? `\n\nIt fails: ${result.message}` : ""}`, asks);
+  };
+  const status = (
+    <>
+      {busy ? <span>Running…</span> : last ? <span>{last.more ? `The first ${plural(last.count, "row")}` : plural(last.count, "row")} in {last.ms < 10 ? last.ms.toFixed(1) : Math.round(last.ms)} ms</span> : null}
+      {!busy && steps.length > 1 ? <span title="Rows of each statement before the last">before: {steps.slice(0, -1).map(({ count, more }) => `${more ? "over " : ""}${count.toLocaleString("en")}`).join(", ")}</span> : null}
+      {!busy && result?.kind === "rows" && result.note ? <span>{result.note}</span> : null}
+    </>
+  );
+
   return (
     <div className="bbmd-pane">
       <Bar label="SQL" end={<Tool icon="side-panel" title="Show the value beside the table (Enter)" active={detail} run={() => onDetail(!detail)} />}>
-        {busy ? <button type="button" className="bbmd-tool bbmd-lined" onClick={stop}>Stop</button> : <button type="button" className="bbmd-tool bbmd-main" data-tip="Run all, or what is selected (⌘Enter)" onMouseDown={(event) => event.preventDefault()} onClick={() => void run("run")}>Run</button>}
+        {busy ? <button type="button" className="bbmd-tool bbmd-lined" onClick={stop}>Stop</button> : <button type="button" className="bbmd-tool bbmd-main" data-tip="Run what is selected, or the statement with the caret (⌘Enter)" onMouseDown={(event) => event.preventDefault()} onClick={() => void run("run")}>Run</button>}
+        <button type="button" className="bbmd-tool" data-tip="Run all statements, and show the rows of the last one (⌘⇧Enter)" disabled={busy} onMouseDown={(event) => event.preventDefault()} onClick={() => void run("all")}>Run all</button>
         <button type="button" className="bbmd-tool" data-tip="Show how SQLite would do it, without running it" disabled={busy} onMouseDown={(event) => event.preventDefault()} onClick={() => void run("plan")}>Plan</button>
         <Divider />
         <Drop icon="history" title="Earlier queries" text={<span className="bbmd-wide">Earlier</span>} disabled={!history.length} items={history.map((query) => ({ label: query.replace(/\s+/g, " ").slice(0, 80), run: () => put(query) }))} />
-        <Drop icon="export" title="Export the result" disabled={exporting || !ran?.columns.length} items={[{ label: "Result as CSV…", run: () => onExport("CSV", (result as { last: string }).last) }, { label: "Result as JSON…", run: () => onExport("JSON", (result as { last: string }).last) }]} />
+        <Drop icon="export" title="Export the result" disabled={exporting || !ran?.columns.length} items={[{ label: "Result as CSV…", run: () => onExport("CSV", source!) }, { label: "Result as JSON…", run: () => onExport("JSON", source!) }]} />
+        <Divider />
+        <Tool icon="chat" title="Quote the SQL in the chat" run={() => chat(false)} />
+        <Tool icon="ask" title="Ask the agent about this SQL" run={() => chat(true)} />
       </Bar>
       <div className="bbmd-db-editor" style={{ height }} onKeyDownCapture={onKeyDown} onInputCapture={() => (typed.current = true)} onBlur={() => setOffers(null)}>
         <SourceEditor text={first} writer={writer} onDirty={() => {}} beside={false} plain={{ label: "SQL", syntax: sql, wrap: false, area, onText }} />
@@ -205,16 +284,17 @@ export function Query({ ask, stop, storage, text, onText: onKeep, tables, detail
           <PlanTree steps={result.steps} />
         ) : ran ? (
           ran.columns.length ? (
-            <Cells label="Result" table="result" columns={columns} count={ran.rows.length} rows={rows} version={ran} range={range} onRange={setRange} full={async (from, count) => ran.rows.slice(from, from + count)} whole={(row, column) => ask("value", { of: { sql: (result as { last: string }).last }, row, column })} detail={detail} onDetail={onDetail} onChat={onChat} onNotice={onNotice} empty="No rows." />
+            <>
+            {can ? <Filters filters={refine.filters} columns={[...new Set(ran.columns)]} focus={focus} onChange={(filters) => setRefine({ ...refine, filters })} /> : null}
+            <Cells label="Result" table="result" columns={columns} count={ran.rows.length} rows={rows} version={ran} range={range} onRange={setRange} full={async (from, count) => ran.rows.slice(from, from + count)} whole={(row, column) => ask("value", { of: source!, row, column })} detail={detail} onDetail={onDetail} onChat={onChat} onNotice={onNotice} empty={refine.filters.length ? "No row passes the filters." : "No rows."} status={status} {...(can ? { sort: refine.sort, onSort: (column: number) => sortBy(column, refine.sort?.column !== column ? false : refine.sort.down ? null : true), onHead: (column: number, at: At) => setHead({ column, at }), items: cellItems } : {})} />
+            </>
           ) : <p className="bbmd-grid-empty">That gave no rows.</p>
         ) : (
           <p className="bbmd-grid-empty">Write a query and press ⌘Enter. Nothing in the database can be changed here.</p>
         )}
       </div>
-      <footer className="bbmd-status-bar" role="status">
-        {busy ? <span>Running…</span> : last ? <span>{last.more ? `The first ${plural(last.count, "row")}` : plural(last.count, "row")} in {last.ms < 10 ? last.ms.toFixed(1) : Math.round(last.ms)} ms</span> : null}
-        {!busy && steps.length > 1 ? <span title="Rows of each statement before the last">before: {steps.slice(0, -1).map(({ count, more }) => `${more ? "over " : ""}${count.toLocaleString("en")}`).join(", ")}</span> : null}
-      </footer>
+      {ran?.columns.length && result?.kind === "rows" ? null : <footer className="bbmd-status-bar" role="status">{status}</footer>}
+      {head && ran ? <Menu at={head.at} items={headMenu(head.column)} label={ran.columns[head.column]!} onClose={() => setHead(null)} /> : null}
       {offers ? (
         <Popup key={`${offers.at.x} ${offers.at.y}`} at={offers.at} quiet onClose={() => setOffers(null)} role="listbox" label="Names" className="bbmd-db-offers">
           {offers.items.map((item, i) => (
