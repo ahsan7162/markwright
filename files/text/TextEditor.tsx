@@ -1,37 +1,59 @@
 // Plain text and logs.
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Tool } from "../../editor/Tool";
-import type { Part, Syntax } from "../../opener/source-lines";
+import type { Syntax } from "../../opener/source-lines";
 import type { EditorProps } from "../editor";
 import { extensionOf } from "../kinds";
 import { SourcePane } from "../kit/SourcePane";
+import { levelsIn, log } from "./log";
 
 const plain: Syntax = { stateAfter: () => "", partsOf: (line) => (line ? [[line, ""]] : []) };
-
-const LOG = /(\b(?:ERROR|FATAL|CRITICAL|SEVERE|Exception|Traceback)\b|\b(?:WARN|WARNING)\b|\b(?:INFO|NOTICE)\b|\b(?:DEBUG|TRACE|VERBOSE)\b|^\s*\[?\d{4}-\d\d-\d\d[T ][\d:.,]+(?:Z|[+-]\d\d:?\d\d)?\]?|\b\d\d:\d\d:\d\d(?:[.,]\d+)?\b|https?:\/\/[^\s"'<>)]+|"(?:[^"\\]|\\.)*")/g;
-const kindOfWord = (word: string): Part[1] =>
-  /^(?:ERROR|FATAL|CRITICAL|SEVERE|Exception|Traceback)$/.test(word) ? "error" : /^WARN/.test(word) ? "code" : /^(?:INFO|NOTICE)$/.test(word) ? "link" : /^(?:DEBUG|TRACE|VERBOSE)$/.test(word) ? "meta" : /^http/.test(word) ? "link" : word[0] === '"' ? "tag" : "sign";
-/** Levels, times, addresses and what is in quotes. */
-export const log: Syntax = {
-  stateAfter: () => "",
-  partsOf: (line) => line.split(LOG).flatMap((part, i): Part[] => (part ? [[part, i % 2 ? kindOfWord(part) : ""]] : [])),
-};
+const NONE = { errors: [] as number[], warnings: [] as number[] };
 
 export function Editor(props: EditorProps) {
   const isLog = extensionOf(props.file.absPath) === "log";
   const [follow, setFollow] = useState(false);
   const area = useRef<HTMLTextAreaElement | null>(null);
+  const goTo = useRef<((from: number, to: number) => void) | null>(null);
+  const [levels, setLevels] = useState(NONE);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const onText = useCallback((text: string) => {
+    if (!isLog) return;
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setLevels(levelsIn(text)), 300);
+  }, [isLog]);
+  /** The next one after the caret, or the first. */
+  const next = (places: readonly number[], back = false) => {
+    if (!places.length) return;
+    const { value, selectionStart: caret } = area.current!;
+    const at = back ? (places.filter((place) => place < caret).at(-1) ?? places[places.length - 1]!) : (places.find((place) => place > caret) ?? places[0]!);
+    const end = value.indexOf("\n", at);
+    goTo.current?.(at, Math.min(at + 200, end < 0 ? value.length : end));
+  };
+  const count = (places: readonly number[], word: string) => places.length ? (
+    <button type="button" className={`bbmd-level-${word}`} title={`Go to the next one${word === "error" || !levels.errors.length ? " (F8, and ⇧F8 back)" : ""}`} onClick={() => next(places)}>{places.length.toLocaleString()} {word}{places.length === 1 ? "" : "s"}</button>
+  ) : null;
   return (
-    <SourcePane
-      text={props.text}
-      label="Text"
-      syntax={isLog ? log : plain}
-      writer={props.writer}
-      onDirty={props.onDirty}
-      onChat={props.onChat}
-      area={area}
-      follow={follow}
-      tools={isLog ? <Tool icon="follow" title="Follow: stay at the end as lines come in" active={follow} run={() => setFollow(!follow)} /> : null}
-    />
+    <div className="bbmd-pane" onKeyDown={(event) => {
+      if (event.key !== "F8" || !isLog) return;
+      event.preventDefault();
+      next(levels.errors.length ? levels.errors : levels.warnings, event.shiftKey);
+    }}>
+      <SourcePane
+        text={props.text}
+        label="Text"
+        syntax={isLog ? log : plain}
+        writer={props.writer}
+        onDirty={props.onDirty}
+        onText={onText}
+        onChat={props.onChat}
+        area={area}
+        goTo={goTo}
+        follow={follow}
+        tools={<Tool icon="follow" title="Follow: stay at the end as lines come in" active={follow} run={() => setFollow(!follow)} />}
+        status={isLog && (levels.errors.length || levels.warnings.length) ? <>{count(levels.errors, "error")}{count(levels.warnings, "warning")}</> : undefined}
+      />
+    </div>
   );
 }
