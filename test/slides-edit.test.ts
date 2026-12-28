@@ -6,8 +6,9 @@ import { findAll, replaceIn } from "../files/slides/find";
 import { toText } from "../files/slides/lines";
 import { addressesToLinks, addressOf } from "../files/slides/links";
 import { addSlide } from "../files/slides/ops";
+import { giveLook, lookFrom, textLook } from "../files/slides/looks";
 import { sceneOf } from "../files/slides/scene";
-import { connected, findNode, insertShape, lineEnds, lineFrom, nodesOf, placesOf, setPlaces, textBoxXml, walk, type Node } from "../files/slides/shapes";
+import { connected, findNode, insertShape, lineEnds, lineFrom, nodesOf, placesOf, sameSize, setPlaces, textBoxXml, walk, type Node } from "../files/slides/shapes";
 import { snap, stopsOf } from "../files/slides/snap";
 import { addColumn, addRow, cellAt, cellsIn, columnsOf, fillCells, isCovered, mergeCells, removeColumns, removeRows, rowsOf, splitCell, tableOf, tableXml, whole } from "../files/slides/table";
 import { bodyOf, lookOf, paragraphsOf, plainText } from "../files/slides/text";
@@ -208,4 +209,42 @@ it("snaps to the nearest edge, and shows it", () => {
   expect([x, y]).toEqual([4, 0]);
   expect(guides).toEqual([{ upright: true, at: 500, from: 0, to: 500 }]);
   expect(snap({ left: 430, right: 530, top: 100, bottom: 150 }, stops, 6).guides).toEqual([]);
+});
+
+describe("looks", () => {
+  it("go from one shape to others, and what is a part of the other slide stays there", () => {
+    for (const from of [0, 1, 2, 4]) for (const to of [1, 2]) {
+      const [one, other] = [open(from), open(to)];
+      const { deck } = one;
+      const target = () => [...walk(nodesOf(sceneOf(deck, other.path)))].filter(({ kind }) => ["shape", "line", "picture"].includes(kind));
+      const sources = [...walk(one.nodes())].filter(({ kind }) => ["shape", "line", "picture"].includes(kind));
+      for (const source of sources) {
+        const look = lookFrom(source);
+        deck.edit(() => {
+          for (const node of target()) giveLook(node, look);
+          deck.touch(other.path);
+          deck.tidy(other.path);
+        });
+        sound(deck.getText());
+        const fill = source.kind === "shape" && look.fill?.localName;
+        if (fill && fill !== "blipFill") for (const { el, kind } of target()) if (kind === "shape") expect(at(el, "spPr", fill)?.outerHTML.replace(/ xmlns:?\w*="[^"]*"/g, "")).toBe(look.fill!.outerHTML.replace(/ xmlns:?\w*="[^"]*"/g, ""));
+      }
+      keep(`look-${from}-${to}`, deck);
+    }
+  });
+  it("of a text is what is seen, not only what stands in it", () => {
+    const { deck, scene, nodes, path } = open(1);
+    const shapes = [...walk(nodes())].filter(({ kind, el }) => kind === "shape" && plainText(bodyOf(el)!));
+    const [a, b] = [shapes[0]!, shapes.at(-1)!];
+    const state = (node: Node) => stateOfBody(bodyOf(node.el)!, lookOf(node.el, scene));
+    deck.edit(() => (changeBody(bodyOf(b.el)!, textLook(state(a), scene)), deck.touch(path)));
+    const { bold, italic, size, font, color, align } = state(a);
+    expect(state(b)).toMatchObject({ bold, italic, size, font, color, align });
+  });
+  it("makes shapes as large as the first, from the same corner", () => {
+    const world = { cx: 10, cy: 10, w: 20, h: 20, rot: 0, flipH: false, flipV: false };
+    const made = sameSize(new Map([["a", world], ["b", { ...world, cx: 105, w: 10 }]]), "w");
+    expect(made.get("b")).toMatchObject({ cx: 110, cy: 10, w: 20, h: 20 });
+    expect(made.get("a")).toEqual(world);
+  });
 });
