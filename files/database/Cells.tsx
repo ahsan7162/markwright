@@ -1,5 +1,5 @@
 // The rows of a table or of a query, and all that can be done with those that are selected.
-import { useCallback, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { experimental_copyToClipboard as copyToClipboard } from "@get-bb/plugin-sdk/app";
 import { useMoreTools } from "../kit/finder";
 import { boxOf, Grid, oneCell, type GridCell, type GridColumn, type Range } from "../kit/Grid";
@@ -8,6 +8,8 @@ import { FORMATS, isCut, plural, shown, textOf, write, type Format } from "./val
 import type { Answer, Cell } from "./contract";
 import { Detail } from "./Detail";
 
+/** Rows that are added up. */
+const MOST_ADDED = 20_000;
 /** Rows that are copied at once. An export has no such limit. */
 const MOST_COPIED = 50_000;
 
@@ -45,6 +47,10 @@ export interface CellsProps {
   onChat(place: string, text: string, ask: boolean): void;
   onNotice(text: string | null): void;
   empty: ReactNode;
+  /** How many rows there are, in words, while it isn't known for sure. */
+  countText?: string | undefined;
+  /** At the foot, before the totals. */
+  status?: ReactNode;
 }
 
 function widthOf(name: string, note: string, rows: Iterable<Cell[]>, column: number): number {
@@ -121,8 +127,20 @@ export function Cells(props: CellsProps) {
       onNotice(`Couldn't put that in the chat: ${(cause as Error).message}`);
     }
   };
-  const act = useRef({ chat });
-  act.current = { chat };
+  const [totals, setTotals] = useState<Totals | null>(null);
+  const spot = box && !one ? `${box.top} ${box.bottom} ${box.left} ${box.right}` : "";
+  useEffect(() => {
+    setTotals(null);
+    if (!spot) return;
+    let gone = false;
+    // Not while the user still pulls.
+    const timer = setTimeout(() => selected(MOST_ADDED).then(({ rows: all }) => !gone && setTotals(totalsOf(all, box!.bottom - box!.top + 1)), () => {}), 200);
+    return () => {
+      gone = true;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spot, props.from, count]);
 
   const entries = (): Entry[] => {
     if (!box || !at) return [];
@@ -147,6 +165,7 @@ export function Cells(props: CellsProps) {
   };
 
   return (
+    <>
     <div className="bbmd-db-cells">
       <div className="bbmd-db-grid">
         <Grid
@@ -174,5 +193,42 @@ export function Cells(props: CellsProps) {
       {props.detail && at && atCells ? <Detail columns={columns} row={at.row} column={at.column} cells={atCells} whole={props.whole} onColumn={(column) => props.onRange(oneCell(at.row, column))} onClose={() => props.onDetail(false)} /> : null}
       {menu ? <Menu at={menu} items={entries()} label="These cells" onClose={() => setMenu(null)} /> : null}
     </div>
+    <footer className="bbmd-status-bar">
+      {props.status}
+      <span className="flex-1" />
+      {totals ? (
+        <span className="bbmd-totals" aria-live="polite">
+          {totals.partly ? <span>Of the first {MOST_ADDED.toLocaleString("en")} rows</span> : null}
+          {totals.numbers ? <><span>Sum: {number(totals.sum)}</span><span>Average: {number(totals.sum / totals.numbers)}</span><span className="bbmd-wide">Smallest: {number(totals.min)}</span><span className="bbmd-wide">Largest: {number(totals.max)}</span></> : null}
+          <span>Count: {totals.count.toLocaleString("en")}</span>
+        </span>
+      ) : at ? <span>Row {(at.row + 1).toLocaleString("en")} of {props.countText ?? count.toLocaleString("en")}</span> : null}
+    </footer>
+    </>
   );
+}
+
+interface Totals {
+  count: number;
+  numbers: number;
+  sum: number;
+  min: number;
+  max: number;
+  /** Not all rows are in it. */
+  partly: boolean;
+}
+const number = (value: number) => Number(value.toPrecision(12)).toLocaleString("en", { maximumFractionDigits: 10 });
+export function totalsOf(rows: readonly (readonly Cell[])[], all: number): Totals {
+  const totals: Totals = { count: 0, numbers: 0, sum: 0, min: Infinity, max: -Infinity, partly: rows.length < all };
+  for (const row of rows) for (const cell of row) {
+    if (cell === null || cell === "") continue;
+    totals.count += 1;
+    const value = typeof cell === "number" ? cell : typeof cell === "object" && "n" in cell ? Number(cell.n) : NaN;
+    if (Number.isNaN(value)) continue;
+    totals.numbers += 1;
+    totals.sum += value;
+    totals.min = Math.min(totals.min, value);
+    totals.max = Math.max(totals.max, value);
+  }
+  return totals;
 }
