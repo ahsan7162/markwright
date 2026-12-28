@@ -8,7 +8,7 @@ import { EMOJI } from "../editor/emoji-list";
 import { RichEditor, type RichEditorProps } from "../editor/RichEditor";
 import { openDocument } from "../fidelity/document";
 import type { Writer } from "../opener/document-session";
-import { after } from "./edit";
+import { after, codec, edit } from "./edit";
 
 // jsdom has no layout. `lineAt`: where every line is.
 let lineAt = 0;
@@ -49,6 +49,15 @@ describe("the list", () => {
   });
 });
 
+it("is saved as it is, also what is made of a # or a *", () => {
+  const texts = lines.flatMap(([glyph]) => [`${glyph} first`, `in ${glyph} the ${glyph} text`, `${glyph}${glyph}`, glyph!]);
+  // It throws when that would read back differently.
+  const saved = edit("Start\n", (tr, doc) => tr.insert(doc.content.size, texts.map((text) => codec.schema.node("paragraph", null, codec.schema.text(text)))));
+  const written = saved.trim().split("\n\n").slice(1);
+  expect(written).toHaveLength(texts.length);
+  expect(written.filter((line, i) => line !== texts[i])).toEqual(["*️⃣\\*️⃣"]); // else it could be the start of emphasis
+});
+
 async function mount(text: string, props: Partial<RichEditorProps> = {}) {
   const opened = openDocument(text);
   if (!opened.ok) throw new Error(opened.reason);
@@ -77,7 +86,6 @@ async function mount(text: string, props: Partial<RichEditorProps> = {}) {
     menu: () => view.queryByRole("listbox", { name: "Emoji" }),
     chosen: () => view.container.querySelector("[role=listbox] [aria-selected=true]")?.textContent ?? null,
     saved: () => writer.current!.getText(),
-    textForSave: () => writer.current!.textForSave!(),
   };
 }
 
@@ -95,17 +103,6 @@ describe("typing a :", () => {
     at("Two");
     type(" (:warning:) :one::two:");
     expect(saved()).toBe("One **bold 🔥** word 🎉 👍❤️!\n\nTwo (⚠️) 1️⃣2️⃣\n");
-  });
-
-  it("saves every emoji as it is, also those made of a # or a *", async () => {
-    const { editor, saved, textForSave } = await mount("Start\n");
-    const texts = lines.flatMap(([glyph]) => [`${glyph} first`, `in ${glyph} the ${glyph} text`, `${glyph}${glyph}`, glyph!]);
-    act(() => void editor.view.dispatch(editor.state.tr.insert(editor.state.doc.content.size, texts.map((text) => editor.schema.node("paragraph", null, editor.schema.text(text))))));
-    const { text, proven } = await textForSave();
-    expect(proven).toBe(true);
-    expect(text).toBe(saved());
-    const written = text.trim().split("\n\n").slice(1);
-    expect(written.map((line, i) => `${texts[i]} → ${line}`).filter((_, i) => written[i] !== texts[i])).toEqual(["*️⃣*️⃣ → *️⃣\\*️⃣"]); // else it could be the start of emphasis
   });
 
   it("chooses nothing before there are two letters", async () => {

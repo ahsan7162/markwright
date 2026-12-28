@@ -10,7 +10,7 @@ export function markdownNodes(editor: Editor, markdown: string) {
 }
 
 /** "Emoji" is that of the `:` menu, and the last three are those of a block's own menu. */
-export type CatalogGroup = "Text" | "Lists" | "Advanced" | "Diagrams" | "Callouts" | "Media" | "Templates" | "Emoji" | "Block" | "Turn into" | "Turn the list into";
+export type CatalogGroup = "Text" | "Lists" | "Advanced" | "Diagrams" | "Callouts" | "Media" | "Templates" | "Recently used" | "Emoji" | "Block" | "Turn into" | "Turn the list into";
 
 export interface CatalogItem {
   id: string;
@@ -67,7 +67,8 @@ const heading = (level: 1 | 2 | 3 | 4 | 5 | 6): CatalogItem => ({
 });
 
 export const CATALOG: CatalogItem[] = [
-  { id: "text", label: "Text", glyph: "¶", group: "Text", aliases: ["paragraph", "plain", "p"], run: (e) => e.chain().focus().setParagraph().run() },
+  // Not just "plain": a `/plan` would be a slip of it.
+  { id: "text", label: "Text", glyph: "¶", group: "Text", aliases: ["paragraph", "plain-text", "p"], run: (e) => e.chain().focus().setParagraph().run() },
   heading(1),
   heading(2),
   heading(3),
@@ -114,7 +115,7 @@ export const CATALOG: CatalogItem[] = [
     label: template.label,
     glyph: "▤",
     group: "Templates",
-    aliases: ["template", template.id, ...template.label.toLowerCase().split(/\W+/)],
+    aliases: ["template", template.id],
     hint: "template",
     run: (e) => e.chain().focus().insertContent(markdownNodes(e, fillTemplate(template.markdown))).run(),
   })),
@@ -122,9 +123,45 @@ export const CATALOG: CatalogItem[] = [
 
 export const GROUP_ORDER: CatalogGroup[] = ["Text", "Lists", "Advanced", "Diagrams", "Callouts", "Media", "Templates"];
 
-/** Substring match on label and aliases; empty query lists everything. */
-export function filterCatalog(query: string, items: CatalogItem[] = CATALOG): CatalogItem[] {
-  const q = query.trim().toLowerCase();
-  const matches = q ? items.filter((item) => item.label.toLowerCase().includes(q) || item.aliases.some((alias) => alias.includes(q))) : items;
-  return [...matches].sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group));
+/**
+ * What a slip of the fingers may have left of a word: less than half of the letters left out ("tbl"), two swapped ("tabel"), and in a
+ * longer one also a wrong one ("tavle") or one too many ("tables"). Not more, so that a `/tmp` or `/test` stays one.
+ */
+function slipsOf(q: string): RegExp {
+  const slips = [`(?=.{0,${q.length * 2 - 1}}$)${[...q].join(".*")}`];
+  for (let i = 0; i < q.length; i += 1) {
+    const [before, letter, after] = [q.slice(0, i), q[i]!, q.slice(i + 1)];
+    if (after) slips.push(before + after[0] + letter + after.slice(1));
+    if (i && q.length > 4) slips.push(`${before}${after}$`, ...(after ? [`${before}.${after}`] : []));
+  }
+  return new RegExp(`^(?:${slips.join("|")})`);
 }
+
+/** How well a block fits: it is called just `q`, a word of it starts so, has it inside, or is it with a slip. */
+const [CALLED, STARTS, INSIDE, SLIP, NOT] = [0, 1, 2, 3, 4];
+
+/**
+ * The blocks for what was typed after the "/" (letters, digits and "-"), the best group first, and before them those
+ * of `recent` that fit best. Those with a slip only when there are no others. Nothing typed: all of them.
+ */
+export function filterCatalog(query: string, recent: readonly string[] = []): CatalogItem[] {
+  const q = query.toLowerCase();
+  const slips = q.length > 2 ? slipsOf(q) : null;
+  const fit = new Map(
+    CATALOG.map((item) => {
+      const words = [...item.label.toLowerCase().split(/\W+/), ...item.aliases];
+      const how = !q || words.includes(q) ? CALLED : words.some((word) => word.startsWith(q)) ? STARTS : words.some((word) => word.includes(q)) ? INSIDE : slips && words.some((word) => slips.test(word)) ? SLIP : NOT;
+      return [item, how] as const;
+    }),
+  );
+  const best = Math.min(...fit.values());
+  const found = CATALOG.filter((item) => fit.get(item)! < (best === SLIP ? NOT : SLIP));
+  const first = recent.flatMap((id) => found.find((item) => item.id === id && fit.get(item) === best) ?? []);
+  const order = (group: CatalogGroup) => Math.min(...found.filter((item) => item.group === group).map((item) => fit.get(item)!)) * GROUP_ORDER.length + GROUP_ORDER.indexOf(group);
+  // The whole list stays whole.
+  const rest = (q ? found.filter((item) => !first.includes(item)) : found).sort((a, b) => order(a.group) - order(b.group) || fit.get(a)! - fit.get(b)!);
+  return [...first.map((item) => ({ ...item, group: "Recently used" as const })), ...rest];
+}
+
+/** Whether a block was found by a slip only. */
+export const isGuess = (item: CatalogItem, query: string) => ![item.label, ...item.aliases].some((word) => word.toLowerCase().includes(query.toLowerCase()));

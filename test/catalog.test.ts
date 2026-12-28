@@ -70,5 +70,52 @@ describe("filterCatalog", () => {
     expect(filterCatalog("diagram").some((item) => item.id.startsWith("mermaid-"))).toBe(true);
     expect(filterCatalog("warn").map((item) => item.id)).toContain("callout-warning");
     expect(filterCatalog("zzz")).toEqual([]);
+    expect(filterCatalog("")).toHaveLength(CATALOG.length);
+  });
+
+  const first = (query: string, recent?: string[]) => filterCatalog(query, recent)[0]?.id;
+
+  it("puts the best fit first", () => {
+    expect(first("graph")).toBe("mermaid-flowchart"); // not the paragraph
+    expect(first("h")).toBe("h1");
+    expect(first("PR")).toBe("template-pr-description");
+    // Each group once.
+    for (const query of ["", "h", "c", "list", "note", "graph", "tbl"]) {
+      const groups = filterCatalog(query, ["table", "h2", "numbered"]).map(({ group }) => group);
+      expect(groups.filter((group, i) => group !== groups[i - 1])).toEqual([...new Set(groups)]);
+    }
+  });
+
+  it.each([
+    ["table", "tbl tabel tbale tavle tabble tables"],
+    ["h1", "hdng haeding headng"],
+    ["quote", "qoute qte"],
+    ["checklist", "chklst chekclist"],
+    ["code", "cdoe"],
+    ["bullet", "lsit"],
+    ["image", "imge iamge images"],
+    ["mermaid-flowchart", "flwchart mermiad"],
+    ["callout-warning", "warnign"],
+    ["template-readme", "templt"],
+  ])("finds %s with a slip of the fingers", (id, typed) => {
+    for (const query of typed.split(" ")) expect([query, first(query)]).toEqual([query, id]);
+  });
+
+  it("leaves other words alone", () => {
+    const words = "tmp usr etc var src test home api docs dev bin opt lib app data help plan clear review commit compact init config start build deploy login users model memory resume";
+    expect(words.split(" ").filter((word) => filterCatalog(word).length)).toEqual([]);
+    expect(filterCatalog("tb")).toEqual([]);
+    expect(new Set(filterCatalog("cal").map(({ group }) => group))).toEqual(new Set(["Callouts"])); // no slip of "class" beside them
+  });
+
+  it("puts what was used last first, where it fits as well as the others", () => {
+    const all = filterCatalog("", ["table", "gone", "h2"]);
+    expect(all.slice(0, 3).map(({ id, group }) => [id, group])).toEqual([["table", "Recently used"], ["h2", "Recently used"], ["text", "Text"]]);
+    expect(all).toHaveLength(CATALOG.length + 2); // and still in their own places
+    expect(first("h", ["checklist", "h3"])).toBe("h3"); // the checklist only has an h inside
+    expect(filterCatalog("h", ["h3"]).filter(({ id }) => id === "h3")).toHaveLength(1);
+    expect(first("note", ["template-meeting-notes"])).toBe("callout-note");
+    expect(first("hdng", ["h2"])).toBe("h2");
+    expect(first("tbl", ["h2"])).toBe("table");
   });
 });

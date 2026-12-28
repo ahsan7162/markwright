@@ -30,6 +30,8 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
     PR description, postmortem, weekly status, and for agents `AGENTS.md`, a skill, a Cursor rule and a spec
     in three files (requirements, design, tasks). The skill and the Cursor rule have fields that only work at the
     top of a file, so they are offered for an empty file only. Fill the fields in under **Source**
+  The menu also finds a block when you mistype it (`/tbl` or `/tabel` for a table), and shows the five you used
+  last first. If it took a word that you wanted to keep, ⌘Z brings the word back
 - **Type `:`** after a space to add an emoji: `:ta` finds 🎉, and so does `:party`. Pick one with the arrows and
   Enter, or type a whole name or word, such as `:rocket:`. The names are GitHub's, and some usual words work, too. The file gets the emoji itself. To
   keep a name as text, press ⌘Z right after it changed. Names that are in a file already stay as they are

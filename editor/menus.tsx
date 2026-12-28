@@ -2,7 +2,7 @@
 // they stay inside the plugin root and pick up its styles.
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { Editor } from "@tiptap/core";
-import { GROUP_ORDER, type CatalogItem } from "./catalog";
+import type { CatalogItem } from "./catalog";
 import { scrollerOf } from "./hold-caret";
 
 export interface Anchor {
@@ -17,16 +17,17 @@ const SIGNS = {
 };
 
 /** `/query` or `:query` typed before the caret, outside code. */
-export function detectTyped(editor: Editor, kind: keyof typeof SIGNS): { from: number; to: number; query: string } | null {
+export function detectTyped(editor: Editor): { kind: keyof typeof SIGNS; from: number; to: number; query: string } | null {
   const { selection } = editor.state;
   if (!selection.empty) return null;
   const $from = selection.$from;
   if (!$from.parent.isTextblock || $from.parent.type.spec.code) return null;
   const before = $from.parent.textBetween(0, $from.parentOffset, undefined, "￼");
-  const match = SIGNS[kind].exec(before);
-  if (!match) return null;
-  const query = match[1]!;
-  return { from: $from.pos - query.length - 1, to: $from.pos, query };
+  for (const kind of ["slash", "emoji"] as const) {
+    const query = SIGNS[kind].exec(before)?.[1];
+    if (query !== undefined) return { kind, from: $from.pos - query.length - 1, to: $from.pos, query };
+  }
+  return null;
 }
 
 /** Viewport coordinates of a document position, relative to `container`. */
@@ -82,7 +83,7 @@ export function CatalogMenu(props: {
     }
     rows.push(
       <button
-        key={item.id}
+        key={`${group}-${item.id}`} // a recent one is in its own group, too
         type="button"
         role="option"
         data-index={index}
@@ -105,10 +106,6 @@ export function CatalogMenu(props: {
       {rows.length ? rows : <div className="px-2 py-1.5 text-muted-foreground">No block matches “{props.query}”</div>}
     </div>
   );
-}
-
-export function sortedByGroup(items: CatalogItem[]): CatalogItem[] {
-  return [...items].sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group));
 }
 
 export function UrlPrompt(props: {

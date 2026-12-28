@@ -15,7 +15,7 @@ import type { Suggestion } from "../suggestions/store";
 import { AuthorLines, clearAuthors, placeAuthors, readAuthors, type FileAuthors, type Known } from "./authors";
 import { blockMenu } from "./block-menu";
 import { blockOf, blockStep, duplicateBlock, isBlockStep, moveBlock, stepFrom } from "./blocks";
-import { filterCatalog, markdownNodes, type CatalogItem } from "./catalog";
+import { filterCatalog, isGuess, markdownNodes, type CatalogItem } from "./catalog";
 import { codeBlockView } from "./CodeBlockView";
 import { dragBlock, type DropLine } from "./drag-block";
 import { emojiItems, findEmoji } from "./emoji";
@@ -34,6 +34,7 @@ import { StatusLabels } from "./status";
 import { applySteps, threeWay } from "./three-way";
 import { SmartPaste } from "./paste";
 import { markTicked, Progress } from "./progress";
+import { keepRecent, recentBlocks } from "./recent";
 import { Toolbar } from "./Toolbar";
 
 /**
@@ -205,7 +206,7 @@ export function RichEditor(props: RichEditorProps) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const extensions = useMemo(() => [...createExtensions({ codeBlockView, resolveImageSrc: props.resolveImageSrc, placeholder: props.compact ? "Empty document" : undefined }), OutsideChanges.configure({ readAgain: (doc) => reread.current(doc), onSettled: (...args) => onSettled.current(...args) }), NotePlaces, AuthorLines, Progress, StatusLabels, Find, SmartPaste, FocusMode.configure({ compact: props.compact }), ImportLinks.configure({ onOpen: (path) => live.current.onOpenImport?.(path) })], []);
 
-  const itemsFor = (current: Menu) => (current.kind === "block" ? current.items : current.kind === "emoji" ? emojiItems(current) : filterCatalog(current.kind === "slash" ? current.query : ""));
+  const itemsFor = (current: Menu) => (current.kind === "block" ? current.items : current.kind === "emoji" ? emojiItems(current) : filterCatalog(current.kind === "slash" ? current.query : "", recentBlocks()));
 
   // The same two objects on every render. When either changes, Tiptap gives the editor its
   // options again, which goes over the whole document. The handlers reach the latest render
@@ -372,45 +373,53 @@ export function RichEditor(props: RichEditorProps) {
     // An Insert menu (toolbar or +) and a block's own belong to the moment they opened; any edit or caret move closes them.
     if (menuRef.current && !("query" in menuRef.current)) setMenu(null);
     const open = menuRef.current as Extract<Menu, { query: string }> | null;
-    let kind: "slash" | "emoji" = "slash";
-    let found = live.current.compact ? null : detectTyped(current, kind);
-    if (!found && !live.current.compact && !current.isActive("code")) {
-      kind = "emoji";
-      found = detectTyped(current, kind);
-      // A file can have `:names:` of its own, so only typing opens this. And ⌘Z after a choice is to keep the name.
-      const typed = transaction.docChanged && !isHistoryTransaction(transaction) && !transaction.getMeta(EXTERNAL) && !transaction.getMeta("paste");
-      if (found && ((!typed && open?.kind !== kind) || !findEmoji(found.query).length)) found = null;
-    }
-    if (!found) {
+    const found = live.current.compact ? null : detectTyped(current);
+    if (!found || (found.kind === "emoji" && (current.isActive("code") || !findEmoji(found.query).length))) {
       if (open) setMenu(null);
       dismissedAt.current = null;
       return;
     }
     if (dismissedAt.current === found.from) return;
+    // A file can have `/paths` and `:names:` of its own, so only typing opens it. And ⌘Z after a choice is to keep what was typed.
+    const typed = transaction.docChanged && !isHistoryTransaction(transaction) && !transaction.getMeta(EXTERNAL) && !transaction.getMeta("paste");
+    if (!typed && open?.kind !== found.kind) return setMenu(null);
     let anchor = anchorAt(current, found.from, container.current);
     if (!anchor) return;
     // It stays on its side while the user types.
     const above = open ? open.above : opensUp(current, found.from, bar.current);
     if (above) anchor = anchorAt(current, found.from, container.current, false) ?? anchor;
-    // After ":" and one letter none is chosen yet: Enter is a new line then, also after a ":D".
-    if (open?.kind !== kind || open.query !== found.query) setMenuIndex(kind === "emoji" && found.query.length < 2 ? -1 : 0);
-    setMenu({ kind, ...found, anchor, above });
+    const next: Menu = { ...found, anchor, above };
+    if (open?.kind !== found.kind || open.query !== found.query) {
+      // None is chosen yet when it may be just text, so Enter is a new line: a ":D", or a "GET /cart", which is nearly a chart.
+      const [best] = itemsFor(next);
+      const unsure = found.kind === "emoji" ? found.query.length < 2 : best && isGuess(best, found.query) && found.from > current.state.selection.$from.start();
+      setMenuIndex(unsure ? -1 : 0);
+    }
+    setMenu(next);
   }
 
   function choose(item: CatalogItem) {
     const open = menuRef.current;
     if (!editor || !open) return;
     setMenu(null);
-    if (open.kind === "slash") editor.chain().focus().deleteRange({ from: open.from, to: open.to }).run();
+    if (open.kind === "slash" || open.kind === "insert") keepRecent(item.id);
+    let target = editor;
+    if (open.kind === "slash") {
+      // What was typed goes in one step with what comes in for it, so ⌘Z gives it back.
+      const { from, to } = open;
+      const chain = () => editor.chain().command(({ tr }) => !!closeHistory(tr)).deleteRange({ from, to });
+      target = Object.create(editor, { chain: { value: chain } }) as Editor;
+    }
     if (open.kind === "insert" && open.at !== null) {
       editor.chain().focus().insertContentAt(open.at, { type: "paragraph" }).setTextSelection(open.at + 1).run();
     }
     if (item.needs === "url") {
       pendingImage.current = item;
+      if (open.kind === "slash") target.chain().focus().run();
       openPrompt("image", "");
       return;
     }
-    item.run(editor);
+    item.run(target);
   }
 
   /** The second ":" of ":tada:" chooses, too. */
