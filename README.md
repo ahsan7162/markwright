@@ -4,6 +4,9 @@ A bb plugin that opens `.md` files as a document you edit like a Word or Notion 
 with no Markdown syntax to type. The file on disk stays plain Markdown, and **a save
 rewrites only the blocks you changed**, so git diffs stay small.
 
+It also opens [text, JSON, sheets, Word documents, presentations and SQLite databases](#other-files), each in an
+editor of its own.
+
 <img width="3200" height="2000" alt="1-overview" src="https://github.com/user-attachments/assets/039716ed-707b-4534-b02c-2ff3fd225d9d" />
 
 ## Install
@@ -181,6 +184,91 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
 
 <img width="3200" height="2000" alt="4-templates" src="https://github.com/user-attachments/assets/bc15b844-6191-47f8-b88f-b7aedd6d89e2" />
 
+## Other files
+
+Each kind has its own editor in the same window, with the same saving, **History**, conflict handling and
+**Quote in chat** as Markdown.
+
+| Kind | Files | |
+| --- | --- | --- |
+| Text | `.txt` `.text` `.log` | edit |
+| JSON | `.json` `.jsonc` `.geojson` | edit as a tree, a table or text |
+| Sheets | `.xlsx` `.xlsm` `.csv` `.tsv` | edit |
+| Word documents | `.docx` `.docm` | edit |
+| Presentations | `.pptx` `.pptm` | edit and present |
+| SQLite databases | `.sqlite` `.sqlite3` `.db` `.db3` | look and query, never change |
+
+**Turn a kind off** in the plugin's settings and bb shows those files itself. An editor's code is only loaded when you
+open a file of its kind, so the ones you don't use cost nothing.
+
+**A save changes only what you edited here, too.** In an Excel, Word or PowerPoint file, the parts that nobody touched
+are copied over as they are, so what Markwright doesn't show, such as macros or pivot tables, is still in the file.
+
+### Sheets
+
+- **Formulas:** type `=` and Markwright offers functions, says what each part is for, and puts a cell's name in when you
+  click it. Results change as you type
+- **Looks:** number formats, fonts, colours, borders, merged cells, alignment, and colours that follow rules
+- **Fill, copy and paste** as in Excel: drag the corner of a cell to go on with a series such as `Jan`, `Feb`. Paste only
+  the values, the formulas or the looks. Cells copy to and from Excel and Google Sheets as text and values
+- **Rows and columns:** add, delete, move, hide, resize, freeze, sort and filter
+- **Charts:** add columns, bars, lines, areas, pies, rings and points. They follow their cells
+- **Also:** comments, links, lists of allowed values, find and replace, and sheet tabs to add, rename, colour, copy and move
+- **CSV files** keep their separator, quotes and line ends, and have a **Source** view
+
+A sheet with 100,000 rows scrolls and takes edits without a wait.
+
+Markwright doesn't edit pivot tables or macros, and can't insert pictures. They stay in the file as they are. A
+protected sheet opens to look at only.
+
+### Word documents
+
+- **On its page:** the real page size and margins, headers and footers, breaks, zoom, and a white page in dark mode if you like
+- **Styles** such as Title and Heading 1, fonts, sizes, colours, highlights, spacing and alignment, and a brush that copies looks
+- **Lists** with levels, numbered lists that start again, and checklists. `- `, `1. ` or `[] ` begins one
+- **Tables:** add, delete, merge and split cells, colours, lines and column widths
+- **Insert** pictures, links, footnotes, comments, page breaks, dates and special characters
+- **Comments and tracked changes** in a list at the side: accept or reject them one by one, or all
+- **Also:** an outline, find and replace, word count, clean paste from Word, Google Docs and the web, and print or PDF
+
+Contents lists, equations, shapes, text boxes, charts and fields are shown and kept, but can't be edited. New edits
+aren't tracked. The document is one long page, so where pages end isn't shown.
+
+### Presentations
+
+- **Slides:** add one from a layout, duplicate, hide, delete, and drag to reorder
+- **Shapes, text boxes, lines, pictures and tables:** add, move, resize, turn, group, align and stack them. They snap to
+  each other, and connectors follow their shapes
+- **Text** is edited on the slide: fonts, sizes, colours, bullets, levels and links, also to another slide
+- **Present** full screen, with speaker notes below the slide while you edit
+- **Also:** backgrounds, layouts, alt text, and find and replace, in the notes too
+
+Common charts are drawn, but their numbers can't be edited here. SmartArt, video and animations are kept in the file;
+animations don't play.
+
+### JSON
+
+- **Tree:** change keys, values and types, add, duplicate, delete, sort and drag. Find by words or by a path
+- **Table:** a list of objects as rows and columns, to edit, sort and filter
+- **Source:** the text in colours, with **Format**, **Minify** and what is wrong in it
+- An edit in any view changes only its own place in the text. Comments, spacing and long numbers stay as they are
+
+### SQLite databases
+
+- **Data:** sort, filter, find in any column, follow a link to another table, and see a long value, picture or JSON in full
+- **Structure:** columns, indexes, links between tables, triggers, and a diagram
+- **SQL:** colours, names completed as you type, the query plan, and a **Stop** button. Export to CSV or JSON
+
+A database is only ever read: a query can't change it or reach another file. A table with millions of rows opens at once.
+Markwright can read databases on the machine that runs bb only.
+
+### Limits for all of these
+
+- Files up to 25 MB, as in bb. Databases can be any size
+- The older `.doc`, `.xls` and `.ppt` aren't opened, and neither is a file with a password
+- Text has to be UTF-8. Code files stay with bb's own editor
+- In a JSON or text file of several MB, typing in the source is slower. The tree isn't
+
 ## Saving and agents
 
 - Autosaves 800 ms after you stop typing; ⌘S saves at once. A pending save is flushed
@@ -317,6 +405,8 @@ this editor the default for Markdown, go to **Settings → File openers** and pi
 **Markwright** for `md`, for `mdx` if you write documentation sites, and for `mdc` if you use Cursor rules. For a single file, right-click its link and choose
 **Open with → Markwright**.
 
+The [other files](#other-files) work the same way: pick **Markwright** for `xlsx`, `docx` and so on.
+
 ## Development
 
 ```sh
@@ -336,6 +426,8 @@ How it works, with file references:
   and the code/Mermaid node view.
 - `opener/`: source resolution, plus the document session (autosave, compare-and-swap,
   polling, conflicts, drafts) and the card in the chat (`PlanCard.tsx`).
+- `files/`: the editors for other files, one folder each, loaded when first needed. `files/kinds.ts` lists the kinds,
+  `files/office/package.ts` reads and writes Office files, and `files/kit/` is what the editors share.
 - `watch/`: the server part that tells open editors when their file changes.
 - `agents/`: the `check` command, and what the commands for agents share.
 - `mentions/provider.ts`: documents attached with `@` in the chat.
