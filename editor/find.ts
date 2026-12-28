@@ -8,11 +8,9 @@ import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { CALLOUT_MARKER } from "./callouts";
 import { readAddress } from "./marked";
 import { entityCharacter } from "./nodes/raw-text";
+import { insteadOf, ruleOf, type Query } from "./query";
 
-export interface Search {
-  text: string;
-  matchCase: boolean;
-}
+export type Search = Query;
 interface Match {
   from: number;
   to: number;
@@ -39,7 +37,7 @@ const pluginKey = new PluginKey<State>("bbmdFind");
 export const NEAR = 500;
 
 /** A space also finds a line break within a paragraph, which looks like one. */
-const patternOf = ({ text, matchCase }: Search) => new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+"), matchCase ? "gu" : "giu");
+const patternOf = (search: Search) => ruleOf(search, true)!;
 
 /** Where the matches are in the content of a text block. `quoted`: in a quote, where `[!NOTE]` makes a callout. */
 function matchesIn(block: PMNode, pattern: RegExp, quoted: boolean): Match[] {
@@ -52,7 +50,7 @@ function matchesIn(block: PMNode, pattern: RegExp, quoted: boolean): Match[] {
   });
   // Not a part of `[!NOTE]`: with another word in it, the callout would be gone. All of it is meant.
   const marker = quoted ? (CALLOUT_MARKER.exec(text)?.[0].length ?? 0) : 0;
-  for (const { 0: word, index } of text.matchAll(pattern)) if (index >= marker || (index === 0 && word.length >= marker)) matches.push({ from: index, to: index + word.length });
+  for (const { 0: word, index } of text.matchAll(pattern)) if (word && (index >= marker || (index === 0 && word.length >= marker))) matches.push({ from: index, to: index + word.length });
   return matches.sort((a, b) => a.from - b.from);
 }
 
@@ -161,15 +159,18 @@ function put(tr: Transaction, { from, to }: Match, text: string): Transaction {
 
 /** Replace the current match, and go to the next one after it. */
 export function replaceMatch(view: EditorView, text: string) {
-  const { matches, now } = pluginKey.getState(view.state)!;
+  const { matches, now, search } = pluginKey.getState(view.state)!;
   const match = matches[now];
-  if (match && !match.fixed) run(view, put(start(view), match, text), { at: match.from + text.length });
+  if (!match || match.fixed) return;
+  const words = insteadOf(search!, view.state.doc.textBetween(match.from, match.to), text);
+  run(view, put(start(view), match, words), { at: match.from + words.length });
 }
 
 /** What is kept as its source stays. */
 export function replaceAll(view: EditorView, text: string): { replaced: number; left: number } {
-  const { matches } = pluginKey.getState(view.state)!;
+  const { matches, search } = pluginKey.getState(view.state)!;
+  const { doc } = view.state;
   const some = matches.filter(({ fixed }) => !fixed);
-  if (some.length) view.dispatch(some.reduceRight((tr, match) => put(tr, match, text), start(view)));
+  if (some.length) view.dispatch(some.reduceRight((tr, match) => put(tr, match, insteadOf(search!, doc.textBetween(match.from, match.to), text)), start(view)));
   return { replaced: some.length, left: matches.length - some.length };
 }
