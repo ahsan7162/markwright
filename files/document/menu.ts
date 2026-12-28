@@ -2,7 +2,7 @@
 import { NodeSelection, TextSelection } from "@tiptap/pm/state";
 import { CellSelection, isInTable } from "@tiptap/pm/tables";
 import type { Entry } from "../kit/popup";
-import { changesIn, clearFormatting, linkRange, paragraphsIn, removeLink, restartList, settleChanges, type Doc } from "./commands";
+import { changesIn, clearFormatting, linkRange, moveBlocks, paragraphsIn, removeLink, restartList, settleChanges, type Doc } from "./commands";
 import { tableItems } from "./Toolbar";
 
 interface On { ask(what: "link" | "comment"): void; alt(): void; chat(ask: boolean): void }
@@ -49,6 +49,9 @@ export function itemsFor(doc: Doc, on: On): Entry[] {
     { label: "Comment…", icon: "comment", keys: "⌘⌥M", disabled: empty || state.selection instanceof CellSelection, run: () => on.ask("comment") },
     list && file.numbering.kind(list.num, list.lvl) === "number" && { label: "Start this list at 1 again", icon: "numbered", run: () => restartList(doc) },
     { label: "Clear formatting", icon: "eraser", keys: "⌘\\", run: () => clearFormatting(doc) },
+    "-",
+    { label: "Move up", icon: "up", keys: "⌃⇧↑", run: () => moveBlocks(doc, -1) },
+    { label: "Move down", icon: "down", keys: "⌃⇧↓", run: () => moveBlocks(doc, 1) },
     ...(isInTable(state) ? (["-", { label: "Table", icon: "table", items: tableItems(doc) }] satisfies Entry[]) : []),
   ];
 }
