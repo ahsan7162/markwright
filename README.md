@@ -67,7 +67,7 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
   - ⇧⌘V pastes only the text
   - Pictures inside what you paste are kept only when they have an address on the web. Lists from Word come
     in as lines of text
-- **Find and replace:** ⌘F while you are in the document, or **⌕ Find** in the toolbar. Enter goes to the next
+- **Find and replace:** ⌘F while you are in the document, or **Find** in the toolbar. Enter goes to the next
   match, ⇧Enter to the one before, **Aa** minds upper and lower case. **▸** opens the replace field.
   Replaced words stay bold or linked, and one ⌘Z takes **Replace all** back. Raw HTML, reference
   links and other parts kept as written are found, too, but only **Source** can change them. The

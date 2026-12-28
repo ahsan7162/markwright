@@ -83,7 +83,7 @@ describe("re-opening after a save", () => {
     const hinted = counting(codec);
     const reopened = openDocument(saved.text, hinted.codec, { previous: opened.baseline, parsed: saved.proof });
     expect(reopened.ok).toBe(true);
-    expect(fresh.counts.parse).toBeGreaterThan(600); // every block twice, plus the whole body
+    expect(fresh.counts.parse).toBeGreaterThan(300); // every block, plus the whole body
     // The edited paragraph: its own parse, its stability check, and the escape check.
     expect(hinted.counts.parse).toBeLessThanOrEqual(4);
     // Nor serialized again: the save's serialization becomes the new canonical text.

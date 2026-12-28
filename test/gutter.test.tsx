@@ -219,7 +219,10 @@ describe("gutter in the editor", () => {
     try {
       fireEvent.click(plus);
       expect(view.getByRole("listbox", { name: "Insert block" })).toBeTruthy();
-      expect(visiblePlus(view)).toBeNull(); // the menu covers it
+      expect(visiblePlus(view)).toBe(plus);
+      expect(plus.getAttribute("aria-expanded")).toBe("true"); // drawn as a ×, which closes the menu
+      fireEvent.click(plus);
+      expect(view.queryByRole("listbox", { name: "Insert block" })).toBeNull();
       expect(plus.isConnected).toBe(true);
     } finally {
       delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;

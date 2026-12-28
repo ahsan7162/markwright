@@ -62,10 +62,10 @@ it("finds a block by a slip, and has it first the next time, also in another fil
   expect(two.rows().slice(0, 5)).toEqual(["[Recently used]", "Heading 2", "Table", "[Text]", "Text"]);
   two.press("Escape");
   // The button in the toolbar has them, too.
-  act(() => void fireEvent.click(two.view.getByText("+ Insert")));
+  act(() => void fireEvent.click(two.view.getByRole("button", { name: "Insert" })));
   expect(two.rows().slice(0, 3)).toEqual(["[Recently used]", "Heading 2", "Table"]);
   act(() => void fireEvent.click(two.view.getByText("Quote", { selector: "[role=option]" })));
-  act(() => void fireEvent.click(two.view.getByText("+ Insert")));
+  act(() => void fireEvent.click(two.view.getByRole("button", { name: "Insert" })));
   expect(two.rows().slice(0, 4)).toEqual(["[Recently used]", "Quote", "Heading 2", "Table"]);
 });
 

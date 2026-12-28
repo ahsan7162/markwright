@@ -11,7 +11,14 @@
 - **Markdown signs on your line.** An option shows the Markdown of the line you are in, and leaves the rest finished.
 - **Focus mode.** One button fades everything except the block you are writing in.
 - **Seventeen document templates.** An empty file offers README, meeting notes, ADR, PRD, RFC, changelog entry, bug report, runbook, PR description, incident postmortem and weekly status, and for agents `AGENTS.md`, a skill, a Cursor rule and a spec in three files (requirements, design, tasks). All but the skill and the Cursor rule can also be inserted at the cursor.
-- **Live Mermaid diagrams.** A `mermaid` block renders as a diagram through bb's own renderer. **Edit diagram** shows the source, and the diagram follows as you type.
+- **Formulas and footnotes.** `$x_1$` and `$$` math show as formulas, `[^1]` as a small number, and reference-style links as links. Click one to change it in a small form.
+- **MDX.** Components show as what they are, with their properties in a form, and the `/` menu offers those your docs tool has. `import`, `export` and `{code}` stay exactly as written.
+- **Front matter as a form.** The fields at the top of a file are text boxes, dates, checkboxes and lists. A change rewrites only the lines of that field.
+- **Outline and folding.** See the headings beside the text, drag one to move its whole section, and fold what you don't need.
+- **A better source view.** Colours, line numbers, and side by side with how it looks. It opens files of any size.
+- **Export.** Copy as rich text, save as one HTML file or for Word, or print. The project's images come along; diagrams and formulas come as their source.
+- **bb's command menu.** Switch view, show the outline, insert a table, find and save from ⇧⌘P.
+- **Live Mermaid diagrams.** A `mermaid` block renders as a diagram through bb's own renderer. **Edit diagram** shows the source, the diagram follows as you type, and ⤢ shows it full screen with zoom.
 - **Code blocks that help.** Copy, a guess at the language, green and red lines in diffs, and long blocks folded.
 - **Tables you can type into.** Tab moves between cells, Tab in the last cell adds a row, and a table toolbar adds, removes, aligns and sorts. Copied cells paste into a spreadsheet.
 
@@ -27,6 +34,7 @@
 - Folder trees written as text (`├──` lines) are drawn with joined lines and icons. You can still edit them as text.
 - **Agent file** checks `CLAUDE.md`, `AGENTS.md`, `SKILL.md` and Cursor rules: missing fields, a `CLAUDE.md` over 200 lines, and `@imports` that lead nowhere. It only warns and never changes the file. ⌘-click an `@import` to open it.
 - **Who changed what** shows a line beside each block or list item: blue where you changed it last, green where something outside Markwright did. Point at it to see when.
+- In a Git project, a thin line marks what changed since the last commit. Press **±** beside a block to see what was there, and to put it back.
 - Every save is read back first. A change Markdown can't hold exactly isn't written until you choose: **Undo**, **Edit source** or **Save anyway**.
 - Every write checks the file's hash first. If an agent changed the file while you had unsaved edits, both are kept. Only where you both changed the same block are you asked, with **Keep mine** and **Use theirs** on each. If you have no unsaved edits, the agent's change appears in place without moving your cursor.
 - An agent's change shows in the open document as soon as it is written. What it changed is marked block by block, new text in green and removed text in red, with **Keep** and **Undo** on each. An undone block gets its exact old source back. ⌘Z takes back an agent's change, a merge or **Use theirs**, too.
@@ -41,9 +49,11 @@
 
 ## What it can't edit visually
 
-Reference-style links, footnotes, `$$` math blocks and raw HTML show as source inside the document and are saved exactly as they are. So does any other block the editor would change by writing it back. You can edit everything around them, and change them in the **Source** view. Raw HTML is never executed.
+Raw HTML, and code in MDX, show as source inside the document and are saved exactly as they are. So does any other block the editor would change by writing it back. You can edit everything around them, and change them in the **Source** view. Raw HTML never runs: **Preview** shows it in a sealed frame, with no scripts and nothing from the internet.
 
-A file the editor can't save back exactly even so opens in bb's normal preview, with the reason and an **Edit source** button, and so do files over 4 MB.
+In a file over 4 MB you choose one section, and only that opens for editing. A file the editor can't save back exactly opens in bb's normal preview, with the reason and an **Edit source** button.
+
+We tried it on 226 READMEs, changelogs and guides from popular GitHub projects, and on 192 `.mdx` files from 16 documentation projects. All of them open for editing, and all are saved back exactly when nothing is changed.
 
 ## Requirements
 
