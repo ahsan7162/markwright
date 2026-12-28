@@ -4,6 +4,8 @@
 
 export interface DocumentTemplate {
   id: string;
+  /** Where it is on an empty page. */
+  group: "Write" | "Plan" | "When something breaks" | "For agents";
   label: string;
   description: string;
   /** Fields for the top of the file. One with fields can only start a file. */
@@ -14,6 +16,7 @@ export interface DocumentTemplate {
 export const DOCUMENT_TEMPLATES: DocumentTemplate[] = [
   {
     id: "readme",
+    group: "Write",
     label: "README",
     description: "Overview, install, usage, configuration",
     markdown: `# Project name
@@ -49,6 +52,7 @@ MIT
   },
   {
     id: "meeting-notes",
+    group: "Write",
     label: "Meeting notes",
     description: "Attendees, agenda, decisions, action items",
     markdown: `# Meeting notes — {{date}}
@@ -73,6 +77,7 @@ MIT
   },
   {
     id: "adr",
+    group: "Plan",
     label: "Architecture decision record",
     description: "Status, context, decision, consequences",
     markdown: `# ADR: Title of the decision
@@ -101,6 +106,7 @@ What becomes easier, and what becomes harder.
   },
   {
     id: "prd",
+    group: "Plan",
     label: "PRD / feature spec",
     description: "Problem, goals, requirements, open questions",
     markdown: `# Feature name
@@ -134,6 +140,7 @@ Who has this problem, and how do we know?
   },
   {
     id: "rfc",
+    group: "Plan",
     label: "RFC / design doc",
     description: "Summary, motivation, design with diagram, rollout",
     markdown: `# RFC: Title
@@ -162,6 +169,7 @@ flowchart LR
   },
   {
     id: "changelog",
+    group: "Write",
     label: "Changelog entry",
     description: "Keep a Changelog sections",
     markdown: `## [x.y.z] - {{date}}
@@ -185,6 +193,7 @@ flowchart LR
   },
   {
     id: "bug-report",
+    group: "When something breaks",
     label: "Bug report",
     description: "Steps, expected, actual, environment",
     markdown: `# Bug: Short description
@@ -213,6 +222,7 @@ flowchart LR
   },
   {
     id: "runbook",
+    group: "When something breaks",
     label: "Runbook",
     description: "Prerequisites, steps, rollback, contacts",
     markdown: `# Runbook: Task name
@@ -241,6 +251,7 @@ flowchart LR
   },
   {
     id: "pr-description",
+    group: "Write",
     label: "PR description",
     description: "What, why, how to test",
     markdown: `## What
@@ -259,6 +270,7 @@ flowchart LR
   },
   {
     id: "postmortem",
+    group: "When something breaks",
     label: "Incident postmortem",
     description: "Impact, timeline, root cause, follow-ups",
     markdown: `# Incident postmortem: Title
@@ -286,6 +298,7 @@ flowchart LR
   },
   {
     id: "weekly-status",
+    group: "Write",
     label: "Weekly status",
     description: "Done, next, risks",
     markdown: `# Weekly status — {{date}}
@@ -306,6 +319,7 @@ flowchart LR
   },
   {
     id: "agents",
+    group: "For agents",
     label: "AGENTS.md",
     description: "Instructions for coding agents: commands, style, limits",
     markdown: `# Project name
@@ -346,6 +360,7 @@ What this project is and who uses it, in one or two sentences.
   },
   {
     id: "skill",
+    group: "For agents",
     label: "Agent skill (SKILL.md)",
     description: "Name and description, steps, rules, example",
     frontMatter: `---
@@ -377,6 +392,7 @@ What this skill gets done, in one sentence.
   },
   {
     id: "cursor-rule",
+    group: "For agents",
     label: "Cursor rule (.mdc)",
     description: "When it applies, do and don't, example",
     frontMatter: `---
@@ -403,6 +419,7 @@ What this rule is for, in one sentence.
   },
   {
     id: "spec-requirements",
+    group: "Plan",
     label: "Spec: requirements",
     description: "requirements.md: what is needed, and how to check it",
     markdown: `# Requirements: Feature name
@@ -439,6 +456,7 @@ As a …, I want …, so that …
   },
   {
     id: "spec-design",
+    group: "Plan",
     label: "Spec: design",
     description: "design.md: how it works, what changes, what can go wrong",
     markdown: `# Design: Feature name
@@ -481,6 +499,7 @@ flowchart LR
   },
   {
     id: "spec-tasks",
+    group: "Plan",
     label: "Spec: tasks",
     description: "tasks.md: a checklist an agent can work through",
     markdown: `# Tasks: Feature name

@@ -1,5 +1,7 @@
 // The top of an empty page: a line that writes itself, once, and a small face that looks at who looks at it.
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
+import { DOCUMENT_TEMPLATES, type DocumentTemplate } from "../templates/documents";
+import { Tile } from "./menus";
 
 let written = false;
 
@@ -18,6 +20,31 @@ export function Welcome() {
         </svg>
       </button>
       <p className={`bbmd-welcome ${first ? "bbmd-writes" : ""}`}>Start writing, or press / for blocks</p>
+    </div>
+  );
+}
+
+const GROUPS = [...new Set(DOCUMENT_TEMPLATES.map(({ group }) => group))];
+
+/** Below the first line of an empty page. */
+export function Templates({ onChoose }: { onChoose(template: DocumentTemplate): void }) {
+  const inOrder = GROUPS.map((group) => DOCUMENT_TEMPLATES.filter((template) => template.group === group));
+  return (
+    <div className="bbmd-templates">
+      {inOrder.map((templates, at) => [
+        <h3 key={GROUPS[at]}>{GROUPS[at]}</h3>,
+        <div key={`${GROUPS[at]} templates`}>
+          {templates.map((template) => (
+            <button key={template.id} type="button" title={template.description} className="bbmd-template" style={{ "--bbmd-at": inOrder.flat().indexOf(template) } as CSSProperties} onClick={() => onChoose(template)}>
+              <Tile id={`template-${template.id}`} />
+              <span>
+                {template.label}
+                <small>{template.description}</small>
+              </span>
+            </button>
+          ))}
+        </div>,
+      ])}
     </div>
   );
 }

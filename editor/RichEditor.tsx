@@ -8,7 +8,7 @@ import type { EditorProps } from "@tiptap/pm/view";
 import { adoptBaseline, contentNodes, createCodec, earlierThan, openDocument, readAgain, saveWithProof, saveWithRemoteProof, unprovenText, type Baseline, type Editable, type MarkdownCodec, type Saved } from "../fidelity/document";
 import { quoteOf, type Quote } from "../fidelity/quote";
 import { createProver, type Prover } from "../fidelity/proof-client";
-import { DOCUMENT_TEMPLATES, fillTemplate, type DocumentTemplate } from "../templates/documents";
+import { fillTemplate, type DocumentTemplate } from "../templates/documents";
 import { patchOf } from "../opener/changes";
 import type { Writer } from "../opener/document-session";
 import type { NewNote, Note } from "../notes/store";
@@ -54,7 +54,7 @@ import { keepRecent, recentBlocks } from "./recent";
 import { celebrate, sweep } from "./ticked";
 import { Icon } from "./icons";
 import { TableTools, Toolbar } from "./Toolbar";
-import { Welcome } from "./Welcome";
+import { Templates, Welcome } from "./Welcome";
 
 /**
  * From this many blocks, the browser lays out only the ones near the screen (see editor.css).
@@ -1243,6 +1243,7 @@ export function RichEditor(props: RichEditorProps) {
   const { compact = false } = props;
   const gitChange = gutter && !compact && editor.isEditable ? commitChangeAt(editor.state, gutter.block) : null;
   const fold = gutter && !compact ? isFolded(editor.state, gutter.block) : null;
+  const blank = !!selection?.isEmpty && !unsafe && !compact;
   const outlineFloats = room.width < OUTLINE_BESIDE;
   return (
     <div ref={container} className="relative min-h-full" onKeyDown={findKeys} onDragEnter={overFiles} onDragOver={overFiles} onDrop={dropFiles}>
@@ -1259,6 +1260,7 @@ export function RichEditor(props: RichEditorProps) {
             const rect = element.getBoundingClientRect();
             if (!box) return;
             if (menu?.kind === "insert") return setMenu(null);
+            editor.commands.focus(null, { scrollIntoView: false }); // its keys come through the text
             setMenuIndex(0);
             setMenu({ kind: "insert", at: null, anchor: { x: rect.left - box.left, y: rect.bottom - box.top + 4 } });
           }}
@@ -1303,28 +1305,15 @@ export function RichEditor(props: RichEditorProps) {
         />
       ) : null}
 
-      {selection?.isEmpty && !unsafe && !compact ? (
+      {blank ? (
         <div className="mx-auto mt-6 max-w-3xl px-12">
           <Welcome />
-          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {DOCUMENT_TEMPLATES.map((template) => (
-              <button
-                key={template.id}
-                type="button"
-                onClick={() => startFrom(template)}
-                className="rounded-md border border-border px-3 py-2 text-left hover:bg-state-hover"
-              >
-                <div className="text-sm font-medium">{template.label}</div>
-                <div className="text-xs text-muted-foreground">{template.description}</div>
-              </button>
-            ))}
-          </div>
         </div>
       ) : null}
 
       <div
         ref={surface}
-        className={compact ? "relative px-4 pt-3" : "relative mx-auto max-w-3xl px-12 pt-6"}
+        className={compact ? "relative px-4 pt-3" : `relative mx-auto max-w-3xl px-12 ${blank ? "bbmd-blank pt-3" : "pt-6"}`}
         style={outline && !outlineFloats && !compact ? { marginRight: `max(224px, calc((100% - 48rem) / 2))` } : undefined}
         onMouseLeave={(event) => leaveGutter(event.relatedTarget)}
         onMouseMove={(event) => {
@@ -1335,6 +1324,12 @@ export function RichEditor(props: RichEditorProps) {
       >
         <EditorContent editor={editor} />
       </div>
+
+      {blank ? (
+        <div className="mx-auto max-w-3xl px-12">
+          <Templates onChoose={startFrom} />
+        </div>
+      ) : null}
 
       {/* Hidden, not removed, when the pointer leaves: on a long page, every element added or removed makes bb restyle the whole page. */}
       <button

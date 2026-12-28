@@ -1,6 +1,8 @@
 // GitHub alerts (`> [!NOTE]` …) stay plain blockquotes in the document, so they
 // round-trip untouched; this only decorates them so they look like callouts.
 //
+// The marker shows as a picture and a word, and as it is written while the caret is in it.
+//
 // The decorations live in the plugin state: moving the cursor costs nothing, and an edit
 // maps them and looks again only at the top-level blocks it touched. Paragraph text is never
 // walked, except the first paragraph of a blockquote, for its marker.
@@ -19,7 +21,7 @@ function decorate(node: PMNode, pos: number, into: Decoration[]): void {
     if (match) {
       into.push(Decoration.node(pos, pos + node.nodeSize, { class: `bbmd-callout bbmd-callout-${match[1]!.toLowerCase()}` }));
       // pos + 2: inside the blockquote, then inside its first paragraph.
-      into.push(Decoration.inline(pos + 2, pos + 2 + match[0].length, { class: "bbmd-callout-marker" }));
+      into.push(Decoration.inline(pos + 2, pos + 2 + match[0].length, { class: "bbmd-callout-marker" }, { marker: true }));
     }
     return; // a blockquote inside a blockquote is just a quote
   }
@@ -82,7 +84,12 @@ export function calloutsPlugin(): Plugin<DecorationSet> {
       },
     },
     props: {
-      decorations: (state) => calloutsKey.getState(state),
+      decorations(state) {
+        const all = calloutsKey.getState(state)!;
+        const { head } = state.selection;
+        const [marker] = all.find(head, head, (spec) => spec.marker);
+        return marker ? all.add(state.doc, [Decoration.inline(marker.from, marker.to, { class: "bbmd-callout-open" })]) : all;
+      },
     },
   });
 }

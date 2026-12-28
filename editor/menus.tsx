@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import type { Editor } from "@tiptap/core";
 import type { CatalogItem } from "./catalog";
 import { scrollerOf } from "./hold-caret";
-import { Icon, type IconName } from "./icons";
+import { Icon, ICONS, type IconName } from "./icons";
 import { leaveCopy } from "./leave";
 
 export interface Anchor {
@@ -47,7 +47,7 @@ export function anchorAt(editor: Editor, pos: number, container: HTMLElement | n
 }
 
 /** As in editor.css, and what is between it and its line. */
-const MENU_HEIGHT = 326;
+const MENU_HEIGHT = 366;
 
 /** Whether a menu at this position goes above the line: below it is no room, and above is more. `bar`: what covers the top. */
 export function opensUp(editor: Editor, pos: number, bar: HTMLElement | null): boolean {
@@ -80,6 +80,13 @@ export function usePopover<T extends HTMLElement>(anchor: Anchor, { above = fals
   return { ref, style: { position: "absolute", top: anchor.y, zIndex: 30, transform: above ? "translateY(-100%)" : undefined, transformOrigin: above ? "0 0" : undefined } };
 }
 
+/** The picture of a block, else its letters. */
+export const Tile = ({ id, glyph = "" }: { id: string; glyph?: string }) => (
+  <span aria-hidden className={`bbmd-tile ${/\p{Emoji_Presentation}|\uFE0F/u.test(glyph) && !(id in ICONS) ? "bbmd-emoji" : ""}`}>
+    {id in ICONS ? <Icon name={id as IconName} /> : glyph}
+  </span>
+);
+
 export function CatalogMenu(props: {
   anchor: Anchor;
   above?: boolean;
@@ -96,6 +103,21 @@ export function CatalogMenu(props: {
   useEffect(() => {
     list.current?.querySelector<HTMLElement>(`[data-index="${props.index}"]`)?.scrollIntoView({ block: "nearest" });
   }, [props.index]);
+  const glider = useRef<HTMLSpanElement>(null);
+  const shown = useRef(props.items.length + (props.query ?? ""));
+  useLayoutEffect(() => {
+    const row = list.current!.querySelector<HTMLElement>(`[data-index="${props.index}"]`);
+    const { style: at } = glider.current!;
+    // Nothing moves while the user types, or when it opens.
+    const now = props.items.length + (props.query ?? "");
+    if (now !== shown.current || !at.height) {
+      at.transition = "none";
+      requestAnimationFrame(() => (at.transition = ""));
+    }
+    shown.current = now;
+    at.opacity = row ? "1" : "0";
+    if (row) [at.translate, at.height] = [`0 ${row.offsetTop}px`, `${row.offsetHeight}px`];
+  });
   const rows: ReactNode[] = [];
   let group: string | null = null;
   props.items.forEach((item, index) => {
@@ -114,14 +136,12 @@ export function CatalogMenu(props: {
         role="option"
         data-index={index}
         aria-selected={index === props.index}
-        className="bbmd-menu-item"
+        className={`bbmd-menu-item ${item.group === "Callouts" ? `bbmd-${item.id}` : ""} ${item.id === "delete" ? "bbmd-danger" : ""}`}
         onMouseMove={() => props.onHover(index)} // not when it opens under a mouse at rest
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => props.onChoose(item)}
       >
-        <span aria-hidden className="w-6 text-center text-muted-foreground">
-          {item.glyph}
-        </span>
+        <Tile id={item.id} glyph={item.glyph} />
         {item.label}
         {item.hint ? <small>{item.hint}</small> : null}
       </button>,
@@ -129,6 +149,7 @@ export function CatalogMenu(props: {
   });
   return (
     <div ref={list} className={`bbmd-menu ${props.typed ? "bbmd-typed" : ""}`} role="listbox" aria-label={props.label} style={style}>
+      <span ref={glider} aria-hidden className="bbmd-glider" />
       {rows.length ? rows : <div className="px-2 py-1.5 text-muted-foreground">No block matches “{props.query}”. Try “table”, “code” or “list”.</div>}
     </div>
   );

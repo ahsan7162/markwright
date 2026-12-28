@@ -205,6 +205,17 @@ describe("callouts", () => {
     expect(shown(state).length).toBeGreaterThan(0);
   });
 
+  it("shows the marker as it is written while the caret is in it", () => {
+    const plugin = calloutsPlugin();
+    const state = EditorState.create({ doc: codec.parse("Text\n\n> [!NOTE]\n> More"), plugins: [plugin] });
+    const open = (pos: number) => {
+      const now = state.apply(state.tr.setSelection(TextSelection.create(state.doc, pos)));
+      return spans((plugin.props.decorations!.call(plugin, now) as DecorationSet).find()).filter((span) => span.includes("bbmd-callout-open"));
+    };
+    expect([2, 8, 12, 15, 17].map((pos) => open(pos).length)).toEqual([0, 1, 1, 1, 0]);
+    expect(open(12)).toEqual(["8-15 inline bbmd-callout-open"]);
+  });
+
   it("draws callouts in a mounted editor and checks none of them on a keystroke elsewhere", () => {
     const editor = new Editor({ element: document.createElement("div"), extensions: createExtensions() });
     editor.commands.setContent(codec.parse(bigDocument(100)).toJSON());

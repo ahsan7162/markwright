@@ -37,7 +37,7 @@ async function mount(text: string) {
     },
     press: (key: string) => act(() => void fireEvent.keyDown(dom, { key })),
     /** The rows, with the name of their group before the first. */
-    rows: () => Array.from(view.queryByRole("listbox", { name: "Insert block" })?.children ?? [], (row) => (row.getAttribute("role") === "option" ? row.childNodes[1]!.textContent! : `[${row.textContent}]`)),
+    rows: () => Array.from(view.queryByRole("listbox", { name: "Insert block" })?.querySelectorAll(":scope > [role]") ?? [], (row) => (row.getAttribute("role") === "option" ? row.childNodes[1]!.textContent! : `[${row.textContent}]`)),
   };
 }
 
