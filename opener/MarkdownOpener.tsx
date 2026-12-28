@@ -10,8 +10,11 @@ import {
   useSdk,
   type PluginFileOpenerProps,
 } from "@get-bb/plugin-sdk/app";
+import { isKept, keep } from "../editor/focus-mode";
 import type { SavedImage, SaveImages } from "../editor/images";
 import { toolOf } from "./docs-tool";
+import { SectionEditor, SectionList, type ChosenSection } from "./SectionEditor";
+import { canPreview, SourceEditor } from "./SourceEditor";
 import { saveImage } from "./images";
 import { linksOf } from "./links";
 import { RichEditor, type SuggestionEvent } from "../editor/RichEditor";
@@ -53,37 +56,9 @@ function joinRelative(folder: string, relative: string): string | null {
   return parts.join("/");
 }
 
-function SourceEditor(props: { text: string; writer: MutableRefObject<Writer | null>; onDirty(): void }) {
-  const [value, setValue] = useState(props.text);
-  const valueRef = useRef(value);
-  valueRef.current = value;
-  useEffect(() => {
-    props.writer.current = {
-      getText: () => valueRef.current,
-      applyExternal: (text, how) => {
-        if (how === "chosen") return false;
-        setValue(text);
-        return true;
-      },
-      saved: () => {},
-    };
-  }, [props.writer]);
-  return (
-    <textarea
-      aria-label="Markdown source"
-      spellCheck={false}
-      value={value}
-      onChange={(event) => {
-        setValue(event.target.value);
-        props.onDirty();
-      }}
-      className="block h-full min-h-[60vh] w-full resize-none bg-transparent p-6 font-mono text-[13px] leading-6 outline-none"
-    />
-  );
-}
-
 const action = "rounded border border-border px-2 py-0.5 text-xs hover:bg-state-hover";
 
+const BESIDE_KEY = "markwright:side-by-side";
 const AUTHORS_KEY = "markwright:show-authors";
 function readShowAuthors(): boolean {
   try {
@@ -210,6 +185,9 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
   const [file, setFile] = useState<ResolvedFile | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [previewBase, setPreviewBase] = useState<string | null | undefined>(undefined);
+  /** The part of a file over 2 MB that is open. */
+  const [section, setSection] = useState<ChosenSection | null>(null);
+  const [beside, setBeside] = useState(() => isKept(BESIDE_KEY));
   const [mode, setMode] = useState<"rich" | "source">("rich");
   /** The text the source view starts with, until the session loads another one. */
   const [sourceSeed, setSourceSeed] = useState({ mountId: -1, text: "" });
@@ -261,7 +239,7 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
   const session = useDocumentSession(sdk, file, autosave, {
     visible,
     live,
-    editingSource: mode === "source",
+    editingSource: mode === "source" || section !== null,
     projectId: source.projectId,
     keepVersion: ({ hostId, absPath }, text, kind, before) => rpc.call("history_add", { host: hostId, path: absPath, kind, text, before }),
   });
@@ -300,6 +278,9 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
   useEffect(() => {
     if (sourceOnly) setMode("source");
   }, [sourceOnly]);
+  // The file was loaded again, and the section may be another one there.
+  const mountId = phase.kind === "ready" ? phase.mountId : null;
+  useEffect(() => setSection((now) => (now?.mountId === mountId ? now : null)), [mountId]);
   const lastSave = useMemo(() => (history.beforeSave === null ? null : describeChange(history.beforeSave, history.now)), [history]);
   const shownFrom = changes === "save" ? history.beforeSave : history.opened;
   const patch = useMemo(() => (changes && changes !== "earlier" && shownFrom !== null && shownFrom !== history.now ? patchOf(shownFrom, history.now, path) : null), [changes, shownFrom, history.now, path]);
@@ -434,8 +415,16 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
 
   const toSource = () => {
     if (phase.kind !== "ready") return;
-    setSourceSeed({ mountId: phase.mountId, text: phase.gate ? phase.text : (session.writer.current?.getText() ?? phase.text) });
+    setSourceSeed({ mountId: phase.mountId, text: phase.gate && !section ? phase.text : (session.writer.current?.getText() ?? phase.text) });
+    setSection(null);
     setMode("source");
+  };
+  const mdx = !!file && (/\.mdx$/i.test(file.absPath) || !!toolOf(file)?.allMdx);
+  const closeSection = async () => {
+    await session.flush();
+    const text = session.writer.current?.getText();
+    setSection(null);
+    if (text !== undefined) session.remount(text, !session.isSaved(), openFile(text, file!.absPath, toolOf(file)?.allMdx));
   };
   const toRich = () => {
     const text = session.writer.current?.getText() ?? sourceSeed.text;
@@ -470,7 +459,7 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
     return <div className="p-6 text-sm text-muted-foreground" role="status">Loading…</div>;
   }
 
-  const gated = phase.gate;
+  const gated = section ? null : phase.gate;
   /** The editor asks about each place both changed. The source view can only take a whole version. */
   const asks = mode === "rich" && conflict !== null && conflict.asks;
 
@@ -535,6 +524,11 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
             Source
           </button>
         </div>
+        {mode === "source" && !card && canPreview(phase.text) ? (
+          <button type="button" className={`${action} aria-pressed:bg-state-active`} aria-pressed={beside} title="Show how it looks, beside the source" onClick={() => { setBeside(!beside); keep(BESIDE_KEY, !beside); }}>
+            Side by side
+          </button>
+        ) : null}
         {card ? (
           <button type="button" className={`${action} shrink-0`} onClick={() => void openInTab()}>
             Open in tab
@@ -695,10 +689,22 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
         </Banner>
       ) : null}
 
+      {section && mode === "rich" ? (
+        <Banner tone="info">
+          <span className="min-w-0 truncate">Only “{section.title}” is open. The rest of the file stays as it is.</span>
+          <button type="button" className={action} onClick={() => void closeSection()}>
+            All sections
+          </button>
+        </Banner>
+      ) : null}
+      {gated === "too-large" && mode === "rich" && !card ? <SectionList text={phase.text} mdx={mdx} mountId={phase.mountId} onChoose={setSection} /> : null}
+
       {card ? null : <ChatBox box={chatBox} />}
       <div className="min-h-0 flex-1 overflow-y-auto">
         {mode === "source" ? (
-          <SourceEditor key={`s${phase.mountId}`} text={sourceSeed.mountId === phase.mountId ? sourceSeed.text : phase.text} writer={session.writer} onDirty={session.markDirty} />
+          <SourceEditor key={`s${phase.mountId}`} text={sourceSeed.mountId === phase.mountId ? sourceSeed.text : phase.text} writer={session.writer} onDirty={session.markDirty} beside={beside} />
+        ) : section ? (
+          <SectionEditor key={`p${section.mountId}`} chosen={section} writer={session.writer} resolveImageSrc={resolveImageSrc} onImages={addImages} links={links} tool={toolOf(file)?.tool} onDirty={session.markDirty} onOpenLink={openLink} onOpenImport={openImport} onMerge={session.mergeAgain} />
         ) : !phase.opened.ok ? (
           <Original />
         ) : (

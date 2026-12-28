@@ -107,6 +107,8 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
 - **Properties:** the fields at the top of a file (front matter) are a form: text, dates, checkboxes and lists. A change
   rewrites only the lines of that field, so your comments, order and quotes stay. **As text** shows the source, for
   what a form can't show. ⌘Z in a field takes back only what you typed there.
+- **Source view:** the file as it is, with colours and line numbers, and with **Side by side** how it looks. It opens files
+  of any size.
 - **Outline:** ☰ shows the headings beside the text, with the one you are at. Click one to go there. Drag one, or press
   ⌥↑ or ⌥↓ on it, to move its whole section.
 - **Fold a section:** point at a heading and press ▾ at its right end. Only the view changes, and a section opens again
@@ -279,7 +281,8 @@ around them. To change one, switch to **Source**:
 A few files still open read-only, in bb's normal preview with a one-line reason and an
 **Edit source** button:
 
-- files over 2 MB
+- files over 2 MB. There, choose a heading, and only that section opens for editing. The rest of the file is written back
+  as it was
 - the rare file whose blocks the editor can't match to their source
 
 How often that happens, in 226 READMEs, changelogs and contributing guides from popular

@@ -254,6 +254,29 @@
 .bbmd-outline > button[data-drop="before"] { box-shadow: inset 0 2px #388bfd; }
 .bbmd-outline > button[data-drop="after"] { box-shadow: inset 0 -2px #388bfd; }
 
+/* The source view (../opener/SourceEditor.tsx). The field and the lines behind it must break at the same places. */
+.bbmd-source { display: grid; height: 100%; min-height: 60vh; }
+.bbmd-source[data-beside] { grid-template-columns: 1fr 1fr; }
+.bbmd-source-scroll { position: relative; overflow: auto; min-width: 0; overflow-anchor: none; }
+.bbmd-source-text { position: relative; min-height: 100%; font: 13px/24px var(--font-mono, ui-monospace, monospace); tab-size: 4; }
+.bbmd-source-text > textarea { position: absolute; inset: 0; display: block; width: 100%; height: 100%; resize: none; overflow: hidden; border: 0; outline: none; background: transparent; color: transparent; caret-color: var(--foreground); font: inherit; letter-spacing: inherit; tab-size: inherit; }
+.bbmd-source-text > textarea::selection { background: color-mix(in srgb, #388bfd 35%, transparent); color: transparent; }
+.bbmd-source-text > textarea, .bbmd-source-scroll[data-wraps] .bbmd-source-drawn { padding: 24px 24px 24px calc(var(--bbmd-gutter) + 12px); }
+.bbmd-source-drawn { counter-reset: bbmd-line; pointer-events: none; color: var(--foreground); }
+.bbmd-source-drawn > div { position: relative; min-height: 24px; white-space: pre-wrap; overflow-wrap: break-word; }
+.bbmd-source-drawn > div::before { counter-increment: bbmd-line; content: counter(bbmd-line); position: absolute; right: 100%; margin-right: 12px; color: var(--muted-foreground); opacity: 0.6; }
+.bbmd-source-scroll:not([data-wraps]) .bbmd-source-text { width: max-content; min-width: 100%; }
+.bbmd-source-scroll:not([data-wraps]) .bbmd-source-drawn { position: relative; padding: 0 24px 0 calc(var(--bbmd-gutter) + 12px); }
+.bbmd-source-scroll:not([data-wraps]) .bbmd-source-drawn > div { white-space: pre; height: 24px; }
+.bbmd-source-scroll:not([data-wraps]) textarea { white-space: pre; }
+.bbmd-source-sign, .bbmd-source-meta { color: var(--muted-foreground); }
+.bbmd-source-head { color: #2f81f7; }
+.bbmd-source-code { color: #bf5f00; }
+.bbmd-source-link { color: #2f81f7; }
+.bbmd-source-strong { color: #a371f7; }
+.bbmd-source-tag { color: #2da44e; }
+.bbmd-source-preview { overflow: auto; min-width: 0; padding: 24px; border-left: 1px solid var(--border); }
+
 /* A field as high as its text. */
 .bbmd-grows { field-sizing: content; }
 

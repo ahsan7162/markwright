@@ -146,6 +146,8 @@ export interface Baseline {
   endsWithNewline: boolean;
   /** The references a block of this file can use. A block with a `[` may read differently with others. */
   labels: string;
+  /** See `OpenHints.outside`. */
+  outside?: readonly string[];
   /** The file before other programs changed it, so a change that is undone gets its own source back. Oldest first. */
   earlier?: Baseline[];
   /** What an agent suggests for the file, so a block the user accepts is written as the agent wrote it. */
@@ -319,6 +321,8 @@ export interface OpenHints {
   parsed?: Proof | null;
   /** The document this text was saved from. A reference whose definition was deleted there stays one here. */
   doc?: PMNode;
+  /** Names of references that are defined in a part of the file that isn't here. */
+  outside?: readonly string[];
 }
 
 export interface Proof {
@@ -359,7 +363,8 @@ export function openDocument(text: string, codec: MarkdownCodec = sharedCodec(),
   if (tokens.map((token) => token.raw).join("") !== parts.body) return { ok: false, reason: "unparseable" };
   if (!codec.mdx && mdxIn(tokens) !== null) return { ok: false, reason: "mdx" };
 
-  const missing = hints.doc ? contextOf(contentNodes(hints.doc)).file.labels! : [];
+  const outside = hints.outside ?? hints.previous?.outside;
+  const missing = [...(outside ?? []), ...(hints.doc ? contextOf(contentNodes(hints.doc)).file.labels! : [])];
   const sources = new Set<string>();
   const context: ParseContext = { labels: new Set([...Object.keys(links), ...missing]), sources };
   const labels = labelsKey(context);
@@ -430,6 +435,7 @@ export function openDocument(text: string, codec: MarkdownCodec = sharedCodec(),
       canonical: (doc === hints.parsed?.doc ? hints.parsed.canonical : undefined) ?? codec.serialize(docNodes),
       endsWithNewline: parts.body === "" || parts.body.endsWith("\n"),
       labels,
+      ...(outside && { outside }),
     },
   };
 }
