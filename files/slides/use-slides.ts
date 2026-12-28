@@ -200,7 +200,14 @@ export function useSlides({ text, onDirty, onChat, onNotice }: EditorProps) {
       // The old picture can be there a second time, in another format.
       strip(blip, "extLst");
       strip(fill, "srcRect");
-      setPlaces(scene, new Map([[node.key, { ...world, h: (world.w * picture.height) / picture.width }]]));
+      // It fills the same frame. What is too much of it is cut off at both sides.
+      const [wide, frame] = [picture.width / picture.height, world.w / world.h];
+      const [side, top] = wide > frame ? [Math.round((1 - frame / wide) * 50_000), 0] : [0, Math.round((1 - wide / frame) * 50_000)];
+      if (side || top) {
+        const crop = blip.ownerDocument.createElementNS(A, "a:srcRect");
+        for (const [name, part] of [["l", side], ["t", top], ["r", side], ["b", top]] as const) if (part) crop.setAttribute(name, String(part));
+        blip.after(crop);
+      }
       deck.tidy(scene.path);
     });
   };
