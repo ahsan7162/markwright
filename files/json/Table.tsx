@@ -1,7 +1,7 @@
 // A list of objects as a table: a row for each, and a column for each key any of them has. What is sorted and filtered
 // here is only how it is shown. The file changes with an edit, and then only at that value.
 import { ruleOf, type Query } from "../../editor/query";
-import { useCallback, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Node } from "jsonc-parser";
 import { experimental_copyToClipboard as copyToClipboard } from "@get-bb/plugin-sdk/app";
 import { Tool } from "../../editor/Tool";
@@ -14,7 +14,7 @@ import { boxOf, Grid, oneCell, toTsv, type GridCell, type GridColumn, type Range
 import { useMoreTools } from "../kit/finder";
 import { Dialog, Drop, Menu, type At, type Entry } from "../kit/popup";
 import { copyOf, existing, freeKey, fresh, insertAt, isBranch, keyOf, layout, rearrange, setKey, setValue, sourceOf, sourceOfTyped, styleOf, together, valueOf, type Edit } from "./edit";
-import { jsonPath, stepsOf, type Step } from "./path";
+import { jsonPath, placeText, stepsOf, type Step } from "./path";
 import { nodeAt, type JsonState } from "./state";
 import { compareValues, fieldOf, plural } from "./Tree";
 import type { Doc } from "./doc";
@@ -85,9 +85,11 @@ export interface TableProps {
   onTree(value: Node): void;
   finding: number;
   step(which: "undo" | "redo"): void;
+  /** At the end of the last line. */
+  foot?: ReactNode;
 }
 
-export function Table({ json, readOnly, onChat, onNotice, onTree, finding, step }: TableProps) {
+export function Table({ json, readOnly, onChat, onNotice, onTree, finding, step, foot }: TableProps) {
   const { state, set, apply } = json;
   const { doc } = state;
   const all = useMemo(() => tablesIn(doc.root), [doc]);
@@ -95,10 +97,10 @@ export function Table({ json, readOnly, onChat, onNotice, onTree, finding, step 
   const list = chosen && isRows(chosen) ? chosen : (all[0] ?? null);
   if (!list) return <p className="bbmd-grid-empty">There is no list of objects in this file any more.</p>;
   // Another list has columns, filters and a selection of its own.
-  return <Rows key={stepsOf(list).join("\n")} {...{ json, doc, list, all, readOnly, onChat, onNotice, onTree, finding, step, set, apply }} />;
+  return <Rows key={stepsOf(list).join("\n")} {...{ json, doc, list, all, readOnly, onChat, onNotice, onTree, finding, step, foot, set, apply }} />;
 }
 
-function Rows({ json, doc, list, all, readOnly, onChat, onNotice, onTree, finding, step, set, apply }: TableProps & { doc: Doc; list: Node; all: Node[]; set: JsonState["set"]; apply: JsonState["apply"] }) {
+function Rows({ json, doc, list, all, readOnly, onChat, onNotice, onTree, finding, step, foot, set, apply }: TableProps & { doc: Doc; list: Node; all: Node[]; set: JsonState["set"]; apply: JsonState["apply"] }) {
   const items = list.children!;
   const names = useMemo(() => {
     const seen = new Set<string>();
@@ -255,7 +257,9 @@ function Rows({ json, doc, list, all, readOnly, onChat, onNotice, onTree, findin
     const long = rows.length > MAX_QUOTE / 2;
     const steps: Step[] = box.left === box.right ? [names[box.left]!] : [];
     // A long selection isn't put in the chat, so there is no need to write all of it.
-    onChat(`${path}${which}${jsonPath(steps).slice(1)}`, asJson(long ? rows.slice(0, 5) : rows), ask, long || undefined);
+    const lines = list === doc.root ? doc.lines : undefined;
+    const at = !lines ? `${path}${which}${jsonPath(steps).slice(1)}` : `${rows.length === 1 ? "line" : "lines"} ${which.includes(":") ? `${lines[rows[0]!]}-${lines[rows.at(-1)!]}` : rows.length < 12 ? rows.map((row) => lines[row]).join(", ") : `${lines[rows[0]!]} and ${rows.length - 1} more of a filtered table`}${steps.length ? `, ${jsonPath(steps)}` : ""}`;
+    onChat(at, asJson(long ? rows.slice(0, 5) : rows), ask, long || undefined);
   };
 
   const find = (query: Query) => {
@@ -392,7 +396,7 @@ function Rows({ json, doc, list, all, readOnly, onChat, onNotice, onTree, findin
           onMenu={setMenu}
           onOpen={(row, column) => { const value = at(row, column); if (value) onTree(value); }}
           onLink={(row, column) => onTree(at(row, column)!)}
-          rowName={(row) => String(placeOf(row))}
+          rowName={(row) => String((list === doc.root && doc.lines?.[placeOf(row)]) || placeOf(row))}
           edit={readOnly ? undefined : (row, column) => { const value = at(row, column); return value && isBranch(value) ? null : value?.type === "null" ? "null" : (textOf(doc, value) ?? ""); }}
           onEdit={(row, column, text) => void write(new Map([[placeOf(row), [[names[column]!, typed(names[column]!, text)]]]]))}
           onKey={onKey}
@@ -400,11 +404,12 @@ function Rows({ json, doc, list, all, readOnly, onChat, onNotice, onTree, findin
         />
       </div>
       <footer className="bbmd-status-bar">
-        <span className="bbmd-json-where">{box ? `${jsonPath(stepsOf(list))}[${placeOf(box.top)}]${jsonPath([names[box.left]!]).slice(1)}` : ""}</span>
+        <span className="bbmd-json-where">{box ? placeText(doc, [...stepsOf(list), placeOf(box.top), names[box.left]!]) : ""}</span>
         <span className="flex-1" />
         {box && !one ? <span>{plural(box.bottom - box.top + 1, "row")} × {plural(box.right - box.left + 1, "column")}</span> : null}
         <span>{order && shownCount !== count ? `${shownCount.toLocaleString("en")} of ${plural(count, "row")}` : plural(count, "row")}</span>
         <span>{plural(names.length, "column")}</span>
+        {foot}
       </footer>
       {menu ? <Menu at={menu} items={cellMenu()} label="These cells" onClose={() => setMenu(null)} /> : null}
       {head ? <Menu at={head.at} items={headMenu(head.column)} label={names[head.column]!} onClose={() => setHead(null)} /> : null}
