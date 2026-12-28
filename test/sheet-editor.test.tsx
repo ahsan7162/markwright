@@ -17,9 +17,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-let opened = 0;
-/** A file of its own each time: the place in a file is kept. */
-async function open(first: string, path = `a${(opened += 1)}.csv`) {
+async function open(first: string, path = "a.csv") {
   const disk = { content: first, sha: 1 };
   const read = async () => ({ content: disk.content, contentEncoding: "utf8" as const, sha256: `sha_${disk.sha}`, sizeBytes: 1, path });
   const write = vi.fn(async ({ content }: { content: string }) => {
