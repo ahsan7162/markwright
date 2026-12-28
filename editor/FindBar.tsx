@@ -1,9 +1,11 @@
 // The bar for find and replace, below the toolbar.
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { useEditorState } from "@tiptap/react";
 import { Icon } from "./icons";
+import { HowToFind } from "../files/kit/bar";
+import { nextKey, ruleOf, useNextKeys } from "./query";
 import { endFind, find, foundIn, goToMatch, replaceAll, replaceMatch } from "./find";
 
 /** A new one each time the user asks for the bar. `text`: what was selected, to look for. */
@@ -21,11 +23,19 @@ export function FindBar({ editor, finding, onFinding }: { editor: Editor; findin
   const { total, now, fixed } = useEditorState({ editor, selector: ({ editor: e }) => foundIn(e.state) });
   const [text, setText] = useState("");
   const [other, setOther] = useState("");
-  const [matchCase, setMatchCase] = useState(false);
+  const [how, setHow] = useState({ matchCase: false, word: false, pattern: false });
   /** What "Replace all" did, and to what that led: ⌘Z ends it. */
   const [did, setDid] = useState<{ text: string; doc: PMNode } | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const open = finding !== null;
+  const bar = useRef<HTMLDivElement>(null);
+  const bad = useMemo(() => {
+    try {
+      return ruleOf({ text, ...how }) === undefined;
+    } catch {
+      return true;
+    }
+  }, [text, how]);
 
   useEffect(() => {
     if (!finding || !input.current) return;
@@ -35,8 +45,8 @@ export function FindBar({ editor, finding, onFinding }: { editor: Editor; findin
   }, [finding]);
   useEffect(() => {
     setDid(null);
-    if (finding) find(editor.view, { text, matchCase });
-  }, [editor, finding, text, matchCase]);
+    if (finding) find(editor.view, { text: bad ? "" : text, ...how });
+  }, [editor, finding, text, how, bad]);
 
   const close = () => {
     onFinding(null);
@@ -46,6 +56,7 @@ export function FindBar({ editor, finding, onFinding }: { editor: Editor; findin
     setDid(null);
     goToMatch(editor.view, by);
   };
+  useNextKeys(bar, open, go);
   const replace = () => {
     setDid(null);
     replaceMatch(editor.view, other);
@@ -64,11 +75,17 @@ export function FindBar({ editor, finding, onFinding }: { editor: Editor; findin
 
   return (
     <div
+      ref={bar}
       role="search"
       aria-label="Find in this document"
       hidden={!open}
       className="bbmd-find"
       onKeyDown={(event) => {
+        const by = nextKey(event);
+        if (by) {
+          event.preventDefault();
+          go(by);
+        }
         if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
         event.preventDefault();
         close();
@@ -79,16 +96,14 @@ export function FindBar({ editor, finding, onFinding }: { editor: Editor; findin
           <Icon name="chevron" />
         </button>
         <input ref={input} aria-label="Find" placeholder="Find" spellCheck={false} value={text} onChange={(event) => setText(event.target.value)} onKeyDown={onEnter((event) => go(event.shiftKey ? -1 : 1))} className={field} />
-        <button type="button" className={square} aria-pressed={matchCase} title="Match case" aria-label="Match case" onClick={() => setMatchCase(!matchCase)}>
-          Aa
-        </button>
+        <HowToFind how={how} onHow={setHow} />
         <span aria-live="polite" className="min-w-16 text-center text-xs text-muted-foreground">
-          {did?.doc === editor.state.doc ? did.text : !text ? "" : total ? `${now + 1} of ${total}` : "No results"}
+          {did?.doc === editor.state.doc ? did.text : !text ? "" : bad ? "Not a pattern" : total ? `${now + 1} of ${total}` : "No results"}
         </span>
-        <button type="button" className={square} disabled={!total} title="Previous (⇧Enter)" aria-label="Previous match" onClick={() => go(-1)}>
+        <button type="button" className={square} disabled={!total} title="Previous (⇧Enter, ⇧⌘G)" aria-label="Previous match" onClick={() => go(-1)}>
           <Icon name="up" />
         </button>
-        <button type="button" className={square} disabled={!total} title="Next (Enter)" aria-label="Next match" onClick={() => go(1)}>
+        <button type="button" className={square} disabled={!total} title="Next (Enter, ⌘G)" aria-label="Next match" onClick={() => go(1)}>
           <Icon name="down" />
         </button>
         <button type="button" className={square} title="Close (Esc)" aria-label="Close find" onClick={close}>
