@@ -4,6 +4,7 @@ import { Component, useCallback, useEffect, useMemo, useRef, useState, type Comp
 import { experimental_FileLink as FileLink, useBbNavigate, useComposer, useRpc, useSdk, useSettings, type PluginFileOpenerProps } from "@get-bb/plugin-sdk/app";
 import { toast } from "sonner";
 import { Icon, type IconName } from "../editor/icons";
+import { nextKey } from "../editor/query";
 import type { HistoryContract } from "../history/store";
 import { Banner } from "../opener/Banner";
 import { describeChange } from "../opener/changes";
@@ -166,6 +167,12 @@ function OpenFile({ path, source, Original, load, icon, autosave, visible }: Plu
         if (finder.onKey(event) || !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "s") return;
         event.preventDefault();
         void session.save();
+      }}
+      onKeyDown={(event) => {
+        // With Find closed, "the next match" opens it with what it had.
+        if (!nextKey(event) || event.defaultPrevented) return;
+        event.preventDefault();
+        session.writer.current?.command?.("find");
       }}
     >
       <div className="flex items-center gap-1.5 border-b border-border py-2 pl-4 pr-3">
