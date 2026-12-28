@@ -2,7 +2,7 @@
 // only loaded when a file of that kind is opened. The server reads this list, too, so no editor is imported here.
 export const KINDS = [
   { id: "text", setting: "openText", label: "Text files", files: ".txt, .text and .log", extensions: ["txt", "text", "log"] },
-  { id: "json", setting: "openJson", label: "JSON", files: ".json, .jsonc and .geojson", extensions: ["json", "jsonc", "geojson"] },
+  { id: "json", setting: "openJson", label: "JSON", files: ".json, .jsonc, .geojson, .jsonl and .ndjson", extensions: ["json", "jsonc", "geojson", "jsonl", "ndjson"] },
   { id: "sheet", setting: "openSheets", label: "Sheets", files: ".xlsx, .xlsm, .csv and .tsv", extensions: ["xlsx", "xlsm", "csv", "tsv"] },
   { id: "document", setting: "openDocuments", label: "Word documents", files: ".docx and .docm", extensions: ["docx", "docm"] },
   { id: "slides", setting: "openSlides", label: "Presentations", files: ".pptx and .pptm", extensions: ["pptx", "pptm"] },
