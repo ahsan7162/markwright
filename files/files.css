@@ -50,3 +50,51 @@
 .bbmd-source-error { color: var(--destructive, #f85149); font-weight: 600; }
 ::highlight(bbmd-found) { background: color-mix(in srgb, #facc15 45%, transparent); }
 .bbmd-app .bbmd-popup-item:focus-visible { outline: none; }
+
+/* A table of any length (kit/Grid.tsx). */
+.bbmd-grid { position: relative; overflow: auto; height: 100%; min-height: 0; outline: none; font: 12.5px var(--font-sans, system-ui, sans-serif); overflow-anchor: none; user-select: none; -webkit-user-select: none; contain: strict; }
+.bbmd-grid:focus-visible { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--primary) 45%, transparent); }
+.bbmd-grid-head { position: sticky; top: 0; z-index: 2; height: 31px; min-width: 100%; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--muted) 55%, var(--background)); }
+.bbmd-grid-title { position: absolute; top: 0; height: 30px; display: flex; border-right: 1px solid var(--border); }
+.bbmd-grid-title[data-chosen] { background: color-mix(in srgb, var(--primary) 12%, transparent); }
+.bbmd-grid-title > button:first-child { flex: 1; display: flex; align-items: center; gap: 6px; min-width: 0; padding: 0 4px 0 9px; text-align: left; }
+.bbmd-app .bbmd-grid-title > button:active { scale: none; }
+.bbmd-grid-title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.bbmd-grid-title small { overflow: hidden; text-overflow: ellipsis; flex-shrink: 4; color: var(--muted-foreground); font-size: 11px; white-space: nowrap; }
+.bbmd-grid-title .bbmd-icon { flex: none; width: 12px; height: 12px; color: var(--muted-foreground); }
+.bbmd-grid-more { width: 20px; flex: none; display: grid; place-items: center; opacity: 0; }
+.bbmd-grid-title:hover .bbmd-grid-more, .bbmd-grid-more:is(:focus-visible, [aria-expanded="true"]) { opacity: 1; }
+.bbmd-grid-pull { position: absolute; top: 0; right: -4px; z-index: 1; width: 8px; height: 100%; cursor: col-resize; touch-action: none; }
+.bbmd-grid-pull:hover { background: linear-gradient(to right, transparent 3px, var(--primary) 3px 5px, transparent 5px); }
+.bbmd-grid-body { position: relative; }
+.bbmd-grid-row { position: absolute; left: 0; height: 27px; border-bottom: 1px solid color-mix(in srgb, var(--border) 65%, transparent); }
+.bbmd-grid-number { position: sticky; left: 0; z-index: 1; width: fit-content; min-width: 40px; height: 26px; padding: 0 9px; border-right: 1px solid var(--border); background: color-mix(in srgb, var(--muted) 35%, var(--background)); color: var(--muted-foreground); font-size: 11px; line-height: 26px; text-align: right; font-variant-numeric: tabular-nums; }
+.bbmd-grid-number[data-chosen] { background: color-mix(in srgb, var(--primary) 16%, var(--background)); color: var(--foreground); }
+.bbmd-grid-cell { position: absolute; top: 0; display: flex; align-items: center; height: 26px; padding: 0 9px; border-right: 1px solid color-mix(in srgb, var(--border) 65%, transparent); cursor: default; }
+.bbmd-grid-cell > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.bbmd-grid-cell[aria-selected="true"] { background: color-mix(in srgb, var(--primary) 13%, transparent); }
+.bbmd-grid-cell[data-at] { box-shadow: inset 0 0 0 1.5px var(--primary); }
+.bbmd-grid-cell[data-look="number"] { font-variant-numeric: tabular-nums; }
+.bbmd-grid-cell[data-look="number"] > span { text-align: right; }
+.bbmd-grid-cell[data-look="boolean"] { color: #8957e5; }
+.bbmd-grid-cell:is([data-look="nothing"], [data-look="nested"], [data-look="blob"]) { color: var(--muted-foreground); }
+.bbmd-grid-cell[data-look="nothing"] > span { font-size: 11px; font-style: italic; opacity: 0.75; }
+.bbmd-grid-cell[data-look="missing"] { background-image: linear-gradient(135deg, transparent 47%, color-mix(in srgb, var(--border) 80%, transparent) 47% 53%, transparent 53%); background-size: 7px 7px; opacity: 0.55; }
+.bbmd-grid-cell[data-look="waits"] > span::after { content: ""; display: block; width: 55%; height: 8px; border-radius: 4px; background: var(--muted); }
+.bbmd-grid-cell > button { flex: none; display: grid; place-items: center; width: 18px; height: 18px; margin-right: -5px; border-radius: 5px; color: color-mix(in srgb, var(--primary) 80%, var(--foreground)); opacity: 0.55; }
+.bbmd-grid-cell > button:hover { opacity: 1; background: var(--state-hover, var(--muted)); }
+.bbmd-grid-cell > button .bbmd-icon { width: 12px; height: 12px; }
+.bbmd-grid-input { position: absolute; z-index: 1; height: 27px; padding: 0 8px; border: 2px solid var(--primary); background: var(--background); color: var(--foreground); font: inherit; outline: none; user-select: text; -webkit-user-select: text; }
+.bbmd-grid-empty { position: sticky; left: 0; width: fit-content; max-width: 100%; margin: 0 auto; padding: 48px 24px; color: var(--muted-foreground); font-size: 13px; text-align: center; }
+
+/* The filters over a table (kit/Filters.tsx). */
+.bbmd-filters { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--border); font: 12.5px var(--font-sans, system-ui, sans-serif); }
+.bbmd-filter { display: inline-flex; align-items: center; height: 28px; max-width: 100%; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.bbmd-filter:focus-within { border-color: var(--primary); }
+.bbmd-filter > select { max-width: 140px; height: 100%; padding: 0 4px 0 8px; border: 0; background: transparent; color: var(--foreground); font: inherit; outline: none; cursor: pointer; }
+.bbmd-filter > select:first-child { font-weight: 600; }
+.bbmd-filter > select + select { color: var(--muted-foreground); }
+.bbmd-filter > input { width: 120px; min-width: 40px; height: 100%; padding: 0 6px; border: 0; background: color-mix(in srgb, var(--muted) 45%, transparent); color: var(--foreground); font: inherit; outline: none; }
+.bbmd-filter > button { display: grid; place-items: center; width: 24px; height: 100%; color: var(--muted-foreground); }
+.bbmd-filter > button:hover { color: var(--foreground); background: var(--state-hover, var(--muted)); }
+.bbmd-filter .bbmd-icon { width: 11px; height: 11px; }
