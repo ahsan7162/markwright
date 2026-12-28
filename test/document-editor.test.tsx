@@ -62,6 +62,9 @@ describe("a Word file", () => {
     expect([block().textContent, Boolean(block().attrs.num)]).toEqual(["", true]);
     act(() => void undo(own.state, own.dispatch));
     expect([block().textContent, Boolean(block().attrs.num)]).toEqual(["1. ", false]);
+    act(() => void own.dispatch(own.state.tr.delete(own.state.selection.$from.start(), own.state.selection.from)));
+    type("- - ");
+    expect([block().textContent, Boolean(block().attrs.num)]).toEqual(["- ", true]);
   });
   it("shows its comments and settles its changes", async () => {
     const { view } = await open(RICH);
