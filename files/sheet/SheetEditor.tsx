@@ -11,6 +11,7 @@ import type { EditorProps } from "../editor";
 import { extensionOf } from "../kinds";
 import { Bar, Divider, FindReplace, NumberTool } from "../kit/bar";
 import { mergeLines } from "../kit/merge";
+import { useMoreTools } from "../kit/finder";
 import { ColorDrop, Drop, Menu, Popup, type At, type Entry } from "../kit/popup";
 import { SourcePane } from "../kit/SourcePane";
 import { Undo } from "../kit/undo";
@@ -849,6 +850,7 @@ function SheetWindow(props: EditorProps & { text: string }) {
       { label: "Ask the agent about it", icon: "ask", run: () => void onChat(true) },
     ];
   };
+  useMoreTools(() => (typing.current ? [] : (["cell", "row", "col"] as const).flatMap((kind) => menuFor({ kind, row: now.row, col: now.col } as Place))));
   const openNote = (row = now.row, col = now.col) => {
     const box = grid.current!.element.getBoundingClientRect();
     const rect = grid.current!.rect(at(row, col));
