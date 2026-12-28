@@ -10,13 +10,13 @@ import { Banner } from "../opener/Banner";
 import { describeChange } from "../opener/changes";
 import { useCommands } from "../opener/commands";
 import { useDocumentSession } from "../opener/document-session";
-import { MAX_QUOTE, quoted } from "../opener/Notes";
 import { isText, placeIn } from "../opener/place";
 import { Segments } from "../opener/Panel";
-import { resolveFile, shownPath, type ResolvedFile } from "../opener/resolve-file";
+import { resolveFile, type ResolvedFile } from "../opener/resolve-file";
 import { ChangesPanel, ChatBox, ConflictBanner, DraftBanner, Loading, OutsideBanner, SaveProblem, SaveState, useTabVisible, type Changes } from "../opener/shell";
 import { useFileWatch } from "../watch/use-file-watch";
 import type { FileEditor } from "./editor";
+import { useAsk } from "./kit/ask";
 import { useFinder } from "./kit/finder";
 import { isBinary, kindOf, type KindId } from "./kinds";
 
@@ -145,19 +145,14 @@ function OpenFile({ path, source, Original, load, icon, autosave, visible }: Plu
   const openCopy = useCallback((copy: ResolvedFile) => void navigate.experimental_openFilePreview({ target: copy.target, location: null, opener: "files" }), [navigate]);
   const undoable = (words: string, before: string) => toast(words, { action: { label: "Undo", onClick: () => void session.restoreVersion(before) } });
 
-  const onChat = (place: string, text: string, ask: boolean): boolean => {
-    if (!chatBox.current || !file) return false;
-    const where = `${file.target.kind === "workspace" ? shownPath(file) : file.absPath}${place ? ` (${place})` : ""}`;
-    try {
-      chatBox.current.insert(`${where}${!session.isSaved() && !autosave ? " (not saved yet)" : ""}${text.length <= MAX_QUOTE ? quoted(text) : ""}\n\n`, { at: "end", block: true });
-      if (ask) chatBox.current.focus();
-    } catch (cause) {
-      setNotice(`Couldn't put that in the chat: ${said(cause)}`);
-      return false;
-    }
-    if (autosave) void session.save(); // the agent finds it in the file
-    return true;
-  };
+  const asking = useAsk({
+    file,
+    chatBox,
+    unsaved: () => !session.isSaved() && !autosave,
+    onSent: () => void (autosave && session.save()), // the agent finds it in the file
+    goTo: (where) => session.writer.current?.goTo?.(where) ?? false,
+    onNotice: setNotice,
+  });
 
   // A log that grows is no news: Follow shows it.
   const grew = session.outside !== null && kindOf(path)?.id === "text" && session.outside.now.startsWith(session.outside.before);
@@ -191,6 +186,7 @@ function OpenFile({ path, source, Original, load, icon, autosave, visible }: Plu
         </div>
         <SaveState session={session} autosave={autosave} lastSave={lastSave} open={changes !== null} onChanges={() => setChanges((shown) => (shown ? null : history.beforeSave === null ? "opened" : "save"))} />
         {views.length > 1 ? <Segments label="View" value={shownView} items={views} onChoose={setView} /> : null}
+        {asking.button}
         {finder.button}
         <button type="button" className={square} aria-label="History" aria-expanded={changes === "earlier"} title="History: see earlier versions of this file" onClick={() => setChanges((shown) => (shown === "earlier" ? null : "earlier"))}>
           <Icon name="history" />
@@ -207,6 +203,7 @@ function OpenFile({ path, source, Original, load, icon, autosave, visible }: Plu
           toast("Went back to an earlier version.");
         }} />
       ) : null}
+      {asking.list}
       <ConflictBanner file={file} path={path} session={session} comparing={comparing} onCompare={setComparing} onOpenCopy={openCopy} onTook={(mine) => undoable("Took the version on disk.", mine)} toText={toText} />
       {grew ? null : <OutsideBanner session={session} onSee={() => setChanges("outside")} onUndo={(before) => {
         setChanges(null);
@@ -223,9 +220,10 @@ function OpenFile({ path, source, Original, load, icon, autosave, visible }: Plu
       <ChatBox box={chatBox} />
       <div className="bbmd-file min-h-0 flex-1">
         <Guard key={phase.mountId} failed={failed}>
-          {finder.around(<editor.Editor text={phase.text} file={file} sdk={sdk} place={place} writer={session.writer} onDirty={session.markDirty} view={shownView} onView={setView} onChat={onChat} onNotice={setNotice} />)}
+          {finder.around(<editor.Editor text={phase.text} file={file} sdk={sdk} place={place} writer={session.writer} onDirty={session.markDirty} view={shownView} onView={setView} onChat={asking.onChat} onNotice={setNotice} />)}
         </Guard>
       </div>
+      {asking.box}
       {finder.list}
     </div>
   );
