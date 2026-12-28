@@ -9,7 +9,7 @@
   },
   "bb": {
     "name": "Markwright",
-    "description": "Open .md files as a rich document: type / for headings, tables, checklists, callouts, Mermaid diagrams and templates, with no Markdown syntax. Saves keep untouched blocks byte-for-byte and never overwrite an agent's change.",
+    "description": "Open .md files as a rich document, with no Markdown syntax: type / for tables, checklists, Mermaid diagrams and templates. Also edits sheets, Word documents, presentations, JSON and text, and shows SQLite databases. Saves change only what you edited and never overwrite an agent's change.",
     "branding": {
       "icon": "FileText"
     },
