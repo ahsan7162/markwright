@@ -1,5 +1,6 @@
 // Looks into a SQLite database: its tables and their rows, what they are made of, and what a query gives. It only
 // reads. The server does all of that in a process of its own (server.ts), so the size of the file doesn't matter.
+import { isFlag, isText, placeIn } from "../../opener/place";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { experimental_FileLink as FileLink, experimental_saveFile as saveFile, useBbNavigate, useComposer, useRpc, useSdk, type PluginFileOpenerProps } from "@get-bb/plugin-sdk/app";
 import { Icon, type IconName } from "../../editor/icons";
@@ -26,6 +27,9 @@ const square = "bbmd-tool bbmd-square";
 /** An export is made in the memory of this window. */
 const MOST_ROWS = 1_000_000;
 const MOST_LETTERS = 100_000_000;
+const isTab = (value: unknown): value is Tab => TABS.some((one) => one.value === value);
+/** The filters may be on columns that are gone: the viewer says so, and they can be taken off. */
+const isView = (value: unknown): value is View => typeof value === "object" && value !== null && isText((value as View).table) && Array.isArray((value as View).filters);
 const TABS = [{ value: "data", label: "Data" }, { value: "structure", label: "Structure" }, { value: "sql", label: "SQL" }] as const;
 type Tab = (typeof TABS)[number]["value"];
 const KIND: Record<Entry["type"], { label: string; icon: IconName }> = {
@@ -58,6 +62,7 @@ function Viewer({ file, path }: { file: ResolvedFile; path: string }) {
   const call = useRef(rpc);
   call.current = rpc;
   const { hostId: host, absPath } = file;
+  const place = useMemo(() => placeIn(file), [file]);
   const waiting = useRef(0);
   const ask: AskFor = useCallback(async <Name extends keyof Asks>(what: Name, more: Asks[Name][0]) => {
     waiting.current += 1;
@@ -80,17 +85,18 @@ function Viewer({ file, path }: { file: ResolvedFile; path: string }) {
   const [whole, setWhole] = useState(false);
   const [tableProblem, setTableProblem] = useState<string | null>(null);
   const [counts, setCounts] = useState<Record<string, string>>({});
-  const [tab, setTab] = useState<Tab>("data");
+  const [tab, setTab] = useState<Tab>(() => place.was("tab", isTab) ?? "data");
   const [picture, setPicture] = useState(false);
   /** The index or trigger whose SQL is shown. */
   const [part, setPart] = useState<Entry | null>(null);
   const [trail, setTrail] = useState<{ views: View[]; at: number }>({ views: [], at: -1 });
   const view = trail.views[trail.at] ?? null;
-  const [detail, setDetail] = useState(false);
+  const [detail, setDetail] = useState(() => place.was("detail", isFlag) ?? false);
   const [finding, setFinding] = useState(0);
   const box = useRef<HTMLDivElement>(null);
   const [side, setSide] = useState<boolean | null>(null);
-  const query = useRef("");
+  const query = useRef(place.was("sql", isText) ?? "");
+  useEffect(() => place.keep({ tab, detail, table: view ?? undefined }), [place, tab, detail, view]);
   const [exporting, setExporting] = useState<{ rows: number } | null>(null);
   const cancelled = useRef(false);
   const chatBox = useRef<ReturnType<typeof useComposer> | null>(null);
@@ -112,15 +118,16 @@ function Viewer({ file, path }: { file: ResolvedFile; path: string }) {
       setOverview((old) => (old && JSON.stringify(old.entries) === JSON.stringify(next.entries) ? { ...next, entries: old.entries } : next));
       setVersion((old) => old + 1);
       setTrail((old) => {
+        const was = place.was("table", isView);
         const there = old.views.filter(({ table }) => next.entries.some(({ name }) => name === table));
         const first = next.entries.find(({ type, inner }) => type === "table" && !inner) ?? next.entries.find(({ type }) => type === "view" || type === "table");
-        return there.length === old.views.length && there.length ? old : there.length ? { views: there, at: there.length - 1 } : first ? { views: [plain(first.name)], at: 0 } : { views: [], at: -1 };
+        return there.length === old.views.length && there.length ? old : there.length ? { views: there, at: there.length - 1 } : first ? { views: [was && next.entries.some(({ name }) => name === was.table) ? was : plain(first.name)], at: 0 } : { views: [], at: -1 };
       });
     } catch (cause) {
       setProblem(said(cause));
     }
     refresh.current = { ...refresh.current, at: Date.now(), took: Date.now() - start };
-  }, [ask]);
+  }, [ask, place]);
   /** A program can write many times a second. */
   const readSoon = useCallback(() => {
     const { at, took, timer } = refresh.current;
@@ -304,7 +311,7 @@ function Viewer({ file, path }: { file: ResolvedFile; path: string }) {
               </div>
             ) : null}
             {tab === "sql" ? (
-              <Query ask={ask} stop={stop} storage={`markwright:sql:${host}:${absPath}`} text={query} tables={tables} detail={detail} onDetail={setDetail} exporting={exporting !== null} onExport={(format, sql) => void onExport({ sql }, format)} onChat={onChat} onNotice={setNotice} />
+              <Query ask={ask} stop={stop} storage={`markwright:sql:${host}:${absPath}`} text={query} onText={(sql) => place.keep({ sql })} tables={tables} detail={detail} onDetail={setDetail} exporting={exporting !== null} onExport={(format, sql) => void onExport({ sql }, format)} onChat={onChat} onNotice={setNotice} />
             ) : tab === "structure" && picture ? (
               <Suspense fallback={<Loading />}>{whole ? <Diagram tables={tables} chosen={table ?? null} onTable={openTable} /> : <Loading />}</Suspense>
             ) : !view || !entry ? (

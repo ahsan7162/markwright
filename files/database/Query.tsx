@@ -48,6 +48,8 @@ export interface QueryProps {
   storage: string;
   /** It is here so that it stays when the user looks at another tab. */
   text: { current: string };
+  /** To have it there the next time. */
+  onText(text: string): void;
   tables: Readonly<Record<string, TableInfo>>;
   detail: boolean;
   onDetail(open: boolean): void;
@@ -59,7 +61,7 @@ export interface QueryProps {
 
 type Result = { kind: "rows"; ran: Answer<"run">; last: string } | { kind: "plan"; steps: Answer<"plan">["steps"]; sql: string } | { kind: "error"; message: string; from: number; to: number };
 
-export function Query({ ask, stop, storage, text, tables, detail, onDetail, exporting, onExport, onChat, onNotice }: QueryProps) {
+export function Query({ ask, stop, storage, text, onText: onKeep, tables, detail, onDetail, exporting, onExport, onChat, onNotice }: QueryProps) {
   const area = useRef<HTMLTextAreaElement | null>(null);
   const writer = useRef<Writer | null>(null);
   const [first] = useState(text.current);
@@ -135,8 +137,11 @@ export function Query({ ask, stop, storage, text, tables, detail, onDetail, expo
     setOffers(null);
   };
   const typed = useRef(false);
+  const keepText = useRef(onKeep);
+  keepText.current = onKeep;
   const onText = useCallback((now: string) => {
     text.current = now;
+    keepText.current(now);
     if (typed.current) latest.current.offer(false);
     typed.current = false;
   }, [text]);
