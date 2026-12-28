@@ -69,3 +69,11 @@ it("copies the chosen cells, and puts them in the chat with their place", { time
   await waitFor(() => expect(view.inspection.composer.text).toContain("shop.db"));
   expect(view.inspection.composer.text).toMatch(/a_people[^]*> id,name\n> 1,Zoe\n> 2,Bob/);
 });
+
+it("finds its tools by name, those of a column's menu too", { timeout: 20_000 }, async () => {
+  const { view, grid } = await open();
+  await within(await grid("a_people")).findByText("Zoe");
+  fireEvent.keyDown(await grid("a_people"), { key: "/", ctrlKey: true });
+  fireEvent.change(await view.findByRole("combobox", { name: "Find a tool" }), { target: { value: "z to a" } });
+  expect(view.getAllByRole("option")[0]!.textContent).toContain("Sort Z to A");
+});
