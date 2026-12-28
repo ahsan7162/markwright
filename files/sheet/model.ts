@@ -240,6 +240,16 @@ export function allRows(sheet: Sheet): (Row | undefined)[] {
 }
 
 /** Goes over the cells that are there, row by row. `false` stops. */
+/**
+ * Says of a row whether a filter hides it: edits and totals leave those alone. Rows hidden by hand aren't, except in a
+ * table, whose own filter isn't read. Null: there are none.
+ */
+export function filteredIn(sheet: Sheet): ((row: number) => boolean) | null {
+  const ranges = [...(sheet.filter?.columns.size ? [sheet.filter.range] : []), ...sheet.tables.map(({ range }) => range)];
+  if (!ranges.length || !sheet.rows.size) return null;
+  return (row) => sheet.rows.get(row)?.hidden === true && ranges.some(({ r1, r2 }) => row > r1 && row <= r2);
+}
+
 export function eachCell(sheet: Sheet, range: Range, visit: (cell: Cell, row: number, col: number) => void | false): void {
   const last = Math.min(range.r2, sheet.rowCount - 1);
   for (let row = range.r1; row <= last; row += 1) {
