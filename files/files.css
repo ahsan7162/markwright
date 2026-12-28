@@ -137,3 +137,20 @@
 .bbmd-ask > p { font-size: 12px; color: var(--destructive, #f85149); }
 .bbmd-ask-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .bbmd-ask-foot kbd { font: inherit; opacity: 0.6; }
+
+/* What is in a column. */
+.bbmd-stats-title { padding: 4px 6px 2px; max-width: 264px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; }
+.bbmd-stats { display: grid; gap: 10px; width: 264px; padding: 6px; font-size: 12.5px; }
+.bbmd-stats dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 10px; }
+.bbmd-stats dt, .bbmd-stats p, .bbmd-stats small { color: var(--muted-foreground); font-size: 11.5px; }
+.bbmd-stats dd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; }
+.bbmd-stats-bars { display: flex; align-items: stretch; gap: 2px; height: 64px; border-bottom: 1px solid var(--border); }
+.bbmd-stats-bars button { flex: 1; display: flex; align-items: flex-end; min-width: 0; }
+.bbmd-stats-bars span { width: 100%; border-radius: 2px 2px 0 0; background: color-mix(in srgb, var(--primary) 65%, transparent); }
+.bbmd-stats-bars button:is(:hover, :focus-visible):not(:disabled) span { background: var(--primary); }
+.bbmd-stats li button { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; height: 26px; padding: 0 7px; border-radius: 6px; overflow: hidden; text-align: left; }
+.bbmd-stats li + li { margin-top: 2px; }
+.bbmd-stats li button > span { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--primary) 16%, transparent); }
+.bbmd-stats li button:is(:hover, :focus-visible):not(:disabled) > span { background: color-mix(in srgb, var(--primary) 30%, transparent); }
+.bbmd-stats b { position: relative; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.bbmd-stats small { position: relative; font-variant-numeric: tabular-nums; }
