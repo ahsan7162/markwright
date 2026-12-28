@@ -122,3 +122,14 @@
 .bbmd-new-lines { position: absolute; bottom: 14px; left: 50%; translate: -50% 0; z-index: 2; padding: 5px 14px; border: 1px solid var(--border); border-radius: 99px; background: var(--popover, var(--card)); box-shadow: 0 4px 16px rgb(0 0 0 / 0.2); font: 600 12px var(--font-sans, system-ui, sans-serif); }
 .bbmd-status-bar .bbmd-level-error { color: var(--destructive, #f85149); font-weight: 600; }
 .bbmd-status-bar .bbmd-level-warning { color: #bf8700; font-weight: 600; }
+
+/* The box to ask an agent about a part of a file. It is under the editor, so it covers nothing. */
+.bbmd-ask { display: grid; gap: 6px; padding: 8px 12px 10px; border-top: 1px solid var(--border); background: var(--card, var(--background)); animation: bbmd-fade var(--bbmd-fast) ease-out; }
+.bbmd-ask-place { display: flex; gap: 8px; min-width: 0; font-size: 12px; color: var(--muted-foreground); }
+.bbmd-ask-place > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bbmd-ask-place > strong { flex: 0 1 auto; max-width: 70%; font-weight: 600; color: var(--foreground); }
+.bbmd-ask-place > span { flex: 1; }
+.bbmd-ask textarea { width: 100%; resize: vertical; font-family: inherit; }
+.bbmd-ask > p { font-size: 12px; color: var(--destructive, #f85149); }
+.bbmd-ask-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.bbmd-ask-foot kbd { font: inherit; opacity: 0.6; }
