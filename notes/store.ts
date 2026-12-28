@@ -11,11 +11,14 @@ export const NOTES_CHANGED = "notes-changed";
 const state = z.enum(["new", "chat", "done"]);
 export type NoteState = z.infer<typeof state>;
 
-/** The text a note is on, as on screen, and what is around it, to find it again. `once`: it was nowhere else in the document. */
-const spot = { words: z.string().min(1), before: z.string(), after: z.string(), once: z.boolean() };
+/**
+ * The text a note is on, as on screen, and what is around it, to find it again. `once`: it was nowhere else in the document.
+ * `place`: where it is in a file that isn't Markdown, such as `Sheet1!B2`. Its `words` are what was there then.
+ */
+const spot = { words: z.string(), before: z.string(), after: z.string(), once: z.boolean(), place: z.string().default("") };
 const noteSchema = z.object({ id: z.number(), state, note: z.string(), ...spot });
 export type Note = z.infer<typeof noteSchema>;
-export type NewNote = Omit<Note, "id" | "state">;
+export type NewNote = Omit<Note, "id" | "state" | "place"> & { place?: string };
 
 const fileKey = { host: z.string().min(1), path: z.string().min(1) };
 export const noteContract = defineRpcContract({
@@ -50,11 +53,11 @@ export function registerNotes(bb: BbPluginApi, database: ReturnType<typeof regis
       const db = database();
       // Only what is done: nobody wants to lose a note that waits.
       db.prepare("DELETE FROM notes WHERE state = 'done' AND at < ?").run(Date.now() - MAX_AGE_MS);
-      const rows = db.prepare("SELECT id, state, note, words, before, after, once FROM notes WHERE host = ? AND path = ? ORDER BY id").all(host, path) as (Omit<Note, "once"> & { once: number })[];
+      const rows = db.prepare("SELECT id, state, note, words, before, after, once, place FROM notes WHERE host = ? AND path = ? ORDER BY id").all(host, path) as (Omit<Note, "once"> & { once: number })[];
       return rows.map((row) => ({ ...row, once: row.once === 1 }));
     },
-    note_add: ({ host, path, note, words, before, after, once }) => {
-      database().prepare("INSERT INTO notes (host, path, at, state, note, words, before, after, once) VALUES (?, ?, ?, 'new', ?, ?, ?, ?, ?)").run(host, path, Date.now(), note, words, before, after, Number(once));
+    note_add: ({ host, path, note, words, before, after, once, place }) => {
+      database().prepare("INSERT INTO notes (host, path, at, state, note, words, before, after, once, place) VALUES (?, ?, ?, 'new', ?, ?, ?, ?, ?, ?)").run(host, path, Date.now(), note, words, before, after, Number(once), place);
       changed({ host, path });
       return null;
     },
