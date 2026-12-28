@@ -28,9 +28,9 @@ function flat(entries: readonly Entry[], group: string): Found[] {
 /** All tools in `root`, each once. */
 export function toolsIn(root: Element, more: MoreTools): Found[] {
   const found: Found[] = [];
-  for (const element of Array.from(root.querySelectorAll<HTMLElement>("[data-tip]"))) {
-    if (element.closest("[popover], [data-no-search]")) continue;
-    const [label, keys] = wordsAndKeys(element.dataset.tip!);
+  for (const element of Array.from(root.querySelectorAll<HTMLElement>("[data-tip], [data-tools] button[title]"))) {
+    if (element.closest("[popover], [hidden], [data-no-search]")) continue;
+    const [label, keys] = wordsAndKeys(element.dataset.tip ?? element.title);
     const field = element.matches("button") ? null : element.querySelector<HTMLElement>("input, select, button");
     const disabled = (field ?? element).matches(":disabled");
     const items = itemsOf(element);
