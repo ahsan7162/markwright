@@ -193,6 +193,23 @@ describe("file opener", () => {
     view.lifecycle.unmount();
   });
 
+  it("leaves the caret and the selection in the source alone while it saves", async () => {
+    const { sdk, write } = fakes("# Hello\n\nText.\n");
+    const view = renderSlot(await opener(), { path: "caret.md", source, Original, experimental_lineRange: null }, { sdk: sdk as never });
+    await view.findByText("Hello");
+    act(() => view.getByRole("button", { name: "Source" }).click());
+    const field = view.getByLabelText("Markdown source") as HTMLTextAreaElement;
+    const chosen = () => [field.selectionStart, field.selectionEnd];
+    fireEvent.change(field, { target: { value: "# Hello\n\nText. a\n" } });
+    field.setSelectionRange(9, 13);
+    await view.findByText("Unsaved");
+    expect(chosen()).toEqual([9, 13]);
+    await waitFor(() => expect(write).toHaveBeenCalledTimes(1), { timeout: AUTOSAVE_MS + 2000 });
+    await view.findByText(/^Saved: /);
+    expect(chosen()).toEqual([9, 13]);
+    view.lifecycle.unmount();
+  });
+
   it("marks an agent's change, and saves an undo like any edit: by itself, or on Save", async () => {
     for (const autosave of [true, false]) {
       const { sdk, write } = fakes("# Hello\n\nText.\n");
