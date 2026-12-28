@@ -10,13 +10,12 @@ import { FindReplace } from "../kit/bar";
 import { useMoreTools } from "../kit/finder";
 import { Menu, type At, type Entry } from "../kit/popup";
 import { findPlace, overview, placeOf, structureKey, structureOf, wordsIn, type Heading } from "./structure";
-import { isSafe, linkRange, setRun, shownAt, type Doc, type Shown } from "./commands";
+import { brush, isSafe, linkRange, shownAt, type Copied, type Doc, type Shown } from "./commands";
 import { CommentForm, LinkForm, LinkView, NoteForm, AltForm } from "./forms";
 import type { Ask } from "./keys";
 import { itemsFor, menuAt } from "./menu";
 import { openEditor, type Opened } from "./open";
 import { textOf } from "./paste";
-import type { ParaProps, RunProps } from "./props";
 import { sheetOf } from "./sheet";
 import { Comments, Outline } from "./Side";
 import { Toolbar } from "./Toolbar";
@@ -28,10 +27,6 @@ export { toText } from "./text";
 /** What stands open over the text. */
 export type Open = { kind: "link" | "comment" | "note" | "alt"; at: At } | { kind: "note-at"; at: At; pos: number } | { kind: "link-view"; at: Element } | { kind: "menu"; at: At; items: Entry[] };
 export type Side = "outline" | "comments" | null;
-export interface Copied {
-  run: RunProps | null;
-  para: ParaProps;
-}
 
 const isSide = (value: unknown): value is Side => value === null || value === "outline" || value === "comments";
 const isZoom = (value: unknown): value is number | null => value === null || isNumber(value);
@@ -340,17 +335,3 @@ function DocumentPage(props: EditorProps & { top: Top | null; onText(text: strin
     </div>
   );
 }
-
-/** Gives the text the formatting that was copied. */
-function brush(doc: Doc, { run, para }: Copied) {
-  setRun(doc, run ?? { ...PARA_RUN });
-  const { view } = doc;
-  const { from, to } = view.state.selection;
-  const { tr } = view.state;
-  view.state.doc.nodesBetween(from, to, (node, pos) => {
-    // A part of a paragraph only takes the look of the text.
-    if (node.type.name === "paragraph" && from <= pos + 1 && to >= pos + node.nodeSize - 1) tr.setNodeMarkup(pos, null, { ...node.attrs, ...para, mark: node.attrs.mark, was: node.attrs.was, brk: node.attrs.brk });
-  });
-  if (tr.docChanged) view.dispatch(tr);
-}
-const PARA_RUN = { font: null, size: null, b: null, i: null, u: null, strike: null, v: null, color: null, hl: null, caps: null, small: null, style: null } satisfies Partial<RunProps>;
