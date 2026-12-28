@@ -250,6 +250,7 @@ function SheetWindow(props: EditorProps & { text: string; delimiter?: string; on
     ...(doc.file ? { textForSave: async () => ({ text: await state.current.doc.file!.writeLater(state.current.book, state.current.doc.opened), proven: true }) } : {}),
     undo: () => step("undo"),
     command: (command) => void (command === "find" && openFind()),
+    goTo: (where) => goTo(where),
     applyExternal: (text) => {
       const before = state.current;
       if (text === docText(before.doc, before.book)) return true;
@@ -280,6 +281,7 @@ function SheetWindow(props: EditorProps & { text: string; delimiter?: string; on
       ...(start.doc.file ? { textForSave: () => api.current.textForSave!() } : {}),
       undo: () => api.current.undo!(),
       command: (command) => api.current.command!(command),
+      goTo: (where) => api.current.goTo!(where),
       applyExternal: (text, how) => api.current.applyExternal(text, how),
       merge: (base, theirs) => api.current.merge!(base, theirs),
       saved: (text) => api.current.saved(text),
@@ -1074,7 +1076,7 @@ function SheetWindow(props: EditorProps & { text: string; delimiter?: string; on
     const cut = target.lastIndexOf("!");
     const range = parseRange(target.slice(cut + 1));
     const on = cut < 0 ? sheet : book.sheets.find((one) => one.name.toLowerCase() === target.slice(0, cut).replace(/^'|'$/g, "").replaceAll("''", "'").toLowerCase());
-    if (range && on) {
+    if (range && on && !on.hidden) {
       if (on.id !== sheet.id) showSheet(on.id);
       scrollTo.current = null;
       show({ ranges: [edits.withMerges(on, range)], row: range.r1, col: range.c1, head: [range.r1, range.c1] });
