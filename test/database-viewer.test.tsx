@@ -43,7 +43,8 @@ it("shows a table, follows a link to another, and shows what another program add
   fireEvent.click(view.getByRole("button", { name: /^orders/ }));
   const orders = within(await grid("orders"));
   expect((await orders.findAllByText("NULL")).length).toBe(1); // the empty text is not one
-  fireEvent.click((await grid("orders")).querySelector("[data-link]")!);
+  // The links come with the structure of the table, after its rows.
+  fireEvent.click(await waitFor(async () => (await grid("orders")).querySelector("[data-link]") ?? Promise.reject(new Error("no link yet"))));
   const people = await grid("a_people");
   await within(people).findByText("Bob");
   expect(within(people).queryByText("Zoe")).toBeNull();
