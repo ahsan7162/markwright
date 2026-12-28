@@ -13,7 +13,7 @@ import { useRows } from "../kit/rows";
 import { readDoc, type Doc } from "./doc";
 import { copyOf, existing, fresh, freeKey, insertAt, isBranch, itemOf, keyOf, moveTo, rearrange, setKey, setValue, sortKeys, sourceAs, sourceOf, sourceOfTyped, valueOf, type Edit, type Type } from "./edit";
 import { hintOf } from "./looks";
-import { find, isPath, jsonPath, jsPath, stepsOf } from "./path";
+import { find, isPath, jsonPath, jsPath, placeText, stepsOf } from "./path";
 import { nodeAt, type JsonState } from "./state";
 
 const ROW = 26;
@@ -188,7 +188,7 @@ export function Tree({ json, readOnly, onChat, onNotice, onTable, finding, step 
   };
   const focus = () => scroller.current?.focus({ preventScroll: true });
   const startEdit = (value: Node, part: "key" | "value", typed?: string) => {
-    if (readOnly) return;
+    if (readOnly && (part === "key" || value.type !== "string")) return;
     if (part === "key") {
       const key = keyOf(itemOf(value));
       if (key !== null) setEditing({ value, part, text: key });
@@ -197,7 +197,7 @@ export function Tree({ json, readOnly, onChat, onNotice, onTable, finding, step 
     if (isBranch(value)) return;
     const text = typed ?? (value.type === "string" ? (value.value as string) : sourceOf(doc, value));
     const row = document.getElementById(`${id}-${value.offset}`);
-    if (row && value.type === "string" && typed === undefined && (text.length > 120 || text.includes("\n"))) setLarge({ value, at: row.querySelector("[data-part=value]") ?? row, text });
+    if (row && value.type === "string" && typed === undefined && (readOnly || text.length > 120 || text.includes("\n"))) setLarge({ value, at: row.querySelector("[data-part=value]") ?? row, text });
     else setEditing({ value, part, text });
   };
   const finishEdit = (save: boolean) => {
@@ -270,7 +270,7 @@ export function Tree({ json, readOnly, onChat, onNotice, onTable, finding, step 
   const pasteFromMenu = (value: Node, where: "after" | "in") => {
     navigator.clipboard.readText().then((text) => paste(value, text, where), () => onNotice("bb doesn't let Markwright read the clipboard. Press ⌘V to paste."));
   };
-  const chat = (value: Node, ask: boolean) => onChat(jsonPath(stepsOf(value)), copyOf(doc, value), ask);
+  const chat = (value: Node, ask: boolean) => onChat(placeText(doc, stepsOf(value)), copyOf(doc, value), ask);
 
   // The menu
 
@@ -533,7 +533,7 @@ export function Tree({ json, readOnly, onChat, onNotice, onTable, finding, step 
         </div>
       </div>
       {menu && selected ? <Menu at={menu} items={entries(selected)} label="This value" onClose={() => setMenu(null)} /> : null}
-      {large ? <LargeText text={large.text} at={large.at} onClose={() => { setLarge(null); focus(); }} onSave={(text) => { setLarge(null); focus(); change(setValue(doc, large.value, sourceOfTyped(doc, text, large.value))); }} /> : null}
+      {large ? <LargeText readOnly={readOnly} text={large.text} at={large.at} onClose={() => { setLarge(null); focus(); }} onSave={(text) => { setLarge(null); focus(); change(setValue(doc, large.value, sourceOfTyped(doc, text, large.value))); }} /> : null}
       {sorting ? <SortList doc={doc} list={sorting} onClose={() => setSorting(null)} onSort={(order) => { setSorting(null); change(rearrange(doc, sorting, order)); }} /> : null}
     </div>
   );
@@ -635,17 +635,17 @@ function TreeRow(props: {
   );
 }
 
-function LargeText(props: { text: string; at: Element; onSave(text: string): void; onClose(): void }) {
+function LargeText(props: { readOnly: boolean; text: string; at: Element; onSave(text: string): void; onClose(): void }) {
   const [text, setText] = useState(props.text);
   return (
-    <Popup at={props.at} onClose={() => props.onSave(text)} role="dialog" label="Text" className="bbmd-json-large">
-      <textarea autoFocus aria-label="Text" className="bbmd-field" spellCheck={false} value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => {
+    <Popup at={props.at} onClose={() => (props.readOnly ? props.onClose() : props.onSave(text))} role="dialog" label="Text" className="bbmd-json-large">
+      <textarea autoFocus aria-label="Text" className="bbmd-field" spellCheck={false} readOnly={props.readOnly} value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.preventDefault();
           event.stopPropagation();
           event.nativeEvent.stopImmediatePropagation();
           props.onClose();
-        } else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+        } else if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !props.readOnly) {
           event.preventDefault();
           props.onSave(text);
         }
@@ -653,8 +653,12 @@ function LargeText(props: { text: string; at: Element; onSave(text: string): voi
       }} />
       <footer>
         <span>{plural(text.length, "letter")}</span>
-        <button type="button" className="bbmd-tool" onClick={props.onClose}>Cancel</button>
-        <button type="button" className="bbmd-tool bbmd-main" onClick={() => props.onSave(text)}>Done</button>
+        {props.readOnly ? <button type="button" className="bbmd-tool" onClick={props.onClose}>Close</button> : (
+          <>
+            <button type="button" className="bbmd-tool" onClick={props.onClose}>Cancel</button>
+            <button type="button" className="bbmd-tool bbmd-main" onClick={() => props.onSave(text)}>Done</button>
+          </>
+        )}
       </footer>
     </Popup>
   );
