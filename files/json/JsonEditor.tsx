@@ -6,7 +6,7 @@ import type { EditorProps, FileEditor } from "../editor";
 import { merging } from "../kit/merge";
 import { readDoc } from "./doc";
 import { isBranch, type Edit } from "./edit";
-import { stepsOf, jsonPath } from "./path";
+import { find, stepsOf, jsonPath } from "./path";
 import { Source } from "./Source";
 import { nodeAt, useJson } from "./state";
 import { hasTable, Table } from "./Table";
@@ -108,6 +108,18 @@ export function Editor({ text, file, writer, onDirty, view, onView, onChat, onNo
         if (command !== "find") return;
         if (inner.current) inner.current.command?.(command);
         else setFinding((old) => old + 1);
+      },
+      goTo: (where) => {
+        if (inner.current) return inner.current.goTo?.(where) ?? false;
+        const { root } = json.now.current.doc;
+        // Rows of a table are written as `[2:5]`, or with words after the path: the first one, or the list.
+        const node = root && find(root, where.replace(/, \d+ rows.*$/, "").replace(/\[(\d+)[:,][^\]]*\]/, "[$1]"))?.[0];
+        if (!node) return false;
+        const open = new Set(json.now.current.open);
+        for (let up = node.parent; up; up = up.parent) if (isBranch(up)) open.add(up.offset);
+        json.set({ at: node.offset, open });
+        onView("tree");
+        return true;
       },
       merge: merging(getText, applyExternal),
     };
