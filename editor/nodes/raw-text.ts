@@ -74,7 +74,7 @@ export const RawTextBlock = Node.create<{ drawTags: typeof drawTags | null; imag
   renderHTML({ node, HTMLAttributes }) {
     const { raw, kind } = node.attrs as { raw: string; kind: RawKind };
     if (kind === "tag" && this.options.drawTags) return this.options.drawTags(raw, mergeAttributes(HTMLAttributes, { class: "bbmd-raw-text" }), this.options.imageSrc);
-    return ["pre", mergeAttributes(HTMLAttributes, { class: `bbmd-raw-text bbmd-raw-${kind}`, title: kind === "source" || kind === "code" ? "Kept as written. Edit it in the source view." : "Click to edit" }), shownText(kind, raw)];
+    return ["pre", mergeAttributes(HTMLAttributes, { class: `bbmd-raw-text bbmd-raw-${kind}`, title: kind === "source" ? "Kept as written. Edit it in the source view." : "Click to edit" }), shownText(kind, raw)];
   },
   renderText: ({ node }) => String(node.attrs.raw),
   markdownTokenName: "rawTextBlock",

@@ -35,6 +35,7 @@ import { CaretHold } from "./hold-caret";
 import { anchorAt, CatalogMenu, detectTyped, LinkBubble, NoteForm, opensUp, SelectionBar, UrlPrompt, type Anchor } from "./menus";
 import { EXTERNAL, findSpot, isBroad, NotePlaces, placeNotes, placesOf, setPlaces, spotOf, WRITING } from "./notes";
 import { bringIn, CHOICES, clearAll, clearChanges, crossing, currentChange, dropSettled, goToChange, keepChanges, kindOf, markChanges, markClashes, markSuggestions, OutsideChanges, outsideChanges, readBlocksAgain, replaceDifference, stepGoingOn, waiting, withoutChanges, type Kind } from "./outside-changes";
+import { componentItems, type DocsTool } from "./component-catalog";
 import { Components } from "./components";
 import { MathDrawings } from "./math";
 import { PieceForm } from "./PieceForm";
@@ -74,6 +75,8 @@ export interface RichEditorProps {
   resolveImageSrc(src: string): string;
   /** The files around this one, for links to them. */
   links?: Links;
+  /** What makes a site of this file. */
+  tool?: DocsTool;
   /** Save pasted and dropped images. Without it they are left out. */
   onImages?: SaveImages;
   writer: MutableRefObject<Writer | null>;
@@ -226,7 +229,7 @@ export function RichEditor(props: RichEditorProps) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const extensions = useMemo(() => [...createExtensions({ mdx: opened.mdx, codeBlockView, resolveImageSrc: props.resolveImageSrc, placeholder: props.compact ? "Empty document" : undefined }), OutsideChanges.configure({ readAgain: (doc) => reread.current(doc), onSettled: (...args) => onSettled.current(...args) }), NotePlaces, AuthorLines, Glow, References, ...(opened.mdx ? [Components] : []), MathDrawings.configure({ onEdit: (at) => latest.current.openPiece(at) }), Progress, StatusLabels, Find, SavingImages, SmartPaste.configure({ onFiles: (files) => latest.current.takeFiles(files) }), FocusMode.configure({ compact: props.compact }), LineSigns.configure({ compact: props.compact }), ...(props.compact ? [] : [BrokenLinks.configure({ missing: async (hrefs) => (await live.current.links?.missing(hrefs)) ?? new Set() })]), ImportLinks.configure({ onOpen: (path) => live.current.onOpenImport?.(path) })], []);
 
-  const itemsFor = (current: Menu) => (current.kind === "block" ? current.items : current.kind === "emoji" ? emojiItems(current) : filterCatalog(current.kind === "slash" ? current.query : "", recentBlocks()));
+  const itemsFor = (current: Menu) => (current.kind === "block" ? current.items : current.kind === "emoji" ? emojiItems(current) : filterCatalog(current.kind === "slash" ? current.query : "", recentBlocks(), opened.mdx && editor ? componentItems(editor.state.doc, props.tool) : []));
 
   // The same two objects on every render. When either changes, Tiptap gives the editor its
   // options again, which goes over the whole document. The handlers reach the latest render
@@ -254,7 +257,7 @@ export function RichEditor(props: RichEditorProps) {
         // dropFiles below takes these. An image that is moved within the text can come with a file, too.
         drop: (view, event) => !view.dragging && filesIn(event.dataTransfer).length > 0,
       },
-      handleClickOn: (_view, _pos, node, at, event, direct) => direct && event.button === 0 && typeof node.attrs.kind === "string" && latest.current.openPiece(at, event.metaKey || event.ctrlKey),
+      handleClickOn: (_view, _pos, node, at, event, direct) => direct && event.button === 0 && (typeof node.attrs.kind === "string" || (opened.mdx && node.type.name === "rawHtmlInline")) && latest.current.openPiece(at, event.metaKey || event.ctrlKey),
       handleClick: (view, pos, event) => {
         if (!(event.metaKey || event.ctrlKey)) return false;
         const link = view.state.doc.resolve(pos).marks().find((mark) => mark.type.name === "link");

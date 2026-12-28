@@ -11,6 +11,7 @@ import {
   type PluginFileOpenerProps,
 } from "@get-bb/plugin-sdk/app";
 import type { SavedImage, SaveImages } from "../editor/images";
+import { toolOf } from "./docs-tool";
 import { saveImage } from "./images";
 import { linksOf } from "./links";
 import { RichEditor, type SuggestionEvent } from "../editor/RichEditor";
@@ -438,7 +439,7 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
   };
   const toRich = () => {
     const text = session.writer.current?.getText() ?? sourceSeed.text;
-    const opened = openFile(text, file!.absPath);
+    const opened = openFile(text, file!.absPath, toolOf(file)?.allMdx);
     if (!opened.ok) {
       setNotice(`Rich editing is off because ${GATE_MESSAGES[opened.reason]}. Keep editing the source.`);
       return;
@@ -701,7 +702,7 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
         ) : !phase.opened.ok ? (
           <Original />
         ) : (
-          <RichEditor key={`r${phase.mountId}`} text={phase.text} opened={phase.opened} before={replaced} resolveImageSrc={resolveImageSrc} onImages={addImages} links={links} writer={session.writer} onDirty={session.markDirty} onOpenLink={openLink} imports={agentFile?.imports} onOpenImport={openImport} suggestion={suggestion} unsaved={phase.startDirty} onSuggestion={onSuggestion} onMerge={session.mergeAgain} authors={authors} onOutsideUndone={(now) => setUndone(now ? phase.mountId : null)} compact={!!card} {...(card ? {} : { onChat: toChat, onTask: startTask, notes, onNote: noteStore.add })} />
+          <RichEditor key={`r${phase.mountId}`} text={phase.text} opened={phase.opened} before={replaced} resolveImageSrc={resolveImageSrc} onImages={addImages} links={links} tool={toolOf(file)?.tool} writer={session.writer} onDirty={session.markDirty} onOpenLink={openLink} imports={agentFile?.imports} onOpenImport={openImport} suggestion={suggestion} unsaved={phase.startDirty} onSuggestion={onSuggestion} onMerge={session.mergeAgain} authors={authors} onOutsideUndone={(now) => setUndone(now ? phase.mountId : null)} compact={!!card} {...(card ? {} : { onChat: toChat, onTask: startTask, notes, onNote: noteStore.add })} />
         )}
       </div>
     </div>

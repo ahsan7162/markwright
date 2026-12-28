@@ -40,7 +40,7 @@ export function PieceForm(props: { anchor: Anchor; form: Form; onApply(values: s
           },
         };
         return (
-          <Fragment key={label}>
+          <Fragment key={index}>
             <label className="block px-1 pb-1">
               <span className="text-xs text-muted-foreground">{label}</span>
               {lines ? <textarea {...field} rows={Math.min(12, Math.max(3, values[index]!.split("\n").length + 1))} className={`${look} resize-y font-mono`} /> : <input {...field} className={look} />}

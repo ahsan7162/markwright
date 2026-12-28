@@ -345,8 +345,8 @@ function firstDifference(segments: readonly Segment[], nodes: readonly PMNode[])
 }
 
 /** An MDX file, or a file with MDX code in it: Docusaurus has that in .md files. */
-export function openFile(text: string, path: string): Opened {
-  const opened = openDocument(text, sharedCodec(/\.mdx$/i.test(path)));
+export function openFile(text: string, path: string, allMdx = false): Opened {
+  const opened = openDocument(text, sharedCodec(allMdx || /\.mdx$/i.test(path)));
   return !opened.ok && opened.reason === "mdx" ? openDocument(text, sharedCodec(true)) : opened;
 }
 

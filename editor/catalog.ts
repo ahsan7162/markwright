@@ -11,7 +11,7 @@ export function markdownNodes(editor: Editor, markdown: string) {
 }
 
 /** "Emoji" is that of the `:` menu, and the last three are those of a block's own menu. */
-export type CatalogGroup = "Text" | "Lists" | "Advanced" | "Diagrams" | "Callouts" | "Media" | "Templates" | "Recently used" | "Emoji" | "Block" | "Turn into" | "Turn the list into";
+export type CatalogGroup = "Text" | "Lists" | "Advanced" | "Diagrams" | "Callouts" | "Components" | "Media" | "Templates" | "Recently used" | "Emoji" | "Block" | "Turn into" | "Turn the list into";
 
 export interface CatalogItem {
   id: string;
@@ -142,7 +142,7 @@ export const CATALOG: CatalogItem[] = [
   })),
 ];
 
-export const GROUP_ORDER: CatalogGroup[] = ["Text", "Lists", "Advanced", "Diagrams", "Callouts", "Media", "Templates"];
+export const GROUP_ORDER: CatalogGroup[] = ["Text", "Lists", "Advanced", "Diagrams", "Callouts", "Components", "Media", "Templates"];
 
 /**
  * What a slip of the fingers may have left of a word: less than half of the letters left out ("tbl"), two swapped ("tabel"), and in a
@@ -165,18 +165,19 @@ const [CALLED, STARTS, INSIDE, SLIP, NOT] = [0, 1, 2, 3, 4];
  * The blocks for what was typed after the "/" (letters, digits and "-"), the best group first, and before them those
  * of `recent` that fit best. Those with a slip only when there are no others. Nothing typed: all of them.
  */
-export function filterCatalog(query: string, recent: readonly string[] = []): CatalogItem[] {
+export function filterCatalog(query: string, recent: readonly string[] = [], more: readonly CatalogItem[] = []): CatalogItem[] {
+  const all = [...CATALOG, ...more];
   const q = query.toLowerCase();
   const slips = q.length > 2 ? slipsOf(q) : null;
   const fit = new Map(
-    CATALOG.map((item) => {
+    all.map((item) => {
       const words = [...item.label.toLowerCase().split(/\W+/), ...item.aliases];
       const how = !q || words.includes(q) ? CALLED : words.some((word) => word.startsWith(q)) ? STARTS : words.some((word) => word.includes(q)) ? INSIDE : slips && words.some((word) => slips.test(word)) ? SLIP : NOT;
       return [item, how] as const;
     }),
   );
   const best = Math.min(...fit.values());
-  const found = CATALOG.filter((item) => fit.get(item)! < (best === SLIP ? NOT : SLIP));
+  const found = all.filter((item) => fit.get(item)! < (best === SLIP ? NOT : SLIP));
   const first = recent.flatMap((id) => found.find((item) => item.id === id && fit.get(item) === best) ?? []);
   const order = (group: CatalogGroup) => Math.min(...found.filter((item) => item.group === group).map((item) => fit.get(item)!)) * GROUP_ORDER.length + GROUP_ORDER.indexOf(group);
   // The whole list stays whole.

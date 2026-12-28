@@ -4,12 +4,15 @@
 import type { Node as PMNode } from "@tiptap/pm/model";
 import type { EditorState, Transaction } from "@tiptap/pm/state";
 import type { Token } from "marked";
+import { componentPairs, tagsIn } from "./components";
 import { createMarked, definitionLabel, referenceLabel, referenceText } from "./marked";
+import { mdxSchemas, readMdxInline, type Tag } from "./mdx";
 import type { RawKind } from "./nodes/raw-text";
 import { definedAs, timesUsed } from "./references";
 import { definitionOf, noteText } from "./shown-text";
 
 const marked = createMarked();
+const mdx = createMarked({ mdx: true });
 
 /** Whether `raw` is still one piece of this kind, with this name. */
 function reads(kind: RawKind, raw: string, label: string | null): boolean {
@@ -66,11 +69,76 @@ function setAddress(tr: Transaction, at: number, node: PMNode, address: string):
   return null;
 }
 
+/** Whether `raw` is still one piece of MDX, on lines of its own or in a text. */
+function readsAsCode(node: PMNode, raw: string): boolean {
+  if (node.isInline) return readMdxInline(raw) === raw;
+  const tokens = new mdx.Lexer().lex(raw) as (Token & { kind?: RawKind; text?: string })[];
+  const [token] = tokens;
+  return tokens.length === 1 && token!.type === "rawTextBlock" && token!.kind === node.attrs.kind && token!.text === raw;
+}
+const CANT_CODE = "MDX would read that differently. Look for a quote or a bracket that isn't closed.";
+
+function codeForm(node: PMNode, at: number): PieceForm {
+  const value = String(node.attrs.raw);
+  return {
+    title: "Code",
+    fields: [{ label: "Code (never runs here)", value, lines: true }],
+    apply(tr, [text]) {
+      const next = text!.trim();
+      if (text === value) return null;
+      if (!next || !readsAsCode(node, next)) return CANT_CODE;
+      swap(tr, at, node, next);
+      return null;
+    },
+  };
+}
+
+/** `value` as MDX has it after the `=`. It knows no `\"`. */
+const quoted = (value: string) => (!value.includes('"') ? `"${value}"` : !value.includes("'") ? `'${value}'` : `{${JSON.stringify(value)}}`);
+
+function componentForm(node: PMNode, at: number): PieceForm | null {
+  const raw = String(node.attrs.raw);
+  const tags = tagsIn(raw).filter((part): part is Tag => typeof part !== "string" && !part.closes);
+  const [first] = tags;
+  if (!first) return null;
+  const settings = tags.flatMap((tag) => tag.settings.map((setting) => ({ tag, setting, now: setting.kind === null ? "true" : setting.value })));
+  // One new one has a clear place only if there is one tag.
+  const more = tags.length === 1 ? [{ label: "Add a setting", value: "", help: settings.length ? "Such as title=\"Read this\". To remove one, empty it." : "Such as title=\"Read this\"." }] : [];
+  if (!settings.length && !more.length) return null;
+  return {
+    title: first.name || "Group",
+    fields: [...settings.map(({ tag, setting, now }) => ({ label: `${tags.length > 1 ? `${tag.name}: ` : ""}${setting.name || "code"}${setting.kind === "code" ? " {code}" : ""}`, value: now, lines: now.includes("\n") })), ...more],
+    apply(tr, values) {
+      let next = raw;
+      const added = more.length ? values.at(-1)!.trim() : "";
+      if (added) next = `${next.slice(0, first.settingsEnd)} ${added}${next.slice(first.settingsEnd)}`;
+      for (const [index, { setting, now }] of [...settings.entries()].reverse()) {
+        const value = values[index]!;
+        if (value === now) continue;
+        const { name, kind, from, to } = setting;
+        const text = kind === "text" ? `${name}=${quoted(value)}` : name ? `${name}={${value}}` : `{${value}}`;
+        next = value.trim() ? next.slice(0, from) + text + next.slice(to) : next.slice(0, from).trimEnd() + next.slice(to);
+      }
+      if (next === raw) return null;
+      const names = (text: string) => tagsIn(text).map((part) => (typeof part === "string" ? part : `${part.closes}${part.alone}${part.name}`)).join("\n");
+      if (!readsAsCode(node, next) || names(next) !== names(raw)) return CANT_CODE;
+      swap(tr, at, node, next);
+      return null;
+    },
+  };
+}
+
 /** The form for the piece at `at`. Null: there is none to change here. */
 export function pieceForm(state: EditorState, at: number): PieceForm | null {
   const node = state.doc.nodeAt(at);
   const { kind, raw } = (node?.attrs ?? {}) as { kind?: RawKind; raw?: string };
   if (!node || !raw) return null;
+  if (kind === "code") return codeForm(node, at);
+  if (kind === "tag") {
+    const pair = componentPairs(state).find(({ close }) => close === at);
+    return pair ? componentForm(state.doc.nodeAt(pair.open)!, pair.open) : componentForm(node, at);
+  }
+  if (node.type.name === "rawHtmlInline") return !mdxSchemas.has(state.schema) ? null : raw.startsWith("{") ? codeForm(node, at) : componentForm(node, at);
   if (kind === "math") {
     const [, start, value, end] = MATH.exec(raw) ?? [];
     if (value === undefined) return null;

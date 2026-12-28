@@ -6,6 +6,7 @@ import type { useSdk } from "@get-bb/plugin-sdk/app";
 import { MAX_RICH_BYTES, openFile as readFile, type GateReason, type Opened } from "../fidelity/document";
 import type { Quote } from "../fidelity/quote";
 import type { VersionKind } from "../history/store";
+import { findTool, toolOf } from "./docs-tool";
 import type { ResolvedFile } from "./resolve-file";
 
 type Sdk = ReturnType<typeof useSdk>;
@@ -312,7 +313,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
   }, []);
 
   // Parse once per mount. A caller that already opened `text` passes the result in.
-  const mount = useCallback((text: string, startDirty = false, opened: Opened = readFile(text, openFile.current?.absPath ?? "")) => {
+  const mount = useCallback((text: string, startDirty = false, opened: Opened = readFile(text, openFile.current?.absPath ?? "", toolOf(openFile.current)?.allMdx)) => {
     mountId.current += 1;
     setPhase({ kind: "ready", text, opened, gate: opened.ok ? null : opened.reason, mountId: mountId.current, startDirty });
   }, []);
@@ -323,7 +324,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     setPhase({ kind: "loading" });
     // The same file, closed just now: its last save comes first.
     Promise.resolve(sharedOf(file).closing)
-      .then(() => (cancelled ? null : read()))
+      .then(async () => (cancelled ? null : (await Promise.all([read(), findTool(sdk, file)]))[0]))
       .then((result) => {
         if (cancelled || !result) return;
         sha.current = result.sha256;
