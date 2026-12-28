@@ -124,6 +124,8 @@ export interface Writer {
   quoteNotes?(ids: readonly number[]): Promise<{ text: string | null; quotes: { id: number; quote: Quote | null }[] }>;
   /** What is selected, as Markdown. Null: nothing is. */
   selected?(): string | null;
+  /** Show a place, written as in what goes to the chat (`onChat`). */
+  goTo?(place: string): boolean;
   /** Select the text a note is on. False: it isn't there any more. */
   goToNote?(id: number): boolean;
   /** The text just written; the editor re-baselines on it. */
