@@ -48,6 +48,7 @@
 /* A text and its tools. */
 .bbmd-pane { display: flex; flex-direction: column; height: 100%; }
 .bbmd-pane-body { flex: 1; min-height: 0; }
+.bbmd-view > .bbmd-pane { min-height: 20rem; } /* a card in the chat has no height of its own */
 .bbmd-pane-body > .bbmd-source { min-height: 0; }
 .bbmd-status-bar { flex: none; display: flex; align-items: center; gap: 14px; min-height: 28px; padding: 0 14px; border-top: 1px solid var(--border); color: var(--muted-foreground); font: 12px var(--font-sans, system-ui, sans-serif); white-space: nowrap; overflow: hidden; }
 .bbmd-status-bar button:hover { color: var(--foreground); }
