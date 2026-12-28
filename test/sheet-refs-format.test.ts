@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { editText, formatNumber, formatText, moreDecimals, readTyped, serialOf } from "../files/sheet/format";
+import { editText, formatNumber, formatText, generalIn, moreDecimals, readTyped, serialOf } from "../files/sheet/format";
 import { cellName, colIndex, colName, followMove, moveFormula, parseRange, renameSheet, shiftFormula, tokenize } from "../files/sheet/refs";
 
 describe("references", () => {
@@ -70,4 +70,14 @@ describe("formats", () => {
   it("go back to what was typed", () => {
     for (const [text, format] of [["50%", "0%"], ["2026-03-05", "d mmm yyyy"], ["2026-03-05 9:30", "yyyy-mm-dd h:mm"], ["9:30", "h:mm"], ["12.5", "0"]] as const) expect(editText(readTyped(text, format).value, format)).toBe(text);
   });
+});
+
+it("writes a plain number shorter in a narrow cell, never as another number", () => {
+  const within = (size: number) => (text: string) => text.length <= size;
+  expect(generalIn(0.123456789, within(6))).toBe("0.1235");
+  expect(generalIn(1234.5678, within(6))).toBe("1234.6");
+  expect(generalIn(99.96, within(4))).toBe("100");
+  expect(generalIn(0.000012345, within(6))).toBe("1E-05");
+  expect(generalIn(1234567890, within(7))).toBe("1.2E+09");
+  expect(generalIn(1234567890, within(4))).toBeNull();
 });
