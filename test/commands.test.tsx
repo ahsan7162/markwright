@@ -58,8 +58,37 @@ it("switch to the source and back, where blocks can't be inserted", async () => 
   expect(panel.getByRole("search")).toBeTruthy();
   await run("source");
   expect(panel.getByLabelText("Markdown source")).toBeTruthy();
-  expect([can("table"), can("find"), can("source")]).toEqual([false, false, true]);
+  expect([can("table"), can("find"), can("source")]).toEqual([false, true, true]);
+  await run("find");
+  const field = panel.getByLabelText("Markdown source") as HTMLTextAreaElement;
+  fireEvent.change(panel.getByLabelText("Find"), { target: { value: "One" } });
+  expect(await panel.findByText("1 of 1")).toBeTruthy();
+  fireEvent.change(panel.getByLabelText("Replace with"), { target: { value: "Two" } });
+  fireEvent.click(panel.getByText("Replace all"));
+  expect(field.value).toBe("# Two\n");
   await run("source");
   expect(await panel.findByLabelText("Document")).toBeTruthy();
+  view.lifecycle.unmount();
+});
+
+it("find a tool by its name: of the toolbar, a block to insert, and what to do with this block", async () => {
+  const { open } = await setup({ "a.md": "One\n" });
+  const { view, panel, editor } = await open("a.md");
+  const choose = async (words: string) => {
+    fireEvent.keyDown(editor.view.dom, { key: "/", ctrlKey: true });
+    const field = await panel.findByRole("combobox", { name: "Find a tool" });
+    fireEvent.change(field, { target: { value: words } });
+    const names = within(panel.getByRole("listbox", { name: "Tools" })).getAllByRole("option").map(({ textContent }) => textContent);
+    fireEvent.keyDown(field, { key: "Enter" });
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 20))));
+    return names;
+  };
+  act(() => void editor.commands.focus("end"));
+  await choose("turn heading 2");
+  expect(types(editor)[0]).toBe("heading");
+  expect((await choose("table"))[0]).toContain("table");
+  expect(types(editor)).toContain("table");
+  expect((await choose("history"))[0]).toContain("History");
+  expect(panel.getByRole("button", { name: "History" }).getAttribute("aria-expanded")).toBe("true");
   view.lifecycle.unmount();
 });
