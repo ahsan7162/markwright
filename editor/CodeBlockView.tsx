@@ -9,6 +9,7 @@ import type { Editor, NodeViewRenderer, NodeViewRendererProps } from "@tiptap/co
 import type { Node as PMNode } from "@tiptap/pm/model";
 import type { NodeView, ViewMutationRecord } from "@tiptap/pm/view";
 import { ReactRenderer } from "@tiptap/react";
+import { openDiagram } from "./diagram-view";
 import { guessLanguage } from "./guess-language";
 import { treeOf } from "./tree";
 
@@ -49,6 +50,7 @@ class CodeBlockNodeView implements NodeView {
   private readonly bar = element("div", { class: "bbmd-code-bar", contenteditable: "false" });
   private readonly picker = element("select", { "aria-label": "Code language" });
   private readonly toggle = element("button", { type: "button", class: "bbmd-diagram-edit" });
+  private readonly full = element("button", { type: "button", title: "Full screen", "aria-label": "Show the diagram full screen" }, "⤢");
   private readonly copy = element("button", { type: "button" }, "Copy");
   private readonly pre = element("pre");
   private readonly diagramBox = element("div", { class: "bbmd-diagram", contenteditable: "false" });
@@ -76,6 +78,7 @@ class CodeBlockNodeView implements NodeView {
     this.editing = node.textContent.trim() === "";
     this.pre.append(this.contentDOM);
     this.bar.append(this.picker, this.toggle, this.copy);
+    this.full.addEventListener("click", () => openDiagram(this.editor, this.preview.trim(), this.dom.closest(".bbmd-app") ?? document.body));
     this.dom.append(this.bar, this.pre);
     this.picker.addEventListener("change", () => this.setLanguage(this.picker.value || null));
     // Fill the list before the browser opens it: pointerdown and mousedown come first.
@@ -165,11 +168,13 @@ class CodeBlockNodeView implements NodeView {
         this.diagram = new ReactRenderer(MermaidPreview, { editor: this.editor, props: { source } });
         this.diagramBox.append(this.diagram.element);
         this.dom.append(this.diagramBox);
+        this.toggle.after(this.full);
       } else this.diagram.updateProps({ source });
     } else if (this.diagram) {
       this.diagram.destroy();
       this.diagram = null;
       this.diagramBox.remove();
+      this.full.remove();
     }
   }
 

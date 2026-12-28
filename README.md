@@ -101,6 +101,7 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
   recognizes one, a button such as `python?` sets it; until you press it, only the colors on screen use it. In a
   `diff` block, added lines are green and removed ones red. A block of more than 30 lines shows the first
   20, with **Show all** below, and opens by itself when the cursor goes in or Find finds something there.
+- **Large diagrams:** point at one and press ⤢ to see it full screen. Pinch or ⌘-scroll to zoom, drag to move.
 - **Mermaid:** diagrams render in place through bb's own renderer. **Edit diagram**
   shows the source, and the diagram updates as you type.
 - **Links:** ⌘-click opens a link. Relative `.md` links open in this editor, and

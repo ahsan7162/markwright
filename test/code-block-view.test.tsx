@@ -209,6 +209,21 @@ describe("code block view", () => {
     expect(diagrams(empty)).toEqual([]);
   });
 
+  it("shows a diagram full screen, and takes it away again", async () => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () { this.dispatchEvent(new Event("close")); };
+    const { blocks, editor } = await mount();
+    await act(async () => void fireEvent.click(button(blocks()[CODE_BLOCKS]!, /^⤢$/)!));
+    const dialog = document.querySelector<HTMLElement>("dialog.bbmd-full")!;
+    expect(editor.view.dom.contains(dialog)).toBe(false);
+    expect(diagrams(dialog).map((entry) => entry.textContent)).toEqual([mermaidFence(DIAGRAM)]);
+    act(() => fireEvent.click(button(dialog, /^✕$/)!));
+    expect(document.querySelector("dialog")).toBeNull();
+    expect(button(blocks()[0]!, /^⤢$/)).toBeUndefined();
+    vi.unstubAllGlobals();
+  });
+
   it("redraws a diagram 300 ms after typing stops", async () => {
     const { blocks, editor } = await mount();
     const mermaid = blocks()[CODE_BLOCKS]!;
