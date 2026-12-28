@@ -23,7 +23,7 @@ import { emojiItems, findEmoji } from "./emoji";
 import { createExtensions, isAllowedUri } from "./extensions";
 import { Find, find } from "./find";
 import { FindBar, type Finding } from "./FindBar";
-import { FocusMode } from "./focus-mode";
+import { FocusMode, isKept, keep as keepOption } from "./focus-mode";
 import { addImages, filesIn, SavingImages, type SaveImages } from "./images";
 import { LineSigns, signedLine } from "./line-signs";
 import { Glow, glowAdded, glowChanged } from "./glow";
@@ -37,6 +37,8 @@ import { EXTERNAL, findSpot, isBroad, NotePlaces, placeNotes, placesOf, setPlace
 import { bringIn, CHOICES, clearAll, clearChanges, crossing, currentChange, dropSettled, goToChange, keepChanges, kindOf, markChanges, markClashes, markSuggestions, OutsideChanges, outsideChanges, readBlocksAgain, replaceDifference, stepGoingOn, waiting, withoutChanges, type Kind } from "./outside-changes";
 import { componentItems, type DocsTool } from "./component-catalog";
 import { Components } from "./components";
+import { Outline } from "./Outline";
+import { Folding, isFolded, toggleFold } from "./sections";
 import { MathDrawings } from "./math";
 import { PieceForm } from "./PieceForm";
 import { pieceForm, type PieceForm as PieceFields } from "./raw-pieces";
@@ -143,6 +145,10 @@ const AUTHORS_MS = 300;
 
 const newReview = () => ({ id: -1, settled: new Set<number>(), unsaved: new Set<number>() });
 
+const OUTLINE_KEY = "markwright:outline";
+/** So wide, the outline is beside the text and not over it. */
+const OUTLINE_BESIDE = 900;
+
 export function RichEditor(props: RichEditorProps) {
   const container = useRef<HTMLDivElement>(null);
   const live = useRef(props);
@@ -178,10 +184,15 @@ export function RichEditor(props: RichEditorProps) {
   /** Where the form for a new note is. */
   const [noting, setNoting] = useState<Anchor | null>(null);
   const [gutter, setGutter] = useState<GutterSpot | null>(null);
+  const [outline, setOutline] = useState(() => isKept(OUTLINE_KEY));
+  const asked = useRef(false);
+  /** How wide this is, and how high what covers its top. */
+  const [room, setRoom] = useState({ width: 0, bar: 0 });
   const gutterTracker = useRef<GutterTracker | null>(null);
   const surface = useRef<HTMLDivElement>(null);
   const gutterButton = useRef<HTMLButtonElement>(null);
   const handle = useRef<HTMLButtonElement>(null);
+  const foldButton = useRef<HTMLButtonElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   /** Around the block that is dragged, or whose menu is open. */
   const [held, setHeld] = useState<(DropLine & { height: number }) | null>(null);
@@ -227,7 +238,7 @@ export function RichEditor(props: RichEditorProps) {
 
   // Built once per mount: the node view and image resolver never change the schema.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const extensions = useMemo(() => [...createExtensions({ mdx: opened.mdx, codeBlockView, resolveImageSrc: props.resolveImageSrc, placeholder: props.compact ? "Empty document" : undefined }), OutsideChanges.configure({ readAgain: (doc) => reread.current(doc), onSettled: (...args) => onSettled.current(...args) }), NotePlaces, AuthorLines, Glow, References, ...(opened.mdx ? [Components] : []), MathDrawings.configure({ onEdit: (at) => latest.current.openPiece(at) }), Progress, StatusLabels, Find, SavingImages, SmartPaste.configure({ onFiles: (files) => latest.current.takeFiles(files) }), FocusMode.configure({ compact: props.compact }), LineSigns.configure({ compact: props.compact }), ...(props.compact ? [] : [BrokenLinks.configure({ missing: async (hrefs) => (await live.current.links?.missing(hrefs)) ?? new Set() })]), ImportLinks.configure({ onOpen: (path) => live.current.onOpenImport?.(path) })], []);
+  const extensions = useMemo(() => [...createExtensions({ mdx: opened.mdx, codeBlockView, resolveImageSrc: props.resolveImageSrc, placeholder: props.compact ? "Empty document" : undefined }), OutsideChanges.configure({ readAgain: (doc) => reread.current(doc), onSettled: (...args) => onSettled.current(...args) }), NotePlaces, ...(props.compact ? [] : [Folding]), AuthorLines, Glow, References, ...(opened.mdx ? [Components] : []), MathDrawings.configure({ onEdit: (at) => latest.current.openPiece(at) }), Progress, StatusLabels, Find, SavingImages, SmartPaste.configure({ onFiles: (files) => latest.current.takeFiles(files) }), FocusMode.configure({ compact: props.compact }), LineSigns.configure({ compact: props.compact }), ...(props.compact ? [] : [BrokenLinks.configure({ missing: async (hrefs) => (await live.current.links?.missing(hrefs)) ?? new Set() })]), ImportLinks.configure({ onOpen: (path) => live.current.onOpenImport?.(path) })], []);
 
   const itemsFor = (current: Menu) => (current.kind === "block" ? current.items : current.kind === "emoji" ? emojiItems(current) : filterCatalog(current.kind === "slash" ? current.query : "", recentBlocks(), opened.mdx && editor ? componentItems(editor.state.doc, props.tool) : []));
 
@@ -1020,6 +1031,18 @@ export function RichEditor(props: RichEditorProps) {
     };
   }, [editor]);
 
+  // The outline goes beside the text where there is room.
+  useEffect(() => {
+    if (!outline || !container.current || !bar.current || typeof ResizeObserver === "undefined") return;
+    // Over the text only when asked for, not because it was open the last time.
+    if (!asked.current && container.current.clientWidth < OUTLINE_BESIDE) return setOutline(false);
+    const measure = () => setRoom({ width: container.current?.clientWidth ?? 0, bar: bar.current?.offsetHeight ?? 0 });
+    const sizes = new ResizeObserver(measure);
+    sizes.observe(container.current);
+    sizes.observe(bar.current);
+    return () => sizes.disconnect();
+  }, [editor, outline]);
+
   const selection = useEditorState({
     editor,
     selector: ({ editor: e }) => {
@@ -1070,7 +1093,7 @@ export function RichEditor(props: RichEditorProps) {
   // leaves the surface. Hide it only when the pointer goes somewhere else.
   const leaveGutter = (to: EventTarget | null) => {
     if (drag.current.cancel) return;
-    if (to instanceof Node && [surface, gutterButton, handle, taskButton].some(({ current }) => current?.contains(to))) return;
+    if (to instanceof Node && [surface, gutterButton, handle, foldButton, taskButton].some(({ current }) => current?.contains(to))) return;
     gutterTracker.current?.leave();
     setGutter(null);
     setTask(null);
@@ -1095,6 +1118,13 @@ export function RichEditor(props: RichEditorProps) {
   const showLinkBubble = selection && selection.empty && selection.href && selection.focused && !menu && !prompt;
 
   const { compact = false } = props;
+  const fold = gutter && !compact ? isFolded(editor.state, gutter.block) : null;
+  const floating = room.width < OUTLINE_BESIDE;
+  const showOutline = (on: boolean) => {
+    asked.current = true;
+    setOutline(on);
+    keepOption(OUTLINE_KEY, on);
+  };
   return (
     <div ref={container} className="relative min-h-full" onKeyDown={findKeys} onDragEnter={overFiles} onDragOver={overFiles} onDrop={dropFiles}>
       <div ref={bar} className="sticky top-0 z-20 bg-background" hidden={unsafe || compact}>
@@ -1113,9 +1143,17 @@ export function RichEditor(props: RichEditorProps) {
             setMenu({ kind: "insert", at: null, anchor: { x: rect.left - box.left, y: rect.bottom - box.top + 4 } });
           }}
           onFind={() => openFind(false)}
+          outline={outline}
+          onOutline={() => showOutline(!outline)}
         />
         <FindBar editor={editor} finding={finding} onFinding={setFinding} />
       </div>
+
+      {outline && !unsafe && !compact ? (
+        <div className="bbmd-outline-place" style={{ top: room.bar }}>
+          <Outline editor={editor} floating={floating} top={room.bar} onClose={() => showOutline(false)} />
+        </div>
+      ) : null}
 
       {unsafe ? (
         <div role="alert" className="mx-auto mt-4 max-w-3xl rounded-md border border-destructive/40 px-12 py-2 text-sm">
@@ -1159,6 +1197,7 @@ export function RichEditor(props: RichEditorProps) {
       <div
         ref={surface}
         className={compact ? "relative px-4 pt-3" : "relative mx-auto max-w-3xl px-12 pt-6"}
+        style={outline && !floating && !compact ? { marginRight: `max(224px, calc((100% - 48rem) / 2))` } : undefined}
         onMouseLeave={(event) => leaveGutter(event.relatedTarget)}
         onMouseMove={(event) => {
           if (drag.current.cancel) return;
@@ -1204,6 +1243,24 @@ export function RichEditor(props: RichEditorProps) {
         onClick={openBlockMenu}
       >
         ⠿
+      </button>
+      <button
+        ref={foldButton}
+        type="button"
+        className="bbmd-gutter bbmd-fold"
+        hidden={fold === null || !!menu || !!held || unsafe}
+        aria-expanded={fold === null ? undefined : !fold}
+        onMouseLeave={(event) => leaveGutter(event.relatedTarget)}
+        style={gutter ? { top: gutter.top, left: gutter.left + 46 + editor.view.dom.offsetWidth - 20 } : undefined}
+        title={fold ? "Show this section" : "Fold this section"}
+        aria-label={fold ? "Show this section" : "Fold this section"}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => {
+          toggleFold(editor.view, gutter!.block);
+          setGutter({ ...gutter! });
+        }}
+      >
+        {fold ? "▸" : "▾"}
       </button>
       <div className="bbmd-held" hidden={!held} style={held ?? undefined} />
       <div className="bbmd-drop" hidden={!drop} style={drop ?? undefined} />

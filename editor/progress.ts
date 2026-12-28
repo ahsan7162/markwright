@@ -29,7 +29,7 @@ function countOf(block: PMNode) {
 
 /** A heading that is kept as its source gets no bar, but the section above it ends there. */
 const RAW_HEADING = /^\s*(?:(#{1,6})(?!\S)|<h([1-6])\b)/i;
-function levelOf(block: PMNode): number | null {
+export function levelOf(block: PMNode): number | null {
   if (block.type.name === "heading") return block.attrs.level;
   const raw = RAW_HEADING.exec(block.attrs.raw ?? "");
   return raw && (raw[1]?.length ?? Number(raw[2]));

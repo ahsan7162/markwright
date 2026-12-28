@@ -33,7 +33,7 @@ function setBlock(editor: Editor, value: string) {
   else chain.setHeading({ level: Number(value.slice(1)) as 1 | 2 | 3 | 4 | 5 | 6 }).run();
 }
 
-export function Toolbar(props: { editor: Editor; onLink(): void; onInsert(anchor: HTMLElement): void; onImage(anchor: HTMLElement): void; onFind(): void }) {
+export function Toolbar(props: { editor: Editor; onLink(): void; onInsert(anchor: HTMLElement): void; onImage(anchor: HTMLElement): void; onFind(): void; outline: boolean; onOutline(): void }) {
   const { editor } = props;
   const state = useEditorState({
     editor,
@@ -140,6 +140,7 @@ export function Toolbar(props: { editor: Editor; onLink(): void; onInsert(anchor
           >
             {state.words}
           </span>
+          {button("☰", "Outline: the headings of this file", props.outline, props.onOutline)}
           {button("#", "Show Markdown signs on the line you are in", state.lineSigns, () => toggleLineSigns(editor), "font-mono")}
           {button("◎", "Focus mode: fade all but the block you are in", state.focusMode, () => toggleFocusMode(editor))}
           {button("⌕ Find", "Find and replace (⌘F)", null, props.onFind)}

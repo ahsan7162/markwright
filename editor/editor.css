@@ -240,6 +240,20 @@
 .bbmd-tag-is-step { counter-increment: bbmd-step; }
 .bbmd-tag-is-step .bbmd-tag-glyph::before { content: counter(bbmd-step); }
 
+/* Folded sections (sections.ts), and the headings beside the text (Outline.tsx). */
+.bbmd-prose > .bbmd-hidden { display: none; }
+.bbmd-prose > .bbmd-folded { border-bottom: 1px dashed var(--muted-foreground); background: linear-gradient(90deg, transparent 60%, var(--muted)); border-radius: 4px 4px 0 0; }
+.bbmd-fold { font-size: 12px; }
+.bbmd-prose > :is(h1, h2, h3, h4, h5, h6) { scroll-margin-top: 7rem; }
+.bbmd-outline-place { position: sticky; height: 0; z-index: 15; }
+.bbmd-outline { position: absolute; right: 8px; top: 8px; width: 208px; overflow-y: auto; padding: 6px 4px; border-radius: 8px; }
+.bbmd-outline[data-floating] { border: 1px solid var(--border); background: var(--background); box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }
+.bbmd-outline > button { position: relative; display: block; width: 100%; padding: 3px 8px; border-radius: 4px; font-size: 12.5px; line-height: 1.4; text-align: left; color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bbmd-outline > button:hover { background: var(--muted); color: var(--foreground); }
+.bbmd-outline > button[aria-current] { color: var(--foreground); font-weight: 600; }
+.bbmd-outline > button[data-drop="before"] { box-shadow: inset 0 2px #388bfd; }
+.bbmd-outline > button[data-drop="after"] { box-shadow: inset 0 -2px #388bfd; }
+
 /* A field as high as its text. */
 .bbmd-grows { field-sizing: content; }
 

@@ -142,11 +142,22 @@ export function moveBlock(tr: Transaction, from: number, to: number): Transactio
   tr.insert(to, alone ? list.type.create(list.attrs, node) : node);
   const steps = tr.steps.length;
   deleteBlock(tr, tr.mapping.map(from));
-  const move: Move = { from, to: from + node.nodeSize, by: tr.mapping.slice(steps).map(to + (alone ? 1 : 0)) - from };
+  return moved(tr, selection, { from, to: from + node.nodeSize, by: tr.mapping.slice(steps).map(to + (alone ? 1 : 0)) - from });
+}
+
+function moved(tr: Transaction, selection: Selection, move: Move): Transaction {
   carry(tr, selection, move.from, move.to, move.by);
   moves.unshift({ before: tr.before, after: tr.doc, move });
   moves.length = Math.min(moves.length, MAX_MOVES);
   return tr.setMeta(MOVED, move);
+}
+
+/** Move the top-level blocks between `from` and `to` to `place`, before a heading or at the end, so no two lists come together. */
+export function moveRange(tr: Transaction, from: number, to: number, place: number): Transaction {
+  const { selection } = tr;
+  tr.insert(place, tr.doc.slice(from, to).content);
+  tr.delete(tr.mapping.map(from), tr.mapping.map(to, -1));
+  return moved(tr, selection, { from, to, by: place < from ? place - from : place - to });
 }
 
 /** Copy the block below itself. A caret in it goes to the copy, which is what the user edits next. */
