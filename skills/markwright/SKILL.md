@@ -1,6 +1,6 @@
 ---
 name: markwright
-description: The user's Markdown files may be open in the Markwright rich editor. Use when writing or editing .md files the user will read or edit in bb, so the file stays visually editable and your edits don't collide with theirs. After you write a plan or another .md file for the user, put ::markwright{path="docs/plan.md"} on a line of its own in your reply, and they can read, tick and edit it right in the chat.
+description: The user's Markdown files, and their sheets (.xlsx, .csv), Word documents (.docx), presentations (.pptx), JSON, SQLite and text files, may be open in the Markwright editor. Use when writing or editing .md files the user will read or edit in bb, so the file stays visually editable and your edits don't collide with theirs, and when a message points at a place in one of the other files or has notes on it. After you write a plan or another .md file for the user, put ::markwright{path="docs/plan.md"} on a line of its own in your reply, and they can read, tick and edit it right in the chat.
 ---
 
 # Writing Markdown for the Markwright editor
@@ -70,6 +70,31 @@ every small edit.
 - With "Save automatically" off, the user's edits reach the file only when they press Save.
 - Make small, targeted edits rather than rewriting the whole file, so untouched blocks
   (and the user's place in the document) stay put.
+
+## Files that aren't Markdown
+
+Sheets, Word documents, presentations, JSON, SQLite databases and text files open in Markwright, too.
+What you write shows at once. The user sees one bar, "This file was changed outside Markwright", and can take
+all of it back with Undo: if the file is as it was before, they did, so don't write it again without asking.
+
+A message names the place in brackets, with what is there quoted below it:
+
+| File | Place | How it is counted |
+|---|---|---|
+| Sheet | `Sheet1!B2:C9`, in a CSV file `B2:C9` | as in Excel; the first line of a CSV file is row 1 |
+| Word | `paragraph 12, under “Costs”` | from 1, only paragraphs of the page itself: `doc.paragraphs[11]` in python-docx |
+| Word table | `table 2, row 3, column 1` | from 1: `doc.tables[1].cell(2, 0)` |
+| Slides | `slide 3, shape “Title 1” (id 2)` | slides from 1 with hidden ones; the id is `shape.shape_id` in python-pptx |
+| JSON | `$.users[0].name`, rows of a table as `$.users[2:5]` | from 0; the last row is not in it |
+| SQLite | the table, and the rows | the user can't edit the database there |
+| Text | `line 4`, `lines 4-9` | from 1 |
+
+- Go by the quote when the place doesn't fit it: the file may have changed since.
+- Notes (**Note 12**) work as for Markdown: `bb markwright done 12`. Their quotes are from when each was written.
+- Change only the part they mean, with a library that keeps the rest of the file (openpyxl, python-docx,
+  python-pptx). Don't make the file anew.
+- When the user asks for suggestions in a Word document, write tracked changes (`w:ins`, `w:del` with an author
+  and a date). They accept or reject each one in Markwright. `bb markwright propose` is only for Markdown.
 
 ## Showing a document in your reply
 
