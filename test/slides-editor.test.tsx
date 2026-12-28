@@ -70,6 +70,14 @@ describe("a presentation", () => {
     fireEvent.keyDown(text, { key: "z", ctrlKey: true });
     expect(await saved()).toBe(RICH);
   });
+  it("opens the text of a shape with a double-click, which the browser says was on the stage", async () => {
+    const { view, stage } = await open();
+    const shape = stage().querySelector("[data-k]")!;
+    Object.assign(document, { elementFromPoint: () => shape });
+    fireEvent.doubleClick(stage());
+    expect(await view.findByRole("textbox", { name: /^Text of/ }, { timeout: 5000 })).toBeTruthy();
+    Object.assign(document, { elementFromPoint: () => null });
+  });
   it("adds, copies, hides and deletes slides from the list", async () => {
     const { list, slides, saved } = await open();
     fireEvent.keyDown(list, { key: "Enter" });
