@@ -77,3 +77,23 @@ it("finds its tools by name, those of a column's menu too", { timeout: 20_000 },
   fireEvent.change(await view.findByRole("combobox", { name: "Find a tool" }), { target: { value: "z to a" } });
   expect(view.getAllByRole("option")[0]!.textContent).toContain("Sort Z to A");
 });
+
+it("runs the statement with the caret, adds up what is chosen, and sorts the result", { timeout: 20_000 }, async () => {
+  const { view, grid } = await open();
+  await grid("a_people");
+  fireEvent.click(view.getByRole("button", { name: "SQL" }));
+  const field = (await view.findByLabelText("SQL", { selector: "textarea" })) as HTMLTextAreaElement;
+  const text = "SELECT 'other';\nSELECT id * 10 AS ten FROM orders;";
+  fireEvent.input(field, { target: { value: text } });
+  field.setSelectionRange(text.length - 5, text.length - 5);
+  fireEvent.keyDown(field, { key: "Enter", ctrlKey: true });
+  const result = await view.findByRole("grid", { name: "Result" }, { timeout: 8000 });
+  await within(result).findByText("10");
+  expect(view.getByText("Statement 2 of 2")).toBeTruthy();
+  fireEvent.keyDown(result, { key: "ArrowDown", shiftKey: true });
+  await view.findByText("Sum: 30");
+  fireEvent.keyDown(result, { key: "ArrowUp" });
+  fireEvent.contextMenu(result.querySelector("[data-at]") ?? result);
+  fireEvent.click(await view.findByRole("menuitem", { name: /Only rows without it/ }));
+  await waitFor(() => expect(within(view.getByRole("grid")).queryAllByText(/^(10|20)$/)).toHaveLength(1));
+});
