@@ -86,6 +86,7 @@ A message names the place in brackets, with what is there quoted below it:
 | Word table | `table 2, row 3, column 1` | from 1: `doc.tables[1].cell(2, 0)` |
 | Slides | `slide 3, shape “Title 1” (id 2)` | slides from 1 with hidden ones; the id is `shape.shape_id` in python-pptx |
 | JSON | `$.users[0].name`, rows of a table as `$.users[2:5]` | from 0; the last row is not in it |
+| JSON on each line (`.jsonl`) | `line 4, $.name` | lines from 1, then as JSON in that line |
 | SQLite | the table, and the rows | the user can't edit the database there |
 | Text | `line 4`, `lines 4-9` | from 1 |
 
