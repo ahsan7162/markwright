@@ -4,6 +4,7 @@ import { Tool } from "../../editor/Tool";
 import { Bar, Divider } from "../kit/bar";
 import { isSet } from "../kit/filter";
 import { Filters } from "../kit/Filters";
+import { useMoreTools } from "../kit/finder";
 import { oneCell, type Range } from "../kit/Grid";
 import { Drop, Menu, type At, type Entry } from "../kit/popup";
 import { Cells, type ColumnOf } from "./Cells";
@@ -80,6 +81,10 @@ export function Data({ ask, view, onView, info, tables, version, detail, onDetai
       { label: "Only rows without one", run: () => addFilter({ column: name, test: "is null", value: "" }) },
     ];
   };
+  useMoreTools(() => {
+    const column = range?.toColumn ?? 0;
+    return names[column] === undefined ? [] : [{ label: names[column], items: headMenu(column) }];
+  });
   const cellItems = (cell: Cell, column: number): Entry[] => {
     const name = names[column]!;
     const { link } = info?.columns.find((one) => one.name === name) ?? {};
