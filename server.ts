@@ -26,7 +26,7 @@ export default async function plugin(bb: BbPluginApi) {
       default: true,
     },
     ...Object.fromEntries(
-      KINDS.map(({ setting, label, files }) => [setting, { type: "boolean" as const, label: `Open ${/^[A-Z]{2}|Word|SQL/.test(label) ? label : label.toLowerCase()} in Markwright`, description: `${files}. Off: bb shows them itself, and nothing of Markwright's editor for them is loaded.`, default: true }]),
+      KINDS.map(({ setting, label, files }) => [setting, { type: "boolean" as const, label: `Open ${/^[A-Z]{2}|Word|SQL/.test(label) ? label : label.toLowerCase()} in Markwright`, description: `${files}. Off: bb shows them to read, and the code of Markwright's editor for them isn't loaded. To edit them in another editor, choose it under Settings → File openers.`, default: true }]),
     ),
   });
   const database = registerHistory(bb);
