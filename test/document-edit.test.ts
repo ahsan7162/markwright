@@ -118,6 +118,37 @@ describe("text", () => {
     const own = paragraph(save("case"), "PLAIN, BOLD");
     expect(own).not.toContain("<w:b/>");
   });
+  it("moves up and down, and all else stays as it was in the file", () => {
+    open();
+    const order = () => doc.view.state.doc.content.content.map((node) => node.textContent);
+    const before = order();
+    caretAfter("Plain");
+    const at = before.findIndex((text) => text.startsWith("Plain"));
+    does.moveBlocks(doc, 1);
+    does.moveBlocks(doc, 1);
+    const moved = [...before];
+    moved.splice(at + 2, 0, ...moved.splice(at, 1));
+    expect(order()).toEqual(moved);
+    expect(doc.view.state.selection.$from.parent.textContent).toBe(before[at]);
+    const text = save("moved");
+    expect(changed(text)).toEqual(["word/document.xml"]);
+    does.moveBlocks(doc, -1);
+    does.moveBlocks(doc, -1);
+    expect(writeDocument(doc.file, doc.view.state.doc, doc.first, new WeakMap())).toBe(RICH);
+  });
+  it("takes the look of other text, and changes the case of the word at the caret", () => {
+    open();
+    select("bold");
+    const look = does.copyLook(doc);
+    select("Plain");
+    does.brush(doc, look);
+    caretAfter("Pla");
+    const at = doc.view.state.selection.from;
+    does.cycleCase(doc);
+    does.cycleCase(doc);
+    expect(doc.view.state.selection.from).toBe(at);
+    expect(paragraph(save("look"), "PLAIN, bold")).toMatch(/<w:b\/>(?:(?!<w:t).)*<w:t[^>]*>PLAIN</);
+  });
   it("goes in where the caret is, over what is selected, and undo gives the file back", () => {
     open();
     select("a link", "a li");
