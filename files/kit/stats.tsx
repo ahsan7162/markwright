@@ -81,7 +81,7 @@ export function ColumnStats(props: { cells: () => Iterable<{ value: unknown; tex
         {fact("Different", all(stats.different))}
         {numbers ? [["Sum", numbers.sum], ["Average", numbers.mean], ["Median", numbers.median], ["Smallest", numbers.min], ["Largest", numbers.max]].map(([name, value]) => fact(name as string, props.show(value as number))) : null}
       </dl>
-      {numbers && numbers.count < filled ? <p>{all(filled - numbers.count)} of these are not numbers.</p> : null}
+      {numbers && numbers.count < filled ? <p>{filled - numbers.count === 1 ? "1 of these is not a number." : `${all(filled - numbers.count)} of these are not numbers.`}</p> : null}
       {numbers?.bars.length ? (
         <div className="bbmd-stats-bars" role="group" aria-label="How the numbers are spread">
           {numbers.bars.map((bar, i) => {
