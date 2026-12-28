@@ -2,6 +2,8 @@
 import { readFileSync } from "node:fs";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import type { Editor } from "@tiptap/core";
+import { undo } from "@tiptap/pm/history";
+import { TextSelection } from "@tiptap/pm/state";
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { toText } from "../files/document/text";
@@ -42,6 +44,24 @@ describe("a Word file", () => {
     expect(toText(disk.content)).toBe(toText(RICH).replace("Rich document", "My Rich document"));
     const [before, after] = [new OfficePackage(RICH), new OfficePackage(disk.content)];
     expect(before.paths().filter((path) => before.text(path) !== after.text(path))).toEqual(["word/document.xml"]);
+  });
+  it("begins a list from what is typed, and takes that back", async () => {
+    const { view } = await open(RICH);
+    const page = await view.findByRole("textbox", { name: "Document" });
+    const { view: own } = editorIn(page);
+    const type = (text: string) => act(() => {
+      for (const one of text) {
+        const { from, to } = own.state.selection;
+        if (!own.someProp("handleTextInput", (handle) => handle(own, from, to, one, () => own.state.tr.insertText(one)))) own.dispatch(own.state.tr.insertText(one));
+      }
+    });
+    act(() => void own.dispatch(own.state.tr.split(own.state.selection.from)));
+    act(() => void own.dispatch(own.state.tr.setSelection(TextSelection.near(own.state.doc.resolve(own.state.selection.from - 1), -1))));
+    const block = () => own.state.selection.$from.parent;
+    type("1. ");
+    expect([block().textContent, Boolean(block().attrs.num)]).toEqual(["", true]);
+    act(() => void undo(own.state, own.dispatch));
+    expect([block().textContent, Boolean(block().attrs.num)]).toEqual(["1. ", false]);
   });
   it("shows its comments and settles its changes", async () => {
     const { view } = await open(RICH);
