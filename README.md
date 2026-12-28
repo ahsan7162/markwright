@@ -109,6 +109,9 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
   what a form can't show. ⌘Z in a field takes back only what you typed there.
 - **Source view:** the file as it is, with colours and line numbers, and with **Side by side** how it looks. It opens files
   of any size.
+- **Since the last commit:** in a Git project, a line at the right edge marks each block that is new or changed since the
+  last commit, and a short red one where something was deleted. Point at the block and press ± to see what was there, and to
+  put it back. The ± in the toolbar turns the marks off.
 - **Outline:** ☰ shows the headings beside the text, with the one you are at. Click one to go there. Drag one, or press
   ⌥↑ or ⌥↓ on it, to move its whole section.
 - **Fold a section:** point at a heading and press ▾ at its right end. Only the view changes, and a section opens again

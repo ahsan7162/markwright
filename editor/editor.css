@@ -277,6 +277,15 @@
 .bbmd-source-tag { color: #2da44e; }
 .bbmd-source-preview { overflow: auto; min-width: 0; padding: 24px; border-left: 1px solid var(--border); }
 
+/* What changed since the last commit (committed.ts), on the right, as who changed it is on the left. */
+@property --bbmd-git { syntax: "*"; inherits: false; }
+.bbmd-git-new { --bbmd-git: 6px 0 0 var(--background), 9px 0 0 #3fb950; }
+.bbmd-git-changed { --bbmd-git: 6px 0 0 var(--background), 9px 0 0 #d29922; }
+.bbmd-git-new, .bbmd-git-changed { box-shadow: var(--bbmd-git); }
+.bbmd-prose > .bbmd-git-gone { background: linear-gradient(#f85149, #f85149) right bottom / 24px 2px no-repeat; }
+.bbmd-prose > .bbmd-git-gone-above { background: linear-gradient(#f85149, #f85149) right top / 24px 2px no-repeat; }
+.bbmd-git-button { font-size: 14px; }
+
 /* A field as high as its text. */
 .bbmd-grows { field-sizing: content; }
 
@@ -487,8 +496,8 @@
 
 /* Who changed a block last (authors.ts): one line for the user, two for others, so it doesn't take color to
    tell. A change that still waits has its own line there. */
-.bbmd-by-you { box-shadow: -4px 0 0 var(--bbmd-beside, var(--background)), -6px 0 0 #388bfd; }
-.bbmd-by-outside { box-shadow: -3px 0 0 var(--bbmd-beside, var(--background)), -4.5px 0 0 #3fb950, -6px 0 0 var(--bbmd-beside, var(--background)), -7.5px 0 0 #3fb950; }
+.bbmd-by-you { box-shadow: -4px 0 0 var(--bbmd-beside, var(--background)), -6px 0 0 #388bfd, var(--bbmd-git, 0 0 transparent); }
+.bbmd-by-outside { box-shadow: -3px 0 0 var(--bbmd-beside, var(--background)), -4.5px 0 0 #3fb950, -6px 0 0 var(--bbmd-beside, var(--background)), -7.5px 0 0 #3fb950, var(--bbmd-git, 0 0 transparent); }
 /* Closer, or it covers the dot of "1." */
 ol > li > .bbmd-by-you { box-shadow: -1px 0 0 var(--bbmd-beside, var(--background)), -3px 0 0 #388bfd; }
 ol > li > .bbmd-by-outside { box-shadow: -1px 0 0 var(--bbmd-beside, var(--background)), -2px 0 0 #3fb950, -3px 0 0 var(--bbmd-beside, var(--background)), -4px 0 0 #3fb950; }

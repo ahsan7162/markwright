@@ -1,3 +1,4 @@
+import { experimental_Diff as Diff } from "@get-bb/plugin-sdk/app";
 import { useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type PointerEvent as ReactPointerEvent } from "react";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import { isMacOS, type Editor } from "@tiptap/core";
@@ -9,11 +10,13 @@ import { adoptBaseline, createCodec, earlierThan, openDocument, readAgain, saveW
 import { quoteOf, type Quote } from "../fidelity/quote";
 import { createProver, type Prover } from "../fidelity/proof-client";
 import { DOCUMENT_TEMPLATES, fillTemplate, type DocumentTemplate } from "../templates/documents";
+import { patchOf } from "../opener/changes";
 import type { Writer } from "../opener/document-session";
 import type { NewNote, Note } from "../notes/store";
 import type { Suggestion } from "../suggestions/store";
 import { AuthorLines, clearAuthors, placeAuthors, readAuthors, type FileAuthors, type Known } from "./authors";
 import { blockMenu } from "./block-menu";
+import { commitChangeAt, CommitMarks, markCommitted, putBack, type CommitChange } from "./committed";
 import { blockOf, blockStep, duplicateBlock, isBlockStep, moveBlock, stepFrom } from "./blocks";
 import { filterCatalog, isGuess, markdownNodes, type CatalogItem } from "./catalog";
 import { BrokenLinks, type LinkIdea, type Links } from "./broken-links";
@@ -32,7 +35,7 @@ import { headingsOf, nameIn } from "./headings";
 import { hideEditable } from "./hide-editable";
 import { ImportLinks, showImports, type Imports } from "./imports";
 import { CaretHold } from "./hold-caret";
-import { anchorAt, CatalogMenu, detectTyped, LinkBubble, NoteForm, opensUp, SelectionBar, UrlPrompt, type Anchor } from "./menus";
+import { anchorAt, CatalogMenu, detectTyped, LinkBubble, NoteForm, opensUp, SelectionBar, UrlPrompt, type Anchor, floating } from "./menus";
 import { EXTERNAL, findSpot, isBroad, NotePlaces, placeNotes, placesOf, setPlaces, spotOf, WRITING } from "./notes";
 import { bringIn, CHOICES, clearAll, clearChanges, crossing, currentChange, dropSettled, goToChange, keepChanges, kindOf, markChanges, markClashes, markSuggestions, OutsideChanges, outsideChanges, readBlocksAgain, replaceDifference, stepGoingOn, waiting, withoutChanges, type Kind } from "./outside-changes";
 import { componentItems, type DocsTool } from "./component-catalog";
@@ -79,6 +82,8 @@ export interface RichEditorProps {
   links?: Links;
   /** What makes a site of this file. */
   tool?: DocsTool;
+  /** The file in the last commit. Null: there is none. */
+  committed?: string | null;
   /** Save pasted and dropped images. Without it they are left out. */
   onImages?: SaveImages;
   writer: MutableRefObject<Writer | null>;
@@ -145,6 +150,7 @@ const AUTHORS_MS = 300;
 
 const newReview = () => ({ id: -1, settled: new Set<number>(), unsaved: new Set<number>() });
 
+const NO_GIT_KEY = "markwright:no-git-marks";
 const OUTLINE_KEY = "markwright:outline";
 /** So wide, the outline is beside the text and not over it. */
 const OUTLINE_BESIDE = 900;
@@ -184,6 +190,12 @@ export function RichEditor(props: RichEditorProps) {
   /** Where the form for a new note is. */
   const [noting, setNoting] = useState<Anchor | null>(null);
   const [gutter, setGutter] = useState<GutterSpot | null>(null);
+  const committedTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const commit = useRef<{ text: string; baseline: Baseline; nodes: PMNode[] } | null>(null);
+  const gitMarks = useRef(!isKept(NO_GIT_KEY));
+  const gitButton = useRef<HTMLButtonElement>(null);
+  /** The change since the last commit whose old text is shown. */
+  const [committed, setCommitted] = useState<{ change: CommitChange; doc: PMNode; patch: string | null; anchor: Anchor } | null>(null);
   const [outline, setOutline] = useState(() => isKept(OUTLINE_KEY));
   const asked = useRef(false);
   /** How wide this is, and how high what covers its top. */
@@ -238,7 +250,7 @@ export function RichEditor(props: RichEditorProps) {
 
   // Built once per mount: the node view and image resolver never change the schema.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const extensions = useMemo(() => [...createExtensions({ mdx: opened.mdx, codeBlockView, resolveImageSrc: props.resolveImageSrc, placeholder: props.compact ? "Empty document" : undefined }), OutsideChanges.configure({ readAgain: (doc) => reread.current(doc), onSettled: (...args) => onSettled.current(...args) }), NotePlaces, ...(props.compact ? [] : [Folding]), AuthorLines, Glow, References, ...(opened.mdx ? [Components] : []), MathDrawings.configure({ onEdit: (at) => latest.current.openPiece(at) }), Progress, StatusLabels, Find, SavingImages, SmartPaste.configure({ onFiles: (files) => latest.current.takeFiles(files) }), FocusMode.configure({ compact: props.compact }), LineSigns.configure({ compact: props.compact }), ...(props.compact ? [] : [BrokenLinks.configure({ missing: async (hrefs) => (await live.current.links?.missing(hrefs)) ?? new Set() })]), ImportLinks.configure({ onOpen: (path) => live.current.onOpenImport?.(path) })], []);
+  const extensions = useMemo(() => [...createExtensions({ mdx: opened.mdx, codeBlockView, resolveImageSrc: props.resolveImageSrc, placeholder: props.compact ? "Empty document" : undefined }), OutsideChanges.configure({ readAgain: (doc) => reread.current(doc), onSettled: (...args) => onSettled.current(...args) }), NotePlaces, CommitMarks, ...(props.compact ? [] : [Folding]), AuthorLines, Glow, References, ...(opened.mdx ? [Components] : []), MathDrawings.configure({ onEdit: (at) => latest.current.openPiece(at) }), Progress, StatusLabels, Find, SavingImages, SmartPaste.configure({ onFiles: (files) => latest.current.takeFiles(files) }), FocusMode.configure({ compact: props.compact }), LineSigns.configure({ compact: props.compact }), ...(props.compact ? [] : [BrokenLinks.configure({ missing: async (hrefs) => (await live.current.links?.missing(hrefs)) ?? new Set() })]), ImportLinks.configure({ onOpen: (path) => live.current.onOpenImport?.(path) })], []);
 
   const itemsFor = (current: Menu) => (current.kind === "block" ? current.items : current.kind === "emoji" ? emojiItems(current) : filterCatalog(current.kind === "slash" ? current.query : "", recentBlocks(), opened.mdx && editor ? componentItems(editor.state.doc, props.tool) : []));
 
@@ -247,8 +259,8 @@ export function RichEditor(props: RichEditorProps) {
   // through `latest`.
   // Load the exact document the fidelity layer parsed, not a second parse by Tiptap.
   const content = useMemo(() => opened.doc.toJSON(), [opened]);
-  const latest = useRef({ openPiece, handleKeys, startLink, endName, openHref, setMenu, suggest, showAuthors, takeFiles });
-  latest.current = { openPiece, handleKeys, startLink, endName, openHref, setMenu, suggest, showAuthors, takeFiles };
+  const latest = useRef({ openPiece, handleKeys, startLink, endName, openHref, setMenu, suggest, showAuthors, showCommitted, takeFiles });
+  latest.current = { openPiece, handleKeys, startLink, endName, openHref, setMenu, suggest, showAuthors, showCommitted, takeFiles };
   const long = opened.doc.childCount >= LONG_BLOCKS;
   const caretHold = useRef<CaretHold | null>(null);
   const editorProps = useMemo<EditorProps>(
@@ -320,6 +332,8 @@ export function RichEditor(props: RichEditorProps) {
       if (fidelity.current) prover.current?.warm(updated.state.doc);
       updateTyped(updated, transaction);
       latest.current.showAuthors(updated, AUTHORS_MS);
+      latest.current.showCommitted(updated, AUTHORS_MS);
+      setCommitted(null);
     },
     // Each was settled, or edited away. Later, because the choice is noted after this.
     onTransaction: ({ editor: updated, transaction }) => {
@@ -400,6 +414,49 @@ export function RichEditor(props: RichEditorProps) {
     if (unsavedText.current) onSettled.current(there, true);
     // Until the file has what was accepted, a crash or Discard must not lose it.
     if (!outsideChanges(view.state).length && !review.current.unsaved.size) live.current.onSuggestion?.({ kind: "done", lost });
+  }
+
+  /** Beside each block, whether it is as in the last commit. */
+  function showCommitted(current: Editor, wait: number) {
+    clearTimeout(committedTimer.current);
+    const text = live.current.compact || !gitMarks.current ? null : (live.current.committed ?? null);
+    if (text === null) {
+      commit.current = null;
+      return markCommitted(current.view, null);
+    }
+    committedTimer.current = setTimeout(() => {
+      const own = fidelity.current;
+      if (!own || current.isDestroyed) return;
+      if (current.view.composing) return showCommitted(current, AUTHORS_MS);
+      if (commit.current?.text !== text) {
+        const opened = openDocument(text, own.codec, { previous: own.baseline });
+        commit.current = opened.ok ? { text, baseline: opened.baseline, nodes: opened.baseline.segments.flatMap(({ nodes }) => nodes) } : null;
+      }
+      markCommitted(current.view, commit.current?.nodes ?? null);
+    }, wait);
+  }
+
+  /** What was there in the last commit, and what is there now. */
+  function openCommitted(change: CommitChange) {
+    const own = fidelity.current;
+    const was = commit.current;
+    if (!editor || !gutter || !own || !was) return;
+    const source = (nodes: readonly PMNode[]) => (nodes.length ? `${own.codec.serialize([...nodes])}\n` : "");
+    const now: PMNode[] = [];
+    editor.state.doc.nodesBetween(change.from, change.to, (node, at) => (at >= change.from && at < change.to && now.push(node), false));
+    const [old, written] = [source(was.nodes.slice(...change.old)), source(now)];
+    setMenu(null);
+    setCommitted({ change, doc: editor.state.doc, patch: old === written ? null : patchOf(old, written, "block.md"), anchor: { x: gutter.left + 46, y: gutter.top + 28 } });
+  }
+
+  function putCommittedBack() {
+    const [own, was, open] = [fidelity.current, commit.current, committed];
+    setCommitted(null);
+    if (!editor || !own || !was || !open || editor.state.doc !== open.doc) return;
+    // So that it is written as it was in the commit.
+    own.baseline = { ...own.baseline, earlier: [...(own.baseline.earlier ?? []), was.baseline] };
+    editor.view.dispatch(putBack(blockStep(editor.state.tr), open.change, was.nodes));
+    editor.commands.focus(null, { scrollIntoView: false });
   }
 
   /** Beside each block, who changed it last. */
@@ -1087,13 +1144,19 @@ export function RichEditor(props: RichEditorProps) {
     return () => clearTimeout(authorsTimer.current);
   }, [editor, props.authors]);
 
+  useEffect(() => {
+    if (!editor) return;
+    latest.current.showCommitted(editor, 0);
+    return () => clearTimeout(committedTimer.current);
+  }, [editor, props.committed]);
+
   if (!editor) return null;
 
   // The "+" sits beside the text but outside the editor surface, so moving onto it
   // leaves the surface. Hide it only when the pointer goes somewhere else.
   const leaveGutter = (to: EventTarget | null) => {
     if (drag.current.cancel) return;
-    if (to instanceof Node && [surface, gutterButton, handle, foldButton, taskButton].some(({ current }) => current?.contains(to))) return;
+    if (to instanceof Node && [surface, gutterButton, handle, foldButton, gitButton, taskButton].some(({ current }) => current?.contains(to))) return;
     gutterTracker.current?.leave();
     setGutter(null);
     setTask(null);
@@ -1118,8 +1181,9 @@ export function RichEditor(props: RichEditorProps) {
   const showLinkBubble = selection && selection.empty && selection.href && selection.focused && !menu && !prompt;
 
   const { compact = false } = props;
+  const gitChange = gutter && !compact && editor.isEditable ? commitChangeAt(editor.state, gutter.block) : null;
   const fold = gutter && !compact ? isFolded(editor.state, gutter.block) : null;
-  const floating = room.width < OUTLINE_BESIDE;
+  const outlineFloats = room.width < OUTLINE_BESIDE;
   const showOutline = (on: boolean) => {
     asked.current = true;
     setOutline(on);
@@ -1144,6 +1208,13 @@ export function RichEditor(props: RichEditorProps) {
           }}
           onFind={() => openFind(false)}
           outline={outline}
+          git={props.committed == null ? null : gitMarks.current}
+          onGit={() => {
+            gitMarks.current = !gitMarks.current;
+            keepOption(NO_GIT_KEY, !gitMarks.current);
+            setCommitted(null);
+            showCommitted(editor, 0);
+          }}
           onOutline={() => showOutline(!outline)}
         />
         <FindBar editor={editor} finding={finding} onFinding={setFinding} />
@@ -1151,7 +1222,7 @@ export function RichEditor(props: RichEditorProps) {
 
       {outline && !unsafe && !compact ? (
         <div className="bbmd-outline-place" style={{ top: room.bar }}>
-          <Outline editor={editor} floating={floating} top={room.bar} onClose={() => showOutline(false)} />
+          <Outline editor={editor} floating={outlineFloats} top={room.bar} onClose={() => showOutline(false)} />
         </div>
       ) : null}
 
@@ -1197,7 +1268,7 @@ export function RichEditor(props: RichEditorProps) {
       <div
         ref={surface}
         className={compact ? "relative px-4 pt-3" : "relative mx-auto max-w-3xl px-12 pt-6"}
-        style={outline && !floating && !compact ? { marginRight: `max(224px, calc((100% - 48rem) / 2))` } : undefined}
+        style={outline && !outlineFloats && !compact ? { marginRight: `max(224px, calc((100% - 48rem) / 2))` } : undefined}
         onMouseLeave={(event) => leaveGutter(event.relatedTarget)}
         onMouseMove={(event) => {
           if (drag.current.cancel) return;
@@ -1261,6 +1332,21 @@ export function RichEditor(props: RichEditorProps) {
         }}
       >
         {fold ? "▸" : "▾"}
+      </button>
+      <button
+        ref={gitButton}
+        type="button"
+        className="bbmd-gutter bbmd-git-button"
+        hidden={!gitChange || !!menu || !!held || unsafe}
+        onMouseLeave={(event) => leaveGutter(event.relatedTarget)}
+        style={gutter ? { top: gutter.top + (task ? 26 : 0), left: gutter.left + 46 + editor.view.dom.offsetWidth + 8 } : undefined}
+        title={gitChange?.from === gitChange?.to ? "Something was here in the last commit. See it" : "Changed since the last commit. See what was here"}
+        aria-label="See what was here in the last commit"
+        aria-haspopup="dialog"
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => gitChange && openCommitted(gitChange)}
+      >
+        ±
       </button>
       <div className="bbmd-held" hidden={!held} style={held ?? undefined} />
       <div className="bbmd-drop" hidden={!drop} style={drop ?? undefined} />
@@ -1337,6 +1423,20 @@ export function RichEditor(props: RichEditorProps) {
       })() : null}
 
       {piece ? <PieceForm key={piece.form.title} anchor={piece.anchor} form={piece.form} onApply={applyPiece} onOpen={piece.form.href ? () => openHref(piece.form.href!) : undefined} onClose={closePiece} /> : null}
+
+      {committed ? (
+        <div role="dialog" aria-label="Since the last commit" className="bbmd-menu bbmd-git-box" style={{ ...floating(committed.anchor), left: 8, right: 8, width: "auto" }} onKeyDown={(event) => event.key === "Escape" && setCommitted(null)}>
+          <div className="max-h-[40vh] overflow-auto">{committed.patch ? <Diff patch={committed.patch} path="block.md" /> : <p className="px-2 text-xs text-muted-foreground">Only its place changed.</p>}</div>
+          <div className="flex justify-end gap-1 px-1 pt-1">
+            <button type="button" autoFocus className="rounded px-2 py-0.5 text-sm hover:bg-state-hover" onClick={() => setCommitted(null)}>
+              Close
+            </button>
+            <button type="button" className="rounded border border-border px-2 py-0.5 text-sm hover:bg-state-hover" onClick={putCommittedBack}>
+              {committed.change.old[0] === committed.change.old[1] ? "Remove this" : "Put this back"}
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {noting ? <NoteForm anchor={noting} onSubmit={addNote} onClose={closeNote} /> : null}
 
