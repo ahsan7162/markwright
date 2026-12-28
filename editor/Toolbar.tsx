@@ -3,10 +3,11 @@ import { useEditorState } from "@tiptap/react";
 import { useEffect, useRef, useState } from "react";
 import { glowAdded } from "./glow";
 import { isFocusMode, toggleFocusMode } from "./focus-mode";
-import { Icon, type IconName } from "./icons";
+import { Icon } from "./icons";
 import { hasLineSigns, toggleLineSigns } from "./line-signs";
 import { alignColumns, columnAlign, sortRows } from "./table-tools";
-import { Tips, wordsAndKeys } from "./Tips";
+import { Tips } from "./Tips";
+import { Tool } from "./Tool";
 import { wordCount } from "./words";
 
 const BLOCK_TYPES = [
@@ -31,27 +32,6 @@ function setBlock(editor: Editor, value: string) {
   if (value === "paragraph") chain.setParagraph().run();
   else if (value === "codeBlock") chain.setCodeBlock().run();
   else chain.setHeading({ level: Number(value.slice(1)) as 1 | 2 | 3 | 4 | 5 | 6 }).run();
-}
-
-function Tool(props: { icon: IconName; title: string; /** Null: it isn't on or off. */ active?: boolean | null; run(): void; disabled?: boolean; danger?: boolean; /** Its name in the More menu. In the bar only its picture shows. */ label?: string }) {
-  const { title, label } = props;
-  const keys = wordsAndKeys(title)[1];
-  return (
-    <button
-      type="button"
-      data-tip={title}
-      aria-label={title}
-      aria-pressed={props.active ?? undefined}
-      disabled={props.disabled}
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={props.run}
-      className={`bbmd-tool bbmd-square ${props.danger ? "bbmd-danger" : ""}`}
-    >
-      <Icon name={props.icon} />
-      {label ? <span className="bbmd-more-word">{label}</span> : null}
-      {label && keys ? <small className="bbmd-more-word">{keys}</small> : null}
-    </button>
-  );
 }
 
 const divider = <span aria-hidden className="bbmd-divider" />;
