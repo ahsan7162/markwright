@@ -6,7 +6,7 @@ import type { EditorProps, FileEditor } from "../editor";
 import { merging } from "../kit/merge";
 import { readDoc } from "./doc";
 import { isBranch, type Edit } from "./edit";
-import { find, stepsOf, jsonPath } from "./path";
+import { atPlace, placeText, stepsOf } from "./path";
 import { Source } from "./Source";
 import { nodeAt, useJson } from "./state";
 import { hasTable, Table } from "./Table";
@@ -20,6 +20,7 @@ export const views: FileEditor["views"] = (path, content) => {
   const doc = readDoc(content, path);
   const tree = { value: "tree", label: "Tree" };
   const source = { value: "source", label: "Source" };
+  if (doc.lines && hasTable(doc.root)) return [{ value: "table", label: "Table" }, tree, source];
   if (doc.broken) return [source, tree];
   return hasTable(doc.root) ? [tree, { value: "table", label: "Table" }, source] : [tree, source];
 };
@@ -111,9 +112,7 @@ export function Editor({ text, file, writer, onDirty, view, onView, onChat, onNo
       },
       goTo: (where) => {
         if (inner.current) return inner.current.goTo?.(where) ?? false;
-        const { root } = json.now.current.doc;
-        // Rows of a table are written as `[2:5]`, or with words after the path: the first one, or the list.
-        const node = root && find(root, where.replace(/, \d+ rows.*$/, "").replace(/\[(\d+)[:,][^\]]*\]/, "[$1]"))?.[0];
+        const node = atPlace(json.now.current.doc, where);
         if (!node) return false;
         const open = new Set(json.now.current.open);
         for (let up = node.parent; up; up = up.parent) if (isBranch(up)) open.add(up.offset);
@@ -142,7 +141,7 @@ export function Editor({ text, file, writer, onDirty, view, onView, onChat, onNo
     return (
       <div className="bbmd-json-none">
         <p>{doc.broken ? "Nothing in this file could be read as JSON." : "This file is empty."}</p>
-        {doc.broken ? <button type="button" className="bbmd-tool bbmd-lined" onClick={() => onView("source")}>See the source</button> : (
+        {doc.broken || doc.lines ? <button type="button" className="bbmd-tool bbmd-lined" onClick={() => onView("source")}>See the source</button> : (
           <div>
             {(["{}", "[]"] as const).map((source) => <button key={source} type="button" className="bbmd-tool bbmd-lined" onClick={() => apply({ splices: [{ at: doc.text.startsWith("\uFEFF") ? 1 : 0, remove: 0, insert: source }] })}>{source === "{}" ? "Start with an object" : "Start with a list"}</button>)}
           </div>
@@ -150,23 +149,25 @@ export function Editor({ text, file, writer, onDirty, view, onView, onChat, onNo
       </div>
     );
   }
-  const broken = doc.broken;
+  const broken = doc.broken || !!doc.lines;
+  const foot = doc.lines ? <button type="button" title="Each line is a value of its own. They can be changed as text" onClick={() => onView("source")}>Edit in Source</button> : null;
   return (
     <div className="bbmd-pane">
       {doc.broken ? (
         <div role="alert" className="bbmd-json-problems" data-broken="">
-          <ul><li><span>This file has {plural(doc.problems.length, "error")}, so it can only be looked at here. What could be read is shown.</span><button type="button" className="bbmd-tool" onClick={() => onView("source")}>See the source</button></li></ul>
+          <ul><li><span>{doc.lines ? `${plural(doc.problems.length, "line")} can’t be read as JSON, and ${doc.problems.length === 1 ? "isn’t" : "aren’t"} shown here.` : `This file has ${plural(doc.problems.length, "error")}, so it can only be looked at here. What could be read is shown.`}</span><button type="button" className="bbmd-tool" onClick={() => onView("source")}>See the source</button></li></ul>
         </div>
       ) : null}
       {shown === "table" ? (
-        <Table json={json} readOnly={broken} onChat={onChat} onNotice={onNotice} finding={finding} step={step} onTree={(value) => { json.set({ at: value.offset, ...(isBranch(value) ? { open: new Set([...json.now.current.open, value.offset]) } : {}) }); onView("tree"); }} />
+        <Table json={json} readOnly={broken} foot={foot} onChat={onChat} onNotice={onNotice} finding={finding} step={step} onTree={(value) => { json.set({ at: value.offset, ...(isBranch(value) ? { open: new Set([...json.now.current.open, value.offset]) } : {}) }); onView("tree"); }} />
       ) : (
         <>
           <Tree json={json} readOnly={broken} onChat={onChat} onNotice={onNotice} finding={finding} step={step} onTable={offersTable ? (list) => { json.set({ at: list.offset }); onView("table"); } : null} />
           <footer className="bbmd-status-bar">
-            <span className="bbmd-json-where">{selected ? jsonPath(stepsOf(selected)) : ""}</span>
+            <span className="bbmd-json-where">{selected ? placeText(doc, stepsOf(selected)) : ""}</span>
             <span className="flex-1" />
             {selected ? <span>{typeName(selected.type)}{isBranch(selected) ? `, ${plural(selected.children!.length, selected.type === "object" ? "key" : "item")}` : selected.type === "string" ? `, ${plural(selected.value.length, "letter")}` : ""}</span> : null}
+            {foot}
             <span>{sizeText(size)}</span>
           </footer>
         </>
