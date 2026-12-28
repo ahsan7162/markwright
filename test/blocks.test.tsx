@@ -1,15 +1,16 @@
-// The handle beside a block: what moving, copying, deleting and turning a block writes to the
-// file, what goes along with it, and the handle itself with its mouse and keys.
+// The handle beside a block, and the keys that do the same: what moving, copying, deleting and turning
+// a block writes to the file, what goes along with it, and the handle itself with its mouse and keys.
 import { readdirSync, readFileSync } from "node:fs";
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import { Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import { EditorState, TextSelection, type Transaction } from "@tiptap/pm/state";
+import { EditorState, NodeSelection, type Transaction } from "@tiptap/pm/state";
+import { CellSelection } from "@tiptap/pm/tables";
 import type { EditorView } from "@tiptap/pm/view";
 import { createRef, type MutableRefObject } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { blockMenu, turnInto, turnsInto } from "../editor/block-menu";
-import { blockAt, deleteBlock, duplicateBlock, isList, moveBlock, neighborAt, placeBeside } from "../editor/blocks";
+import { blockAt, deleteBlock, duplicateBlock, isList, moveBlock, neighborAt, placeBeside, stepFrom } from "../editor/blocks";
 import { createExtensions } from "../editor/extensions";
 import { placesOf, setPlaces } from "../editor/notes";
 import { RichEditor } from "../editor/RichEditor";
@@ -71,6 +72,7 @@ describe("moving, copying and deleting a block", () => {
     expect(move(tasks, "a", "below", "Done")).toBe("- [x] b\n\n## Done\n\n- [ ] a\n  - [ ] a1\n  - [ ] a2\n- [x] c\n");
     expect(move("* a\n* b\n\ntext\n", "a", "below", "text")).toBe("* b\n\ntext\n\n* a\n");
     expect(move("* a\n* b\n\n+ c\n", "a", "below", "c")).toBe("* b\n\n+ c\n+ a\n");
+    expect(move("- a\n\ntext\n\n1. b\n", "a", "below", "text")).toBe("text\n\n- a\n\n1. b\n"); // it stays a bullet
   });
 
   it("joins two lists that nothing is between any more", () => {
@@ -193,6 +195,96 @@ describe("turning a block into another kind", () => {
     for (const text of ["> [!NOTE]\n> Here\n", "| Here |\n|---|\n", "```mermaid\nHere\n```\n"]) expect(offers(text)).toBe("");
     expect(offers("---\n\n<p>x</p>\n", 0) + offers("---\n\n<p>x</p>\n", 1)).toBe("");
     expect(blockMenu(openText("- Here\n").doc, 1).map(({ group, id }) => `${group}: ${id}`)).toEqual(["Block: duplicate", "Block: delete", "Turn into: text", "Turn into: h1", "Turn into: h2", "Turn into: h3", "Turn into: code", "Turn the list into: numbered", "Turn the list into: checklist"]);
+  });
+});
+
+describe("one step up or down", () => {
+  /** The file after each press, until nothing happens. */
+  const steps = (text: string, block: string | number, down: boolean) => {
+    const files: string[] = [];
+    const { doc, baseline } = openText(text);
+    let from = find(doc, block);
+    let state = EditorState.create({ doc });
+    for (let to = stepFrom(doc, from, down); to !== null; to = stepFrom(state.doc, from, down)) {
+      const node = state.doc.nodeAt(from);
+      const tr = moveBlock(state.tr, from, to);
+      tr.doc.check();
+      from += tr.getMeta("bbmdMoved").by;
+      expect(tr.doc.nodeAt(from)).toBe(node);
+      state = state.apply(tr);
+      const saved = saveWithProof(state.doc, baseline, codec);
+      expect(saved.proven).toBe(true);
+      files.push(saved.text);
+      if (files.length > 500) throw new Error("no end");
+    }
+    return files;
+  };
+
+  it("goes past the block beside it, and stops at the end", () => {
+    expect(steps("one\n\n| a |\n|---|\n\n---\n", "one", true)).toEqual(["| a |\n|---|\n\none\n\n---\n", "| a |\n|---|\n\n---\n\none\n"]);
+    expect(steps("one\n\n- a\n- b\n\ntwo\n", "two", false)).toEqual(["one\n\ntwo\n\n- a\n- b\n", "two\n\none\n\n- a\n- b\n"]);
+    for (const text of ["x\n\none\n", "x\n\n- one\n", "x\n\n| one |\n|---|\n", "x\n\n```\none\n```\n"]) expect(steps(text, "one", true)).toEqual([]);
+  });
+
+  it("takes an item through its list, out of it, and into the next", () => {
+    const tasks = "- [ ] a\n  - [ ] a1\n- [x] b\n\n## Done\n\n- [x] c\n";
+    expect(steps(tasks, "a1", true)).toEqual([
+      "- [ ] a\n- [ ] a1\n- [x] b\n\n## Done\n\n- [x] c\n",
+      "- [ ] a\n- [x] b\n- [ ] a1\n\n## Done\n\n- [x] c\n",
+      "- [ ] a\n- [x] b\n\n## Done\n\n- [ ] a1\n- [x] c\n",
+      "- [ ] a\n- [x] b\n\n## Done\n\n- [x] c\n- [ ] a1\n",
+    ]);
+    // Past the items inside another one, not in between.
+    expect(steps(tasks, "b", false)).toEqual(["- [x] b\n- [ ] a\n  - [ ] a1\n\n## Done\n\n- [x] c\n"]);
+    expect(steps("text\n\n- a\n- b\n", "a", false)).toEqual(["- a\n\ntext\n\n- b\n"]);
+    expect(steps("- a\n\n* b\n* c\n", "a", true)).toEqual(["* a\n* b\n* c\n", "* b\n* a\n* c\n", "* b\n* c\n* a\n"]);
+    expect(steps("- a\n- b\n\n* c\n", "c", false)[0]).toBe("- a\n- b\n- c\n");
+  });
+
+  it("keeps the kind of an item", () => {
+    expect(steps("1. a\n   - Why\n2. b\n", "Why", true)).toEqual([]);
+    expect(steps("- [ ] a\n  - Files\n  - Check\n- [ ] b\n", "Files", true)).toEqual(["- [ ] a\n  - Check\n  - Files\n- [ ] b\n"]);
+    expect(steps("- a\n  - [ ] t\n    - deep\n- b\n", "deep", true)[0]).toBe("- a\n  - [ ] t\n- deep\n- b\n");
+    expect(steps("- a\n\n1. b\n", "a", true)).toEqual(["1. b\n\n- a\n"]);
+  });
+
+  it("comes to an end in real files, down and up", { timeout: 60_000 }, () => {
+    const root = `${process.cwd()}/node_modules/`;
+    const every = Number(process.env.EVERY ?? 16);
+    const files = readdirSync(root).filter((name) => !/^[.@]/.test(name)).flatMap((name) => readdirSync(root + name).filter((file) => /^readme\.md$/i.test(file)).map((file) => `${name}/${file}`)).sort().filter((_, i) => i % every === 0);
+    let pressed = 0;
+    /** Saved, or not to be written: lists side by side, one kept as source, would be one, also with an empty paragraph between them. And an item takes in indented HTML below it. */
+    const safe = (doc: PMNode, from: number, baseline: Parameters<typeof saveWithProof>[1]) => {
+      const blocks = doc.children.filter((node) => node.type.name !== "paragraph" || node.content.size);
+      const at = blocks.indexOf(doc.child(doc.resolve(from).index(0)));
+      const raw = (node: PMNode | null | undefined) => !!node?.type.name.startsWith("raw");
+      return saveWithProof(doc, baseline, codec).proven || [at - 1, at + 1].some((i) => raw(blocks[i]) || (raw(blocks[at]) && isList(blocks[i])));
+    };
+    for (const name of files) {
+      const text = readFileSync(root + name, "utf8");
+      const opened = openDocument(text, codec);
+      if (!opened.ok || text.length > 12_000) continue;
+      const lists: number[] = [];
+      opened.doc.descendants((node, pos, parent) => void (isList(parent) && lists.push(pos)));
+      for (const start of [find(opened.doc, opened.doc.childCount >> 1), lists[0], lists.at(-1)]) {
+        if (start === undefined) continue;
+        let [from, state] = [start, EditorState.create({ doc: opened.doc })];
+        for (const down of [true, false]) {
+          let count = 0;
+          for (let to = stepFrom(state.doc, from, down); to !== null; to = stepFrom(state.doc, from, down)) {
+            const tr = moveBlock(state.tr, from, to);
+            tr.doc.check();
+            from += tr.getMeta("bbmdMoved").by;
+            state = state.apply(tr);
+            pressed += 1;
+            if ((count += 1) > opened.doc.nodeSize) throw new Error(`${name}: no end`);
+            if (count % 7 === 1 && !safe(state.doc, from, opened.baseline)) throw new Error(`${name}: not proven`);
+          }
+          expect([name, safe(state.doc, from, opened.baseline)]).toEqual([name, true]);
+        }
+      }
+    }
+    expect(pressed).toBeGreaterThan(300);
   });
 });
 
@@ -394,6 +486,104 @@ describe("the handle", () => {
     fireEvent.click(handle);
     fireEvent.keyDown(s.editor.view.dom, { key: "Escape" });
     expect((await s.point(6)).style.top).toBe(`${6 * ROW}px`);
+  });
+});
+
+describe("the keys", () => {
+  const keys = (s: Awaited<ReturnType<typeof mount>>) => ({
+    press: (key: string, how: object = { altKey: true }) => act(() => void fireEvent.keyDown(s.editor.view.dom, { key, ...how })),
+    caret: (words: string) => act(() => void s.editor.commands.setTextSelection(after(s.editor.state.doc, words))),
+  });
+
+  it("move the block with the caret, a step of ⌘Z each", async () => {
+    const s = await mount(FILE);
+    const { press, caret } = keys(s);
+    caret("Fir");
+    press("ArrowDown");
+    press("ArrowDown");
+    const moved = "# Plan\n\n---\n\n- [ ] a\n  - [ ] a1\n- [ ] b\n\nFirst.\n\nLast.\n";
+    expect(await s.text()).toBe(moved);
+    act(() => void s.editor.commands.insertContent("X"));
+    expect(await s.text()).toBe(moved.replace("First", "FirXst"));
+    act(() => void s.editor.commands.undo());
+    act(() => void s.editor.commands.undo());
+    expect(await s.text()).toBe("# Plan\n\n---\n\nFirst.\n\n- [ ] a\n  - [ ] a1\n- [ ] b\n\nLast.\n");
+    act(() => void s.editor.commands.undo());
+    expect(await s.text()).toBe(FILE);
+    press("ArrowUp");
+    expect((await s.text()).startsWith("First.\n\n# Plan\n")).toBe(true);
+  });
+
+  it("copy the block, and go to the copy", async () => {
+    const s = await mount(FILE);
+    const { press, caret } = keys(s);
+    caret("a1");
+    press("d", { ctrlKey: true });
+    act(() => void s.editor.commands.insertContent("X"));
+    const copied = FILE.replace("  - [ ] a1\n", "  - [ ] a1\n  - [ ] a1\n");
+    expect(await s.text()).toBe(copied.replace("a1\n- [ ] b", "a1X\n- [ ] b"));
+    act(() => void s.editor.commands.undo()); // only what was typed, however soon that was
+    expect(await s.text()).toBe(copied);
+    act(() => void s.editor.commands.undo());
+    vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+    press("d", { ctrlKey: true }); // deletes the next character there
+    press("d", { metaKey: true, shiftKey: true });
+    expect(await s.text()).toBe(FILE);
+    press("d", { metaKey: true });
+    expect(await s.text()).toBe(FILE.replace("  - [ ] a1\n", "  - [ ] a1\n  - [ ] a1\n"));
+    act(() => void s.editor.commands.undo());
+    caret("First");
+    fireEvent.click(await s.point(5)); // the open menu is that of another block
+    press("d", { metaKey: true });
+    expect([await s.text(), s.menu()]).toEqual([FILE.replace("- [ ] b\n", "- [ ] b\n- [ ] b\n"), null]);
+  });
+
+  it("stay with a divider or cells that are selected", async () => {
+    const s = await mount("| a | b |\n|---|---|\n\n---\n\none\n\ntwo\n\nthree\n");
+    const { press } = keys(s);
+    const { view } = s.editor;
+    act(() => view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, find(view.state.doc, 1)))));
+    press("ArrowDown");
+    press("ArrowDown");
+    expect(await s.text()).toBe("| a | b |\n|---|---|\n\none\n\ntwo\n\n---\n\nthree\n");
+    expect(view.state.selection).toBeInstanceOf(NodeSelection);
+    act(() => view.dispatch(view.state.tr.setSelection(CellSelection.create(view.state.doc, 2, 2 + view.state.doc.nodeAt(2)!.nodeSize))));
+    press("ArrowDown");
+    press("ArrowDown");
+    expect(await s.text()).toBe("one\n\ntwo\n\n| a | b |\n|---|---|\n\n---\n\nthree\n");
+    expect(view.state.selection).toBeInstanceOf(CellSelection);
+  });
+
+  it("do nothing at the end, for more than one block, with ⇧, or in a menu", async () => {
+    const s = await mount(FILE);
+    const { press, caret } = keys(s);
+    caret("Last");
+    const { from } = s.editor.state.selection;
+    press("ArrowDown");
+    expect(s.editor.state.selection.from).toBe(from);
+    press("ArrowUp", { altKey: true, shiftKey: true });
+    act(() => void s.editor.commands.setTextSelection({ from: 3, to: from }));
+    press("ArrowDown");
+    press("d", { ctrlKey: true });
+    expect(await s.text()).toBe(FILE);
+    caret("Last.");
+    act(() => void s.editor.commands.insertContent(" /"));
+    expect(s.view.getByRole("listbox", { name: "Insert block" })).toBeTruthy();
+    press("ArrowUp");
+    expect(await s.text()).toBe(FILE.replace("Last.", "Last. /"));
+  });
+
+  it("keep a note for as many steps as ⌘Z goes back", async () => {
+    const lines = Array.from({ length: 40 }, (_, i) => `Line ${i + 10}.`);
+    const s = await mount(`Mine.\n\n${lines.join("\n\n")}\n`);
+    const { press, caret } = keys(s);
+    act(() => setPlaces(s.editor.view, [{ id: 1, from: 1, to: 5 }]));
+    caret("Mine");
+    for (let i = 0; i < 40; i += 1) press("ArrowDown");
+    const noted = () => placesOf(s.editor.state).map((place) => s.editor.state.doc.textBetween(place.from, place.to));
+    expect([s.editor.state.doc.lastChild!.textContent, noted()]).toEqual(["Mine.", ["Mine"]]);
+    for (let i = 0; i < 40; i += 1) act(() => void s.editor.commands.undo());
+    expect([s.editor.state.doc.firstChild!.textContent, noted()]).toEqual(["Mine.", ["Mine"]]);
   });
 });
 

@@ -1,8 +1,8 @@
-// Blocks as the handle beside the text takes them: a top-level one, or one item of a list.
+// Blocks as the handle beside the text and the keys take them: a top-level one, or one item of a list.
 import { closeHistory, isHistoryTransaction } from "@tiptap/pm/history";
 import type { Node as PMNode, ResolvedPos } from "@tiptap/pm/model";
-import { TextSelection, type Transaction } from "@tiptap/pm/state";
-import type { Transform } from "@tiptap/pm/transform";
+import type { Selection, Transaction } from "@tiptap/pm/state";
+import { StepMap, type Transform } from "@tiptap/pm/transform";
 import { markerOf } from "../fidelity/style";
 
 interface Move {
@@ -13,7 +13,7 @@ interface Move {
 const MOVED = "bbmdMoved";
 /** The last moves, newest first. An undo doesn't say that it takes one back. */
 const moves: { before: PMNode; after: PMNode; move: Move }[] = [];
-const MAX_MOVES = 20;
+const MAX_MOVES = 100; // as many steps as ⌘Z goes back
 const known = new WeakMap<Transaction, Move | null>();
 /** The block that `tr` moves, also when it undoes that, or does it again. */
 function moveOf(tr: Transaction): Move | null {
@@ -36,7 +36,7 @@ export function movedBy(tr: Transform, from: number, to: number): number | null 
 }
 
 const STEP = "bbmdBlockStep";
-/** What the handle does is a step of its own for ⌘Z, which gets back the exact source of what it took away. */
+/** What the handle or a key does with a block is a step of its own for ⌘Z, which gets back the exact source of what it took away. */
 export const blockStep = (tr: Transaction) => closeHistory(tr).setMeta(STEP, true);
 export const isBlockStep = (tr: Transaction) => !!tr.getMeta(STEP);
 
@@ -70,6 +70,12 @@ export function blockAt($pos: ResolvedPos): number {
   return start;
 }
 
+/** Where the block starts that all of the selection is in. Null when it is in more than one. */
+export function blockOf({ $from, $to }: Selection): number | null {
+  const start = blockAt($from);
+  return $to.pos <= start + $from.doc.nodeAt(start)!.nodeSize ? start : null;
+}
+
 /** The block near this position that the one at `from` can go beside. For an item that is one of its kind, else a top-level block. */
 export function neighborAt($pos: ResolvedPos, from: number): number {
   const $from = $pos.doc.resolve(from);
@@ -90,14 +96,43 @@ export function placeBeside(doc: PMNode, from: number, near: number, below: bool
     // Right below an item's own line are the items inside it.
     if (below && !past && beside.childCount > 1 && takes(beside.child(1), node)) to = near + beside.child(0).nodeSize + 2;
   } else if (isList($from.parent)) {
+    // Into a list like its own there. In a numbered one, a bullet would be a number.
     const $to = doc.resolve(to);
-    if (takes($to.nodeBefore, node)) to -= 1;
-    else if (takes($to.nodeAfter, node)) to += 1;
+    if ($to.nodeBefore?.type === $from.parent.type) to -= 1;
+    else if ($to.nodeAfter?.type === $from.parent.type) to += 1;
   }
   return to === from || to === end ? null : to;
 }
 
-/** Move the block at `from` to a place of `placeBeside`. */
+/** Where the block at `from` goes, one step up or down: past the one beside it, or out of its list. Null when it can't. */
+export function stepFrom(doc: PMNode, from: number, down: boolean): number | null {
+  const $from = doc.resolve(from);
+  /** The block right above or below the one at `at`. */
+  const next = (at: number): number | null => {
+    const $edge = doc.resolve(down ? at + doc.nodeAt(at)!.nodeSize : at);
+    if (down) return $edge.nodeAfter && $edge.pos;
+    return $edge.nodeBefore && $edge.pos - $edge.nodeBefore.nodeSize;
+  };
+  let near = next(from);
+  if (near === null && $from.depth === 1) {
+    near = next($from.before());
+    const list = near === null ? null : doc.nodeAt(near);
+    if (list?.type === $from.parent.type) return down ? near! + 1 : near! + list.nodeSize - 1;
+  } else if (near === null && $from.depth > 1) {
+    // Beside the item it is in, if that is in a list like its own. A bullet inside a task stays there.
+    let depth = $from.depth - 2;
+    while (depth > 0 && $from.node(depth).type !== $from.parent.type) depth -= 2;
+    if (depth > 0) near = $from.before(depth + 1);
+  }
+  return near === null ? null : placeBeside(doc, from, near, down, true);
+}
+
+/** Take a selection that was in this part of the document along, `by` further. */
+function carry(tr: Transaction, selection: Selection, from: number, to: number, by: number) {
+  if (selection.from >= from && selection.to <= to) tr.setSelection(selection.map(tr.doc, StepMap.offset(by)));
+}
+
+/** Move the block at `from` to a place of `placeBeside` or `stepFrom`. */
 export function moveBlock(tr: Transaction, from: number, to: number): Transaction {
   const { selection } = tr;
   const $from = tr.doc.resolve(from);
@@ -108,13 +143,17 @@ export function moveBlock(tr: Transaction, from: number, to: number): Transactio
   const steps = tr.steps.length;
   deleteBlock(tr, tr.mapping.map(from));
   const move: Move = { from, to: from + node.nodeSize, by: tr.mapping.slice(steps).map(to + (alone ? 1 : 0)) - from };
-  if (selection instanceof TextSelection && selection.from > move.from && selection.to < move.to) tr.setSelection(TextSelection.create(tr.doc, selection.anchor + move.by, selection.head + move.by));
+  carry(tr, selection, move.from, move.to, move.by);
   moves.unshift({ before: tr.before, after: tr.doc, move });
   moves.length = Math.min(moves.length, MAX_MOVES);
   return tr.setMeta(MOVED, move);
 }
 
-export function duplicateBlock(tr: Transform, pos: number) {
+/** Copy the block below itself. A caret in it goes to the copy, which is what the user edits next. */
+export function duplicateBlock(tr: Transaction, pos: number): Transaction {
+  const { selection } = tr;
   const node = tr.doc.nodeAt(pos)!;
   tr.insert(pos + node.nodeSize, node);
+  carry(tr, selection, pos, pos + node.nodeSize, node.nodeSize);
+  return tr;
 }

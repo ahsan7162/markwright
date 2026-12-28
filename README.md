@@ -42,6 +42,10 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
   though an item can go into the list inside another item. The menu offers only what loses nothing, so
   tables, diagrams and callouts can only be duplicated or deleted. Turning one item into another kind
   of list turns the whole list.
+  - ⌥↑ and ⌥↓ move the block or item the cursor is in, one step at a time. At the end of its list an item
+    goes on to the next place, and into the next list if that is of the same kind
+  - ⌘D duplicates it, and the cursor goes to the copy (Alt+↑, Alt+↓ and Ctrl+D on Windows and Linux)
+  - One block at a time: with text selected in more than one, these keys do nothing
 - **Find and replace:** ⌘F while you are in the document, or **⌕ Find** in the toolbar. Enter goes to the next
   match, ⇧Enter to the one before, **Aa** minds upper and lower case. **▸** opens the replace field.
   Replaced words stay bold or linked, and one ⌘Z takes **Replace all** back. Raw HTML, reference

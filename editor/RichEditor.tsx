@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboa
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import { isMacOS, type Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import { isHistoryTransaction, undoDepth } from "@tiptap/pm/history";
+import { closeHistory, isHistoryTransaction, undoDepth } from "@tiptap/pm/history";
 import { NodeSelection, SelectionRange, type EditorState, type Selection, type Transaction } from "@tiptap/pm/state";
 import type { EditorProps } from "@tiptap/pm/view";
 import { adoptBaseline, createCodec, earlierThan, openDocument, readAgain, saveWithProof, saveWithRemoteProof, unprovenText, type Baseline, type Editable, type MarkdownCodec, type Saved } from "../fidelity/document";
@@ -14,7 +14,7 @@ import type { NewNote, Note } from "../notes/store";
 import type { Suggestion } from "../suggestions/store";
 import { AuthorLines, clearAuthors, placeAuthors, readAuthors, type FileAuthors, type Known } from "./authors";
 import { blockMenu } from "./block-menu";
-import { blockStep, isBlockStep, moveBlock } from "./blocks";
+import { blockOf, blockStep, duplicateBlock, isBlockStep, moveBlock, stepFrom } from "./blocks";
 import { filterCatalog, markdownNodes, type CatalogItem } from "./catalog";
 import { codeBlockView } from "./CodeBlockView";
 import { dragBlock, type DropLine } from "./drag-block";
@@ -277,6 +277,8 @@ export function RichEditor(props: RichEditorProps) {
       const own = fidelity.current;
       // So that the way back has the exact sources, too, once this is saved.
       if ((crossed || isBlockStep(transaction)) && own) own.baseline = { ...own.baseline, earlier: earlierThan(own.baseline, waiting(updated.state).length > 0) };
+      // What is typed right after it is a step of its own, too.
+      if (isBlockStep(transaction)) updated.view.dispatch(closeHistory(updated.state.tr));
       if (crossed && own) {
         // ⇧⌘Z can also lead back, when it does "Undo all" again.
         live.current.onOutsideUndone?.(crossed.undone && !transaction.getMeta("history$").redo);
@@ -459,6 +461,7 @@ export function RichEditor(props: RichEditorProps) {
         return true;
       }
     }
+    if (blockKeys(event)) return true;
     if (!editor || !mod) return false;
     const key = event.key.toLowerCase();
     if (key === "k") {
@@ -474,6 +477,31 @@ export function RichEditor(props: RichEditorProps) {
       return true;
     }
     return false;
+  }
+
+  /** ⌥↑ and ⌥↓ move the block the caret is in, ⌘D copies it. Nothing else happens where they can't. */
+  function blockKeys({ key, altKey, ctrlKey, metaKey, shiftKey }: KeyboardEvent): boolean {
+    const moves = altKey && !ctrlKey && !metaKey && (key === "ArrowUp" || key === "ArrowDown");
+    // On a Mac, Ctrl+D deletes the next character.
+    const copies = key.toLowerCase() === "d" && !altKey && (isMacOS() ? metaKey && !ctrlKey : ctrlKey && !metaKey);
+    if (!editor || shiftKey || (!moves && !copies)) return false;
+    const open = menuRef.current;
+    if (copies && open?.kind === "block") {
+      choose(open.items.find(({ id }) => id === "duplicate")!); // that of the menu, wherever the caret is
+      return true;
+    }
+    const { view, state } = editor;
+    const block = blockOf(state.selection);
+    if (block === null) return true;
+    const tr = blockStep(state.tr);
+    if (copies) duplicateBlock(tr, block);
+    else {
+      const to = stepFrom(state.doc, block, key === "ArrowDown");
+      if (to === null) return true;
+      moveBlock(tr, block, to);
+    }
+    view.dispatch(tr.scrollIntoView());
+    return true;
   }
 
   function openFind(replace: boolean) {
@@ -984,7 +1012,7 @@ export function RichEditor(props: RichEditorProps) {
         hidden={!gutter || !!menu || unsafe || compact}
         onMouseLeave={(event) => leaveGutter(event.relatedTarget)}
         style={gutter ? { top: gutter.top, left: gutter.left + 20 } : undefined}
-        title="Drag to move, click for more"
+        title={`Drag to move (${isMacOS() ? "⌥↑ ⌥↓" : "Alt+↑ Alt+↓"}), click for more`}
         aria-label="Move or change this block"
         aria-haspopup="listbox"
         onMouseDown={(event) => event.preventDefault()}

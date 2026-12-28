@@ -1,5 +1,5 @@
 // The menu of the handle beside a block: copy it, delete it, or turn it into another kind.
-import type { Editor } from "@tiptap/core";
+import { isMacOS, type Editor } from "@tiptap/core";
 import { NodeRange, type Node as PMNode } from "@tiptap/pm/model";
 import type { Transaction } from "@tiptap/pm/state";
 import { blockStep, deleteBlock, duplicateBlock, isList } from "./blocks";
@@ -58,7 +58,7 @@ export function blockMenu(doc: PMNode, pos: number): CatalogItem[] {
   const edit = (change: (tr: Transaction, pos: number) => void) => (editor: Editor) => editor.chain().focus().command(({ tr }) => (change(blockStep(tr), pos), true)).run();
   const inList = isList(doc.resolve(pos).parent);
   return [
-    { id: "duplicate", label: "Duplicate", glyph: "⧉", group: "Block", aliases: [], run: edit(duplicateBlock) },
+    { id: "duplicate", label: "Duplicate", hint: isMacOS() ? "⌘D" : "Ctrl+D", glyph: "⧉", group: "Block", aliases: [], run: edit(duplicateBlock) },
     { id: "delete", label: "Delete", glyph: "✕", group: "Block", aliases: [], run: edit(deleteBlock) },
     ...turnsInto(doc, pos)
       .map((id): CatalogItem => ({ ...CATALOG.find((item) => item.id === id)!, group: inList && LISTS.includes(id) ? "Turn the list into" : "Turn into", run: (editor) => turnInto(editor, pos, id) }))
