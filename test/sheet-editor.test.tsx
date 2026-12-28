@@ -1,0 +1,59 @@
+// The sheet window, from the first key to the saved file.
+import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
+import type { PluginFileOpenerProps } from "@get-bb/plugin-sdk/app";
+import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+const source: PluginFileOpenerProps["source"] = { kind: "workspace", environmentId: "env_1", threadId: null, projectId: null };
+beforeEach(() => {
+  // jsdom lays nothing out, and the grid draws only what is on the screen.
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(900);
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600);
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+async function open(first: string) {
+  const disk = { content: first, sha: 1 };
+  const read = async () => ({ content: disk.content, contentEncoding: "utf8" as const, sha256: `sha_${disk.sha}`, sizeBytes: 1, path: "a.csv" });
+  const write = vi.fn(async ({ content }: { content: string }) => {
+    disk.content = content;
+    disk.sha += 1;
+    return { outcome: "written" as const, sha256: `sha_${disk.sha}`, sizeBytes: 1 };
+  });
+  const app = await loadPluginApp(() => import("../app"));
+  const registration = app.fileOpeners.find(({ id }) => id === "files")!;
+  const sdk = { environments: { get: async () => ({ id: "env_1", hostId: "host_1", path: "/repo" }) }, files: { read, write } };
+  const view = renderSlot(registration, { path: "a.csv", source, Original: () => null, experimental_lineRange: null }, { sdk: sdk as never, settings: {} });
+  const field = await waitFor(() => view.container.querySelector<HTMLTextAreaElement>(".bbmd-sheet-input") ?? Promise.reject(new Error("no field yet")), { timeout: 5000 });
+  const cell = (name: string) => view.container.querySelector(`[aria-label="${name}"], [aria-label^="${name}:"]`)?.textContent;
+  const key = (key: string, more = {}) => act(async () => void fireEvent.keyDown(field, { key, ...more }));
+  const type = async (text: string) => {
+    await act(async () => void fireEvent.change(field, { target: { value: text } }));
+    await key("Enter");
+  };
+  return { view, disk, write, field, cell, key, type };
+}
+
+it("types, calculates, undoes and saves only what was changed", async () => {
+  const { disk, write, cell, key, type } = await open('name,"units"\r\npen,2\r\ncup,3\r\n');
+  expect([cell("A1"), cell("B2")]).toEqual(["name", "2"]);
+  await key("ArrowDown");
+  await key("ArrowRight");
+  await type("40");
+  expect(cell("B2")).toBe("40");
+  await key("ArrowDown");
+  await type("=SUM(B2:B3)");
+  expect(cell("B4")).toBe("43");
+  await key("z", { ctrlKey: true });
+  expect(cell("B4") ?? "").toBe("");
+  await key("z", { ctrlKey: true });
+  expect(cell("B2")).toBe("2");
+  await key("z", { ctrlKey: true, shiftKey: true });
+  await key("s", { ctrlKey: true });
+  await waitFor(() => expect(write).toHaveBeenCalled(), { timeout: 5000 });
+  expect(disk.content).toBe('name,"units"\r\npen,40\r\ncup,3\r\n');
+});
