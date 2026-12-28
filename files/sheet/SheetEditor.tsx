@@ -1,6 +1,7 @@
 // Sheets: Excel, CSV and TSV files. The book is a value that is never changed in place (model.ts), what people do with
 // it is in edit.ts, and this file is the window: the keys, the tools, and what is typed.
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ClipboardEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useBbNavigate } from "@get-bb/plugin-sdk/app";
 import { toast } from "sonner";
 import { Icon } from "../../editor/icons";
 import { Tool } from "../../editor/Tool";
@@ -108,6 +109,7 @@ export function Editor(props: EditorProps) {
 
 function SheetWindow(props: EditorProps & { text: string }) {
   const extension = extensionOf(props.file.absPath);
+  const navigate = useBbNavigate();
   const [, draw] = useReducer((count: number) => count + 1, 0);
   const [start] = useState((): State => {
     const doc = openDoc(props.text, extension);
@@ -1097,7 +1099,7 @@ function SheetWindow(props: EditorProps & { text: string }) {
 
   const link2 = (url: string) => {
     if (url.startsWith("#")) return void goTo(url.slice(1));
-    if (/^(https?:|mailto:)/i.test(url)) window.open(url, "_blank", "noopener,noreferrer");
+    if (/^(https?:|mailto:)/i.test(url)) navigate.openUrl(url);
     else toast.error("Only addresses with http, https or mailto can be opened from here.");
   };
   const choices = validation?.type === "list" && !validation.hideList && !typed && !locked;
