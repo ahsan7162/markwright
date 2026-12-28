@@ -154,10 +154,51 @@ export function overview(file: WordFile, doc: PMNode): { headings: Heading[]; wo
   return { headings, words, letters };
 }
 /** The heading a place is under. */
-export function headingAbove(file: WordFile, doc: PMNode, pos: number): string {
+function headingAbove(file: WordFile, doc: PMNode, pos: number): string {
   for (let index = doc.resolve(pos).index(0); index >= 0; index -= 1) {
     const node = doc.maybeChild(index);
     if (node?.isTextblock && node.textContent.trim() && file.styles.level(node.attrs.style) !== null) return node.textContent.trim();
   }
   return "";
+}
+
+/**
+ * Where a selection is, as an agent finds it: `paragraph 12, under “Costs”`, or `table 2, row 3, column 1`. Counted from 1,
+ * as python-docx does: `paragraphs` are those of the page itself, without the ones in tables, headers and content controls.
+ */
+export function placeOf(file: WordFile, doc: PMNode, from: number, to: number): string {
+  const [start, end] = [doc.resolve(from), doc.resolve(to)];
+  const countTo = (index: number, type: string) => {
+    let count = 0;
+    for (let i = 0; i <= index; i += 1) if (doc.child(i).type.name === type) count += 1;
+    return count;
+  };
+  const above = headingAbove(file, doc, from);
+  const under = above ? `under “${above}”` : "";
+  if (!start.depth || !end.depth) return under;
+  const [first, last] = [start.node(1), end.node(1)];
+  let place = "";
+  if (first === last && first.type.name === "table" && start.depth >= 3) {
+    // The column as Word counts it: a wide cell covers some.
+    let column = 1;
+    start.node(2).forEach((cell, _, i) => void (i < start.index(2) && (column += Number(cell.attrs.colspan) || 1)));
+    place = `table ${countTo(start.index(0), "table")}, row ${start.index(1) + 1}, column ${column}`;
+  } else if (first.type.name === "paragraph" && last.type.name === "paragraph") {
+    // Up to the start of a paragraph is not in it.
+    const [a, b] = [countTo(start.index(0), "paragraph"), countTo(end.index(0), "paragraph") - (to > from && end.parentOffset === 0 && start.index(0) !== end.index(0) ? 1 : 0)];
+    place = a === b ? `paragraph ${a}` : `paragraphs ${a}-${b}`;
+  } else if (first.type.name === "header" || first.type.name === "footer") return `the ${first.type.name}`;
+  return [place, under].filter(Boolean).join(", ");
+}
+/** Where such a place starts. */
+export function findPlace(doc: PMNode, place: string): number | null {
+  const [, type, number, row] = /^(paragraph|table)s? (\d+)(?:[^,]*, row (\d+))?/.exec(place) ?? [];
+  let left = Number(number);
+  let found: number | null = null;
+  doc.forEach((node, at) => {
+    if (found !== null || node.type.name !== type || (left -= 1) > 0) return;
+    found = at;
+    if (row) for (let i = 0, next = at + 1; i < Number(row) && i < node.childCount; next += node.child(i).nodeSize, i += 1) found = next;
+  });
+  return found;
 }

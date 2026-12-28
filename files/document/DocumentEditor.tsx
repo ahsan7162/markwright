@@ -2,14 +2,14 @@
 import { isFlag, isNumber, isTop, scrollToTop, topOf, useKept, type Top } from "../../opener/place";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useBbNavigate } from "@get-bb/plugin-sdk/app";
-import { NodeSelection } from "@tiptap/pm/state";
+import { NodeSelection, Selection } from "@tiptap/pm/state";
 import { redo, undo } from "@tiptap/pm/history";
 import { endFind, find, foundIn, goToMatch, replaceAll, replaceMatch } from "../../editor/find";
 import type { EditorProps } from "../editor";
 import { FindReplace } from "../kit/bar";
 import { useMoreTools } from "../kit/finder";
 import { Menu, type At, type Entry } from "../kit/popup";
-import { headingAbove, overview, structureKey, structureOf, wordsIn, type Heading } from "./structure";
+import { findPlace, overview, placeOf, structureKey, structureOf, wordsIn, type Heading } from "./structure";
 import { isSafe, linkRange, setRun, shownAt, type Doc, type Shown } from "./commands";
 import { CommentForm, LinkForm, LinkView, NoteForm, AltForm } from "./forms";
 import type { Ask } from "./keys";
@@ -199,6 +199,14 @@ function DocumentPage(props: EditorProps & { top: Top | null; onText(text: strin
       saved: () => {},
       undo: () => void undo(doc.view.state, doc.view.dispatch),
       command: (command) => void (command === "find" && ask("find", doc)),
+      goTo: (where) => {
+        const at = findPlace(doc.view.state.doc, where);
+        if (at === null) return false;
+        doc.view.dispatch(doc.view.state.tr.setSelection(Selection.near(doc.view.state.doc.resolve(at + 1))));
+        const node = doc.view.nodeDOM(at);
+        if (node instanceof Element) void node.scrollIntoView({ block: "center" });
+        return true;
+      },
       applyExternal(theirs) {
         try {
           new WordFile(theirs);
@@ -264,9 +272,8 @@ function DocumentPage(props: EditorProps & { top: Top | null; onText(text: strin
   const chat = (asks: boolean) => {
     if (!opened) return;
     const { state } = opened.view;
-    const { from } = state.selection;
-    const above = headingAbove(file, state.doc, from);
-    props.onChat(above ? `under “${above}”` : "", textOf(state.selection.content().content).trim(), asks);
+    const { from, to } = state.selection;
+    props.onChat(placeOf(file, state.doc, from, to), textOf(state.selection.content().content).trim(), asks);
   };
   const go = (pos: number) => {
     if (!opened) return;
