@@ -88,7 +88,10 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
   chat box or in Find, while text in more than one block is selected, or while you go through the
   changes of an agent with the arrows.
 - **Tables:** Tab moves to the next cell; Tab in the last cell adds a row. A table
-  toolbar adds or removes rows and columns.
+  toolbar adds or removes rows and columns, aligns a column (press again to undo that) and sorts the rows by
+  the column with the caret: numbers by size, empty cells last, and the header stays. Selected cells are
+  copied as cells, so they paste into Excel, Google Sheets or Numbers. A new alignment changes only the
+  line below the header in the file.
 - **Mermaid:** diagrams render in place through bb's own renderer. **Edit diagram**
   shows the source, and the diagram updates as you type.
 - **Links:** ⌘-click opens a link. Relative `.md` links open in this editor, and

@@ -3,6 +3,7 @@ import { useEditorState } from "@tiptap/react";
 import type { ReactNode } from "react";
 import { isFocusMode, toggleFocusMode } from "./focus-mode";
 import { hasLineSigns, toggleLineSigns } from "./line-signs";
+import { alignColumns, columnAlign, sortRows, type Align } from "./table-tools";
 import { wordCount } from "./words";
 
 const BLOCK_TYPES = [
@@ -15,6 +16,8 @@ const BLOCK_TYPES = [
   { value: "h6", label: "Heading 6" },
   { value: "codeBlock", label: "Code block" },
 ] as const;
+
+const ALIGN: Record<Align, string> = { left: "Left", center: "Center", right: "Right" };
 
 function currentBlock(editor: Editor): string {
   for (let level = 1; level <= 6; level += 1) if (editor.isActive("heading", { level })) return `h${level}`;
@@ -49,6 +52,7 @@ export function Toolbar(props: { editor: Editor; onLink(): void; onInsert(anchor
       task: e.isActive("taskList"),
       quote: e.isActive("blockquote"),
       table: e.isActive("table"),
+      align: columnAlign(e.state),
       canUndo: e.can().undo(),
       canRedo: e.can().redo(),
       words: wordCount(e.state),
@@ -149,6 +153,12 @@ export function Toolbar(props: { editor: Editor; onLink(): void; onInsert(anchor
           {button("Row ↓", "Insert row below", null, () => chain().addRowAfter().run(), "text-xs")}
           {button("Col ←", "Insert column left", null, () => chain().addColumnBefore().run(), "text-xs")}
           {button("Col →", "Insert column right", null, () => chain().addColumnAfter().run(), "text-xs")}
+          {divider}
+          {(["left", "center", "right"] as const).map((align) => (
+            <span key={align}>{button(ALIGN[align], `Align column ${align}`, state.align === align, () => chain().command(({ tr, state: now }) => (alignColumns(tr, now, state.align === align ? null : align), true)).run(), "text-xs")}</span>
+          ))}
+          {button("Sort ↓", "Sort by this column, A to Z", null, () => chain().command(({ tr, state: now }) => (sortRows(tr, now, false), true)).run(), "text-xs")}
+          {button("Sort ↑", "Sort by this column, Z to A", null, () => chain().command(({ tr, state: now }) => (sortRows(tr, now, true), true)).run(), "text-xs")}
           {divider}
           {button("Delete row", "Delete row", null, () => chain().deleteRow().run(), "text-xs")}
           {button("Delete column", "Delete column", null, () => chain().deleteColumn().run(), "text-xs")}

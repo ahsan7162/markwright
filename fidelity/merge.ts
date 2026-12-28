@@ -288,19 +288,47 @@ function readRow(line: string): { cells: string[]; start: string; end: string } 
   return { cells, start, end };
 }
 
+/** The line below the header, with these alignments and the widths it had. */
+function alignLine(line: string, aligns: unknown[]): string | null {
+  const { cells, start, end } = readRow(line);
+  if (cells.length !== aligns.length) return null;
+  const written = cells.map((cell, i) => {
+    const was = cell.trim();
+    const [left, right] = [["left", "center"].includes(aligns[i] as string) ? ":" : "", ["right", "center"].includes(aligns[i] as string) ? ":" : ""];
+    return cell.replace(was, () => left + "-".repeat(Math.max(was.length - left.length - right.length, 1)) + right);
+  });
+  return start + written.join("|") + end;
+}
+
 function mergeTable(source: string, before: PMNode, after: PMNode, tools: MergeTools): Line[] | null {
   const lines = source.split("\n");
   const [header, next] = [before.firstChild, after.firstChild];
   const isHeader = (row: PMNode | null) => row?.firstChild?.type.name === "tableHeader";
-  // With another column or alignment, every row is different.
+  // With another column, every row is different.
   if (!isHeader(header) || !isHeader(next) || lines.length !== before.childCount + 1 || header!.childCount !== next!.childCount) return null;
-  if (header!.children.some((cell, i) => cell.attrs.align !== next!.child(i).attrs.align)) return null;
+  // Another alignment is one in every cell, but only the line below the header has it.
+  const aligns = next!.children.map((cell) => cell.attrs.align as unknown);
+  let delimiter: Line | null = 1;
+  if (header!.children.some((cell, i) => cell.attrs.align !== aligns[i])) {
+    delimiter = alignLine(lines[1]!, aligns);
+    if (delimiter === null) return null;
+    before = before.copy(Fragment.from(before.children.map((row) => row.copy(Fragment.from(row.children.map((cell, i) => cell.type.create({ ...cell.attrs, align: aligns[i] ?? null }, cell.content, cell.marks)))))));
+  }
   const lineOf = (row: number) => (row === 0 ? 0 : row + 1);
 
   const out: Line[] = [];
   let above = 0;
   const rows = pair(before.children, after.children, tools);
+  // Sorted rows are the ones that were there, in another order.
+  const spare = new Set(before.children.keys());
+  for (const { at, same } of rows) if (same) spare.delete(at);
   for (const [i, { at, same }] of rows.entries()) {
+    const moved = same || i === 0 ? undefined : Array.from(spare).find((row) => row > 0 && before.child(row).eq(after.child(i)));
+    if (moved !== undefined) {
+      spare.delete(moved);
+      out.push(lineOf(moved));
+      continue;
+    }
     if ((i === 0) !== (at === 0)) return null; // the header was deleted or moved
     if (at >= 0) above = at;
     if (same) out.push(lineOf(at));
@@ -319,7 +347,7 @@ function mergeTable(source: string, before: PMNode, after: PMNode, tools: MergeT
       });
       out.push(model.start + cells.join("|") + model.end);
     }
-    if (i === 0) out.push(1);
+    if (i === 0) out.push(delimiter);
   }
   return out;
 }

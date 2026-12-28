@@ -7,6 +7,7 @@ import { type EditorState, Plugin, TextSelection, type Transaction } from "@tipt
 import { handlePaste as pasteCells, isInTable, TableMap } from "@tiptap/pm/tables";
 import type { EditorView } from "@tiptap/pm/view";
 import { isList } from "./blocks";
+import { cellsAsText } from "./table-tools";
 
 const HEADINGS = "h1,h2,h3,h4,h5,h6";
 const BLOCKS = `${HEADINGS},p,div,ul,ol,dl,table,pre,blockquote,hr,figure,section,article`;
@@ -254,6 +255,7 @@ export const SmartPaste = Extension.create<{ onFiles?: (files: File[]) => boolea
         appendTransaction: (transactions, before, after) =>
           transactions.some((tr) => tr.docChanged && ["paste", "drop"].includes(tr.getMeta("uiEvent"))) ? joinLists(before, after, transactions) : null,
         props: {
+          clipboardTextSerializer: (slice) => cellsAsText(slice) as string, // null: the default
           transformPastedHTML(html) {
             plain = false;
             return cleanHtml(html);
