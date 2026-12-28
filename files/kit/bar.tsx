@@ -4,18 +4,41 @@ import { Icon } from "../../editor/icons";
 import { nextKey, ruleOf, selectedWords, useNextKeys, type Query } from "../../editor/query";
 import { Tips } from "../../editor/Tips";
 
+/** The height of a row of tools, as in files.css. */
+const ROW = 28;
+
 export const Divider = () => <span aria-hidden className="bbmd-divider" />;
 
-/** Tools go on to a second row where there is no room. `end`: at the right. */
+/** One row. Where there is no room for all tools, "More" shows the rest below it. `end`: at the right, always there. */
 export function Bar({ label, children, end }: { label: string; children: ReactNode; end?: ReactNode }) {
   const bar = useRef<HTMLDivElement>(null);
   const [dom, setDom] = useState<HTMLElement | null>(null);
   useEffect(() => setDom(bar.current!.parentElement), []);
+  const rows = useRef<HTMLDivElement>(null);
+  const [long, setLong] = useState(false);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (typeof ResizeObserver === "undefined") return;
+    // It has its own height also while only the first row of it shows.
+    const seen = new ResizeObserver(([entry]) => setLong(entry!.contentRect.height > 1.5 * ROW));
+    seen.observe(rows.current!);
+    return () => seen.disconnect();
+  }, []);
   return (
     <div ref={bar} className="bbmd-bar bbmd-file-bar relative border-b border-border">
       {dom ? <Tips bar={bar} dom={dom} /> : null}
       <div role="toolbar" aria-label={label} className="bbmd-tools">
-        {children}
+        <div className="bbmd-tools-room" data-closed={(long && !open) || undefined} onFocus={(event) => {
+          // The keyboard gets to those below, too.
+          if (long && !open && event.target.getBoundingClientRect().top > event.currentTarget.getBoundingClientRect().bottom - 4) setOpen(true);
+        }}>
+          <div ref={rows} className="bbmd-tools-rows">{children}</div>
+        </div>
+        {long ? (
+          <button type="button" className="bbmd-tool bbmd-square" aria-label="More tools" aria-expanded={open} data-tip={open ? "Fewer tools" : "More tools"} onMouseDown={(event) => event.preventDefault()} onClick={() => setOpen(!open)}>
+            <Icon name="more" />
+          </button>
+        ) : null}
         {end ? <span className="bbmd-tools-end">{end}</span> : null}
       </div>
     </div>
