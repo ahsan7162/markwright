@@ -40,6 +40,8 @@ function startsList(docOf: () => Doc | null): Plugin {
         const start = /^(?:([-*•])|(1[.)])|(\[ ?\]))$/.exec(typed);
         const doc = docOf();
         if (text !== " " || from !== to || !start || !doc || $from.parent.type.name !== "paragraph") return false;
+        const { style, num, lvl } = $from.parent.attrs;
+        if (doc.file.numbering.of(style, num, lvl)) return false; // it is in a list: toggling would take it out
         view.dispatch(view.state.tr.insertText(" "));
         view.dispatch(closeHistory(view.state.tr.delete($from.start(), from + 1)));
         if (start[3]) toggleChecks(doc);
