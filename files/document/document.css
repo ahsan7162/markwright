@@ -1,1 +1,152 @@
-/* Styles of this editor. What all editors share is in ../files.css and ../../editor/editor.css. */
+/* Styles of the Word editor. What all editors share is in ../files.css and ../../editor/editor.css.
+   What a document looks like is in rules of its own (sheet.ts). */
+.bbmd-doc { container-type: inline-size; display: flex; flex-direction: column; height: 100%; min-width: 0; }
+.bbmd-doc-bar-room { flex: none; height: 41px; border-bottom: 1px solid var(--border); }
+.bbmd-doc-main { flex: 1; display: flex; min-height: 0; position: relative; }
+.bbmd-doc-desk { flex: 1; min-width: 0; overflow: auto; padding: 16px 16px 48px; background: color-mix(in srgb, var(--muted) 70%, var(--background)); overflow-anchor: none; }
+.bbmd-app .bbmd-doc-styles { width: 124px; }
+.bbmd-app .bbmd-doc-fonts { width: 112px; }
+.bbmd-app :is(.bbmd-doc-styles, .bbmd-doc-fonts)::picker(select) { width: 240px; }
+
+/* The paper. Dark in dark mode, unless the user wants it white. */
+.bbmd-doc-paper { --bbmd-doc-ink: #1b1b1b; --bbmd-doc-page: #fff; --bbmd-doc-faint: #6b7280; --bbmd-doc-line: #d4d7dc; color-scheme: light; display: flex; flex-direction: column; box-sizing: border-box; flex: none; margin: 0 auto; background: var(--bbmd-doc-page); color: var(--bbmd-doc-ink); border-radius: 3px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--border) 80%, transparent), 0 2px 10px rgb(0 0 0 / 0.08); }
+.dark .bbmd-doc-paper:not([data-white]) { --bbmd-doc-ink: #e4e6ea; --bbmd-doc-page: #1b1d22; --bbmd-doc-faint: #9aa1ab; --bbmd-doc-line: #3a3f49; color-scheme: dark; }
+.bbmd-doc-paper > div { flex: 1; display: flex; flex-direction: column; }
+.bbmd-doc-text { position: relative; flex: 1; outline: none; white-space: pre-wrap; word-wrap: break-word; overflow-wrap: break-word; -webkit-font-smoothing: auto; font-variant-ligatures: none; caret-color: var(--bbmd-doc-ink); }
+.bbmd-doc-text > * { content-visibility: auto; contain-intrinsic-size: auto 32px; overflow-clip-margin: 3em; }
+.bbmd-doc-text > .bbmd-doc-table { contain-intrinsic-size: auto 160px; }
+.bbmd-doc-text p { margin: 0; min-height: 1em; }
+.bbmd-doc-text p::before { text-indent: 0; }
+.bbmd-doc-text p[data-label]::before { content: attr(data-label); display: inline-block; min-width: var(--hang, 0); padding-right: 0.35em; box-sizing: border-box; text-indent: 0; white-space: pre; user-select: none; }
+.bbmd-doc-text p[data-brk] { position: relative; border-top: 1px dashed var(--bbmd-doc-line); }
+.bbmd-doc-text p[data-mark="del"]::after { content: "¶"; color: #cf222e; opacity: 0.7; text-decoration: line-through; }
+.bbmd-doc-text p[data-mark="ins"]::after { content: "¶"; color: #1a7f37; opacity: 0.7; }
+.bbmd-doc-text .ProseMirror-trailingBreak { user-select: none; }
+.bbmd-doc-text.ProseMirror-hideselection *::selection { background: transparent; }
+.bbmd-doc-text .ProseMirror-gapcursor { display: none; position: relative; pointer-events: none; }
+.bbmd-doc-text .ProseMirror-gapcursor::after { content: ""; display: block; position: absolute; top: -2px; width: 20px; border-top: 1px solid var(--bbmd-doc-ink); }
+.bbmd-doc-text.ProseMirror-focused .ProseMirror-gapcursor { display: block; }
+.bbmd-doc-text .ProseMirror-separator { display: inline !important; width: 0 !important; height: 0 !important; }
+.bbmd-doc-paper[data-painting] .bbmd-doc-text { cursor: copy; }
+
+/* The end of a page. */
+.bbmd-doc-break { display: flex; align-items: center; height: 26px; margin: 4px 0; border: 0; color: var(--bbmd-doc-faint); font: 11px var(--font-sans, system-ui, sans-serif); line-height: 1; text-indent: 0; text-transform: none; user-select: none; }
+.bbmd-doc-break::before { content: attr(data-label); flex: 1; border: 0; text-align: center; background: linear-gradient(var(--bbmd-doc-line), var(--bbmd-doc-line)) left center / calc(50% - 92px) 1px no-repeat, linear-gradient(var(--bbmd-doc-line), var(--bbmd-doc-line)) right center / calc(50% - 92px) 1px no-repeat; }
+.bbmd-doc-text .bbmd-doc-break.ProseMirror-selectednode { color: var(--primary); }
+
+/* The top and the bottom of each page. */
+.bbmd-doc-edge { position: relative; color: color-mix(in srgb, currentColor 75%, transparent); }
+.bbmd-doc-header { margin: -28px 0 18px; padding-bottom: 8px; border-bottom: 1px dashed var(--bbmd-doc-line); }
+.bbmd-doc-footer { margin: 28px 0 -28px; padding-top: 8px; border-top: 1px dashed var(--bbmd-doc-line); }
+.bbmd-doc-edge::after { content: attr(data-label); position: absolute; right: 0; bottom: 1px; padding: 0 4px; color: var(--bbmd-doc-faint); background: var(--bbmd-doc-page); font: 10px var(--font-sans, system-ui, sans-serif); pointer-events: none; }
+.bbmd-doc-footer::after { top: 1px; bottom: auto; }
+
+/* What is shown and kept, but not edited here. */
+.bbmd-doc-locked { position: relative; border-radius: 4px; cursor: default; }
+.bbmd-doc-locked:is(:hover, .ProseMirror-selectednode) { background: color-mix(in srgb, var(--primary) 6%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 6%, transparent); }
+.bbmd-doc-locked.ProseMirror-selectednode { outline: 2px solid var(--primary); outline-offset: 2px; }
+.bbmd-doc-locked::after { content: attr(data-label); position: absolute; top: 0; right: 0; padding: 3px 7px; border-radius: 5px; background: var(--popover, #fff); color: var(--muted-foreground); box-shadow: 0 0 0 1px var(--border); font: 11px/1.3 var(--font-sans, system-ui, sans-serif); text-indent: 0; opacity: 0; pointer-events: none; }
+.bbmd-doc-locked:is(:hover, .ProseMirror-selectednode)::after { opacity: 1; }
+.bbmd-doc-locked:empty { min-height: 26px; background: color-mix(in srgb, var(--bbmd-doc-line) 30%, transparent); }
+.bbmd-doc-locked:empty::after { opacity: 1; right: auto; left: 0; background: none; box-shadow: none; }
+.bbmd-doc-control { padding: 1px 6px; margin: 0 -7px; border: 1px solid var(--bbmd-doc-line); border-radius: 5px; }
+.bbmd-doc-wrap { border-radius: 3px; box-shadow: 0 0 0 1px var(--bbmd-doc-line); }
+.bbmd-doc-piece { border-radius: 3px; text-indent: 0; }
+.bbmd-doc-piece:is([data-kind="field"], [data-kind="equation"]) { background: color-mix(in srgb, var(--bbmd-doc-line) 40%, transparent); }
+.bbmd-doc-piece[data-kind="equation"] { padding: 0 3px; font-family: "Cambria Math", "STIX Two Math", Georgia, serif; font-style: italic; }
+.bbmd-doc-piece:is([data-kind="drawing"], [data-kind="other"]) { display: inline-flex; align-items: center; justify-content: center; max-width: 100%; box-sizing: border-box; padding: 4px 8px; border: 1px dashed var(--bbmd-doc-line); color: var(--bbmd-doc-faint); font-size: 12px; line-height: 1.3; vertical-align: bottom; }
+.bbmd-doc-piece[data-kind="hidden"] { display: none; }
+.bbmd-doc-text .bbmd-doc-piece.ProseMirror-selectednode { outline: 2px solid var(--primary); outline-offset: 1px; }
+
+.bbmd-doc-check { position: relative; display: inline-block; width: 0.95em; height: 0.95em; box-sizing: border-box; border: 1.5px solid currentColor; border-radius: 3px; vertical-align: -0.12em; text-indent: 0; cursor: pointer; }
+.bbmd-doc-check[aria-checked="true"]::after { content: ""; position: absolute; left: 28%; top: 6%; width: 28%; height: 56%; border: solid currentColor; border-width: 0 2px 2px 0; rotate: 42deg; }
+.bbmd-doc-check:is(:hover, :focus-visible, .ProseMirror-selectednode) { outline: 2px solid var(--primary); outline-offset: 1px; }
+.bbmd-doc-link { cursor: text; text-decoration-color: inherit; color: inherit; }
+.bbmd-doc-text ins { text-decoration: underline; text-decoration-color: #1a7f37; background: color-mix(in srgb, #1a7f37 14%, transparent); }
+.bbmd-doc-text del { text-decoration: line-through; text-decoration-color: #cf222e; background: color-mix(in srgb, #cf222e 13%, transparent); }
+.bbmd-doc-text span[data-was] { border-bottom: 1.5px dotted #9a6700; }
+.bbmd-doc-commented { background: color-mix(in srgb, #facc15 26%, transparent); box-shadow: inset 0 -1.5px #d4a72c; cursor: pointer; }
+.bbmd-doc-commented-now { background: color-mix(in srgb, #facc15 52%, transparent); }
+.bbmd-doc-text .bbmd-found { background: color-mix(in srgb, #facc15 40%, transparent); border-radius: 2px; }
+.bbmd-doc-text .bbmd-found-now { background: #fb923c; color: #1b1b1b; }
+
+/* Notes: their number in the text, and the text below it all. */
+.bbmd-doc-note { padding: 0 1px; color: color-mix(in srgb, var(--primary) 80%, currentColor); font-size: max(0.65em, 7.5pt); line-height: 0; vertical-align: super; cursor: pointer; }
+.bbmd-doc-note::before { content: attr(data-n); }
+.bbmd-doc-text .bbmd-doc-note.ProseMirror-selectednode { outline: 2px solid var(--primary); outline-offset: 1px; border-radius: 2px; }
+.bbmd-doc-notes { position: relative; margin-top: 22px; padding-top: 8px; font-size: 10pt; white-space: normal; user-select: none; }
+.bbmd-doc-notes::before { content: ""; position: absolute; top: 0; left: 0; width: 144px; border-top: 1px solid currentColor; opacity: 0.6; }
+.bbmd-doc-notes > div { padding: 1px 3px; border-radius: 4px; cursor: pointer; }
+.bbmd-doc-notes > div:hover { background: color-mix(in srgb, var(--primary) 8%, transparent); }
+
+/* Pictures. */
+.bbmd-doc-image { position: relative; display: inline-block; max-width: 100%; line-height: 0; text-indent: 0; vertical-align: bottom; }
+.bbmd-doc-image > img { display: block; max-width: 100%; height: auto; }
+.bbmd-doc-image > img:not([src]) { background: color-mix(in srgb, var(--bbmd-doc-line) 40%, transparent); }
+.bbmd-doc-image[data-float="left"] { float: left; margin: 2px 12px 6px 0; }
+.bbmd-doc-image[data-float="right"] { float: right; margin: 2px 0 6px 12px; }
+.bbmd-doc-image > i { display: none; position: absolute; width: 11px; height: 11px; border: 1.5px solid #fff; border-radius: 50%; background: var(--primary); touch-action: none; }
+.bbmd-doc-image.ProseMirror-selectednode { outline: 2px solid var(--primary); }
+.bbmd-doc-image.ProseMirror-selectednode:not([data-fixed]) > i { display: block; }
+.bbmd-doc-image > [data-corner="nw"] { left: -6px; top: -6px; cursor: nwse-resize; }
+.bbmd-doc-image > [data-corner="ne"] { right: -6px; top: -6px; cursor: nesw-resize; }
+.bbmd-doc-image > [data-corner="sw"] { left: -6px; bottom: -6px; cursor: nesw-resize; }
+.bbmd-doc-image > [data-corner="se"] { right: -6px; bottom: -6px; cursor: nwse-resize; }
+
+/* Tables. Lines that a table hasn't show faintly, so its cells can be found. */
+.bbmd-doc-table[data-wide] { overflow-x: auto; }
+.bbmd-doc-text table { border-collapse: collapse; border-spacing: 0; }
+.bbmd-doc-text table:not([style*="width"]) { width: 100%; }
+.bbmd-doc-text td { position: relative; min-width: 20px; padding: 0 5.4pt; border: 1px dotted var(--bbmd-doc-line); vertical-align: top; box-sizing: border-box; }
+.bbmd-doc-text table[data-border][data-border][data-border="all"] > tbody > tr > td { border: 0.75pt solid var(--bbmd-doc-ink); }
+.bbmd-doc-text table[data-border][data-border][data-border="none"] > tbody > tr > td { border: 1px dotted var(--bbmd-doc-line); }
+.bbmd-doc-text td[data-gap] { pointer-events: none; }
+.bbmd-doc-text td.selectedCell::after { content: ""; position: absolute; inset: 0; background: color-mix(in srgb, var(--primary) 22%, transparent); pointer-events: none; }
+.bbmd-doc-text.bbmd-doc-column, .bbmd-doc-text.bbmd-doc-column * { cursor: col-resize; }
+
+/* Beside the text. Over it in a narrow panel. */
+.bbmd-doc-side { flex: none; width: 260px; overflow: auto; padding: 6px 8px 16px; border-left: 1px solid var(--border); background: var(--background); font: 13px/1.45 var(--font-sans, system-ui, sans-serif); }
+.bbmd-doc-side > p { padding: 4px 8px; color: var(--muted-foreground); }
+.bbmd-doc-side-head { display: flex; align-items: center; justify-content: space-between; min-height: 34px; padding-left: 8px; }
+.bbmd-doc-side-head > span { display: flex; }
+.bbmd-doc-heading { display: block; width: 100%; padding: 4px 8px; border-radius: 6px; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; color: var(--muted-foreground); content-visibility: auto; contain-intrinsic-height: auto 27px; }
+.bbmd-doc-heading:hover { background: var(--state-hover, var(--muted)); color: var(--foreground); }
+.bbmd-doc-heading[aria-current] { color: var(--foreground); font-weight: 600; }
+.bbmd-doc-said-by { display: flex; align-items: flex-start; margin: 4px 0; padding: 6px 4px 6px 8px; border: 1px solid var(--border); border-radius: 9px; }
+.bbmd-doc-said-by[data-on] { border-color: var(--primary); }
+.bbmd-doc-said-by[data-done] { opacity: 0.6; }
+.bbmd-doc-said-by > button:first-child { flex: 1; min-width: 0; text-align: left; }
+.bbmd-doc-said-by time { color: var(--muted-foreground); font-size: 11.5px; }
+.bbmd-doc-said-by :is(q, button > span) { display: block; overflow-wrap: anywhere; white-space: pre-wrap; }
+.bbmd-doc-said-by q { margin: 2px 0; padding-left: 7px; border-left: 2px solid #d4a72c; color: var(--muted-foreground); font-size: 12px; quotes: none; }
+.bbmd-doc-said-by[data-kind="ins"] button > span { color: color-mix(in srgb, #1a7f37 65%, var(--foreground)); }
+.bbmd-doc-said-by[data-kind="del"] button > span { color: color-mix(in srgb, #cf222e 65%, var(--foreground)); text-decoration: line-through; }
+.bbmd-doc-said-by .bbmd-doc-answer { margin-top: 5px; padding-left: 8px; border-left: 2px solid var(--border); }
+
+/* What opens from the tools. */
+.bbmd-doc-form { width: 300px; padding: 12px; }
+.bbmd-doc-form > label { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; font-weight: 500; }
+.bbmd-doc-form > .bbmd-field { width: 100%; box-sizing: border-box; margin-bottom: 10px; }
+.bbmd-doc-form .bbmd-field { resize: vertical; font-weight: 400; }
+.bbmd-doc-form .bbmd-field[aria-invalid] { border-color: var(--destructive, #f85149); }
+.bbmd-doc-form > p { margin: 0 0 8px; color: var(--muted-foreground); }
+.bbmd-doc-form > .bbmd-doc-said { margin-top: 4px; color: inherit; white-space: pre-wrap; }
+.bbmd-doc-form-end { display: flex; justify-content: flex-end; gap: 6px; }
+.bbmd-doc-link-view { align-items: center; gap: 2px; max-width: 340px; padding: 4px 4px 4px 10px; }
+.bbmd-doc-link-view:popover-open { display: flex; }
+.bbmd-doc-link-view > span { flex: 1; min-width: 0; margin-right: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bbmd-doc-signs { display: grid; grid-template-columns: repeat(12, 26px); }
+.bbmd-doc-signs > button { height: 26px; border-radius: 6px; font-size: 15px; }
+.bbmd-doc-signs > button:is(:hover, :focus-visible) { background: var(--state-hover, var(--muted)); }
+.bbmd-doc-sizes { padding: 6px; outline: none; text-align: center; }
+.bbmd-doc-sizes > div { display: grid; grid-template-columns: repeat(10, 18px); gap: 3px; margin-bottom: 6px; cursor: pointer; }
+.bbmd-doc-sizes i { height: 18px; border: 1px solid var(--border); border-radius: 3px; }
+.bbmd-doc-sizes i[data-on] { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 25%, transparent); }
+.bbmd-doc-spacing { width: 250px; padding: 6px; }
+.bbmd-doc-spacing > p { margin-top: 6px; color: var(--muted-foreground); font-size: 12px; }
+.bbmd-doc-choices { display: flex; justify-content: space-between; margin-bottom: 6px; }
+.bbmd-doc-row { display: flex; align-items: center; justify-content: space-between; min-height: 32px; }
+
+@container (max-width: 640px) {
+  .bbmd-doc-side { position: absolute; inset: 0 0 0 auto; z-index: 2; width: min(280px, 85%); box-shadow: -8px 0 24px rgb(0 0 0 / 0.15); }
+}
