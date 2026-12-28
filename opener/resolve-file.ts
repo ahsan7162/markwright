@@ -1,6 +1,8 @@
 // Turn a fileOpener `source` + `path` into the absolute location bb.sdk.files
-// needs. `path` is untrusted: it must stay inside its root and be Markdown.
+// needs. `path` is untrusted: it must stay inside its root and be a kind of file Markwright opens.
 import type { PluginFileOpenerProps, useSdk } from "@get-bb/plugin-sdk/app";
+
+import { extensionOf, kindOf } from "../files/kinds";
 
 type Sdk = ReturnType<typeof useSdk>;
 type Source = PluginFileOpenerProps["source"];
@@ -48,11 +50,12 @@ export function dirname(path: string): string {
 /** The path of `file` as people type it: absolute for a host file, else from its workspace's top folder. */
 export const shownPath = (file: ResolvedFile) => (file.target.kind === "host" ? file.absPath : file.absPath.slice(file.rootPath.replace(/\/+$/, "").length + 1));
 
-/** Another Markdown file beside `file`: `path` is one a person typed, in the form shownPath gives. */
+/** Another file of the same kind beside `file`: `path` is one a person typed, in the form shownPath gives. */
 export function fileAt(file: ResolvedFile, path: string): ResolvedFile {
   let typed = path.trim();
   if (!typed || typed.endsWith("/")) throw new ResolveError("Type a file name.");
-  if (!MARKDOWN_FILE.test(typed)) typed += ".md";
+  const kind = kindOf(file.absPath);
+  if (kind ? kindOf(typed) !== kind : !MARKDOWN_FILE.test(typed)) typed += kind ? `.${extensionOf(file.absPath)}` : ".md";
   const { target } = file;
   if (target.kind === "host") {
     if (!typed.startsWith("/")) throw new ResolveError("Type the full path, starting with /.");
@@ -73,8 +76,8 @@ async function hostOfThread(sdk: Sdk, threadId: string): Promise<string> {
   return (await sdk.environments.get({ environmentId })).hostId;
 }
 
-export async function resolveFile(sdk: Sdk, source: Source, path: string): Promise<ResolvedFile> {
-  if (!MARKDOWN_FILE.test(path)) throw new ResolveError("Only .md, .markdown, .mdc and .mdx files open in the rich editor.");
+export async function resolveFile(sdk: Sdk, source: Source, path: string, other = false): Promise<ResolvedFile> {
+  if (other ? !kindOf(path) : !MARKDOWN_FILE.test(path)) throw new ResolveError(other ? "Markwright doesn't open this kind of file." : "Only .md, .markdown, .mdc and .mdx files open in the rich editor.");
   switch (source.kind) {
     case "workspace": {
       if (!source.environmentId) throw new ResolveError("This file has no workspace.");
