@@ -1,7 +1,7 @@
 // What reads a database. It runs in a process of its own (server.ts starts it), as SQLite can't be interrupted from
 // JavaScript: a query that takes too long is stopped by ending the process. The server is built to one file, so this
 // function goes there as text. It can use nothing from outside itself.
-import type { Answer, Ask, Asks, Cell, Column, TableInfo, View } from "./contract";
+import type { Answer, Ask, Asks, Cell, Column, Filter, Result, TableInfo, View } from "./contract";
 
 export function reader(path: string, parent: number) {
   const sqlite = process.getBuiltinModule("node:sqlite") as typeof import("node:sqlite") | undefined;
@@ -174,17 +174,15 @@ export function reader(path: string, parent: number) {
     /** What the number of a row is called. Null: the rows have none. */
     row: string | null;
   }
-  function planOf(db: Database, view: View): Plan {
-    const columns = columnsOf(db, view.table);
-    const { type, keyed } = kindOf(db, view.table);
-    // SQLite takes a name it doesn't know for a text, so each is looked up.
-    const named = (name: string) => {
-      const column = columns.find((one) => one.name === name);
-      if (!column) throw new Error(`There is no column “${name}” any more.`);
-      return column;
-    };
+  // SQLite takes a name it doesn't know for a text, so each is looked up.
+  const named = <One extends { name: string }>(columns: readonly One[], name: string): One => {
+    const column = columns.find((one) => one.name === name);
+    if (!column) throw new Error(`There is no column “${name}” any more.`);
+    return column;
+  };
+  function whereOf(columns: readonly Pick<Column, "name" | "type">[], filters: readonly Filter[]): Pick<Plan, "where" | "values"> {
     const values: Plan["values"] = [];
-    const testOf = (column: Column, { test, value }: View["filters"][number]) => {
+    const testOf = (column: Pick<Column, "name" | "type">, { test, value }: Filter) => {
       const it = quote(column.name);
       if (test === "is null") return `${it} IS NULL`;
       if (test === "isn't null") return `${it} IS NOT NULL`;
@@ -204,10 +202,16 @@ export function reader(path: string, parent: number) {
       return test === "isn't" ? `${it} IS NOT ?` : `${it} ${test === "is" ? "=" : test} ?`;
     };
     // No column stands for any of them.
-    const tests = view.filters.map((filter) => (filter.column ? testOf(named(filter.column), filter) : `(${columns.map((column) => testOf(column, filter)).join(" OR ")})`));
+    const tests = filters.map((filter) => (filter.column ? testOf(named(columns, filter.column), filter) : `(${columns.map((column) => testOf(column, filter)).join(" OR ")})`));
+    return { where: tests.length ? tests.join(" AND ") : "1", values };
+  }
+  function planOf(db: Database, view: View): Plan {
+    const columns = columnsOf(db, view.table);
+    const { type, keyed } = kindOf(db, view.table);
+    const { where, values } = whereOf(columns, view.filters);
     const row = type !== "table" || keyed ? null : (["rowid", "_rowid_", "oid"].find((name) => !columns.some((one) => one.name.toLowerCase() === name)) ?? null);
-    const sort = view.sort ? `${quote(named(view.sort.column).name)}${view.sort.down ? " DESC" : ""}` : "";
-    return { columns, where: tests.length ? tests.join(" AND ") : "1", values, order: sort, row };
+    const sort = view.sort ? `${quote(named(columns, view.sort.column).name)}${view.sort.down ? " DESC" : ""}` : "";
+    return { columns, where, values, order: sort, row };
   }
 
   /** All values, or with `short` no more of them than is shown, and then the size of those that were cut off. */
@@ -311,9 +315,16 @@ export function reader(path: string, parent: number) {
   };
 
   /** A statement that gives rows. */
-  const query = (db: Database, sql: string) => {
+  const query = (db: Database, { sql, refine }: Result) => {
     const statement = prepare(db, sql);
-    return { columns: statement.columns().map(({ name }) => String(name ?? "")), rows: statement.iterate() as unknown as IterableIterator<Value[]> };
+    const columns = statement.columns().map(({ name }) => String(name ?? ""));
+    if (!refine || (!refine.filters.length && !refine.sort)) return { columns, rows: statement.iterate() as unknown as IterableIterator<Value[]> };
+    // Its columns get names of their own: two of a result can have the same one.
+    const own = columns.map((_, i) => ({ name: `c${i}`, type: "" }));
+    const { where, values } = whereOf(own, refine.filters.map((filter) => ({ ...filter, column: filter.column && own[columns.indexOf(named(columns.map((name) => ({ name })), filter.column).name)]!.name })));
+    const order = refine.sort && own[refine.sort.column] ? ` ORDER BY ${own[refine.sort.column]!.name}${refine.sort.down ? " DESC" : ""}` : "";
+    // On a line of its own, as the statement can end with a comment.
+    return { columns, rows: each(db, `WITH result(${own.map(({ name }) => name).join(", ")}) AS (\n${sql}\n) SELECT * FROM result WHERE ${where}${order}`, ...values) };
   };
 
   const does: { [Name in keyof Asks]: (db: Database, ask: Asks[Name][0], file: { log: boolean; size: number }) => Asks[Name][1] } = {
@@ -346,7 +357,7 @@ export function reader(path: string, parent: number) {
       let value: Value | undefined;
       if ("sql" in of) {
         let at = 0;
-        for (const values of query(db, of.sql).rows) if (at++ === row) {
+        for (const values of query(db, of).rows) if (at++ === row) {
           value = values[column];
           break;
         }
@@ -368,7 +379,7 @@ export function reader(path: string, parent: number) {
       if (!(value instanceof Uint8Array)) return { cell: encode(value, true) };
       return { cell: encode(value.subarray(0, 4096), true, value.length), ...(value.length <= FULL ? { base64: Buffer.from(value.buffer, value.byteOffset, value.length).toString("base64") } : {}) };
     },
-    run(db, { statements }) {
+    run(db, { statements, refine }) {
       const steps: { count: number; more: boolean; ms: number }[] = [];
       let columns: string[] = [];
       const rows: Cell[][] = [];
@@ -377,7 +388,7 @@ export function reader(path: string, parent: number) {
         const last = i === statements.length - 1;
         let [count, length, more] = [0, 0, false];
         try {
-          const result = query(db, sql);
+          const result = query(db, { sql, ...(last && refine ? { refine } : {}) });
           if (last) columns = result.columns;
           for (const values of result.rows) {
             if (last) {
@@ -407,7 +418,7 @@ export function reader(path: string, parent: number) {
         endExport();
         let source: { columns: string[]; rows: IterableIterator<Value[]> };
         const own = open().db;
-        if ("sql" in of) source = query(own, of.sql);
+        if ("sql" in of) source = query(own, of);
         else {
           const plan = planOf(own, of.view);
           const order = [plan.order, plan.row].filter(Boolean).join(", ");
