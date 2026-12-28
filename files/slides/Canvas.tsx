@@ -418,7 +418,8 @@ export function Canvas({ s, zoom, onZoom, onScale, onMenu, openLink, onLink, chi
     });
   };
   const onDoubleClick = (event: React.MouseEvent) => {
-    const target = event.target as Element;
+    // The press was captured (track), so the event says it was on the stage.
+    const target = document.elementFromPoint(event.clientX, event.clientY) ?? (event.target as Element);
     if (target.closest(".ProseMirror, [data-handle]") || editing) return;
     const node = findNode(nodes, target.closest("[data-k]")?.getAttribute("data-k") ?? "");
     if (node?.kind === "shape") s.editText(node.key, null, { x: event.clientX, y: event.clientY });
