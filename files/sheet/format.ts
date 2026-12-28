@@ -139,6 +139,24 @@ export function general(value: number): string {
   return String(Number(value.toFixed(Math.max(0, 10 - whole))));
 }
 
+/** A number without a format in a narrow cell: with fewer decimals, then as a power, as in Excel. Null when neither fits. */
+export function generalIn(value: number, fits: (text: string) => boolean): string | null {
+  const full = general(value);
+  if (fits(full)) return full;
+  if (!full.includes("E")) {
+    for (let places = (full.split(".")[1] ?? "").length - 1; places >= 0; places -= 1) {
+      const text = String(Number(value.toFixed(places)));
+      if (Number(text) !== 0 && !text.includes("e") && fits(text)) return text;
+    }
+  }
+  for (let places = 4; places >= 0; places -= 1) {
+    const [digits, power] = value.toExponential(places).split("e") as [string, string];
+    const text = `${digits.replace(/\.0*$|(\.\d*?)0+$/, "$1")}E${power[0]}${power.slice(1).padStart(2, "0")}`;
+    if (fits(text)) return text;
+  }
+  return null;
+}
+
 /** Rounds as people do: 1.005 to two places is 1.01, though the computer's 1.005 is a little less. */
 export function fixed(value: number, places: number): string {
   if (Math.abs(value) >= 1e15) return value.toFixed(Math.min(places, 20));
