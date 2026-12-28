@@ -1,5 +1,6 @@
 import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
+import { isFocusMode, toggleFocusMode } from "./focus-mode";
 import { wordCount } from "./words";
 
 const BLOCK_TYPES = [
@@ -45,6 +46,7 @@ export function Toolbar(props: { editor: Editor; onLink(): void; onInsert(anchor
       canUndo: e.can().undo(),
       canRedo: e.can().redo(),
       words: wordCount(e.state),
+      focusMode: isFocusMode(e.state),
     }),
   });
 
@@ -122,6 +124,7 @@ export function Toolbar(props: { editor: Editor; onLink(): void; onInsert(anchor
           >
             {state.words}
           </span>
+          {button("◎", "Focus mode: fade all but the block you are in", state.focusMode, () => toggleFocusMode(editor))}
           {button("⌕ Find", "Find and replace (⌘F)", null, props.onFind)}
           {button("↶", "Undo (⌘Z)", null, () => chain().undo().run(), "", !state.canUndo)}
           {button("↷", "Redo (⌘⇧Z)", null, () => chain().redo().run(), "", !state.canRedo)}

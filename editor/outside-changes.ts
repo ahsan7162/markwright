@@ -51,6 +51,8 @@ type Action = { changes: readonly Change[]; kind: Kind } | { done: readonly numb
 const NONE: State = { changes: [], kind: "outside", aside: [], current: null, marks: DecorationSet.empty };
 const pluginKey = new PluginKey<State>("bbmdOutsideChanges");
 const act = (tr: Transaction, action: Action) => tr.setMeta(pluginKey, action);
+/** What `tr` does with the marked changes, if anything. */
+export const actionOf = (tr: Transaction) => tr.getMeta(pluginKey) as Action | undefined;
 
 export const outsideChanges = (state: EditorState): readonly Change[] => pluginKey.getState(state)?.changes ?? [];
 export const kindOf = (state: EditorState): Kind => pluginKey.getState(state)?.kind ?? "outside";
@@ -425,7 +427,7 @@ export const OutsideChanges = Extension.create<Options>({
       state: {
         init: () => NONE,
         apply(tr, state, _before, now) {
-          const action = tr.getMeta(pluginKey) as Action | undefined;
+          const action = actionOf(tr);
           if (!action && (!tr.docChanged || !(state.changes.length || state.aside.length || isHistoryTransaction(tr)))) return state;
           let { changes, kind, aside, current } = state;
           const loosely = isBroad(tr);

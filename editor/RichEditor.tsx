@@ -21,6 +21,7 @@ import { dragBlock, type DropLine } from "./drag-block";
 import { createExtensions, isAllowedUri } from "./extensions";
 import { Find, find } from "./find";
 import { FindBar, type Finding } from "./FindBar";
+import { FocusMode } from "./focus-mode";
 import { GutterTracker, type GutterSpot } from "./gutter";
 import { hideEditable } from "./hide-editable";
 import { ImportLinks, showImports, type Imports } from "./imports";
@@ -201,7 +202,7 @@ export function RichEditor(props: RichEditorProps) {
 
   // Built once per mount: the node view and image resolver never change the schema.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const extensions = useMemo(() => [...createExtensions({ codeBlockView, resolveImageSrc: props.resolveImageSrc, placeholder: props.compact ? "Empty document" : undefined }), OutsideChanges.configure({ readAgain: (doc) => reread.current(doc), onSettled: (...args) => onSettled.current(...args) }), NotePlaces, AuthorLines, Progress, StatusLabels, Find, SmartPaste, ImportLinks.configure({ onOpen: (path) => live.current.onOpenImport?.(path) })], []);
+  const extensions = useMemo(() => [...createExtensions({ codeBlockView, resolveImageSrc: props.resolveImageSrc, placeholder: props.compact ? "Empty document" : undefined }), OutsideChanges.configure({ readAgain: (doc) => reread.current(doc), onSettled: (...args) => onSettled.current(...args) }), NotePlaces, AuthorLines, Progress, StatusLabels, Find, SmartPaste, FocusMode.configure({ compact: props.compact }), ImportLinks.configure({ onOpen: (path) => live.current.onOpenImport?.(path) })], []);
 
   const itemsFor = (current: Menu) => (current.kind === "block" ? current.items : filterCatalog(current.kind === "slash" ? current.query : ""));
 

@@ -64,6 +64,11 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
 - **Word count:** the toolbar shows how many words the document has and how long it takes to read, at 200
   words a minute. Select text to see the same for that part. Code counts; diagrams, HTML tags, the
   addresses of links and front matter don't.
+- **Focus mode:** **◎** in the toolbar fades everything except the block you are writing in: a paragraph, one
+  item of a list with all that is inside it, or a whole table or quote. It is on until you press **◎**
+  again, also for the files you open later. Nothing fades while the cursor is elsewhere, such as in the
+  chat box or in Find, while text in more than one block is selected, or while you go through the
+  changes of an agent with the arrows.
 - **Tables:** Tab moves to the next cell; Tab in the last cell adds a row. A table
   toolbar adds or removes rows and columns.
 - **Mermaid:** diagrams render in place through bb's own renderer. **Edit diagram**

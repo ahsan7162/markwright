@@ -98,6 +98,12 @@
   height: 0;
 }
 
+/* Focus mode (focus-mode.ts). In a checklist, what an item has is in a div of its own. */
+.bbmd-focus.ProseMirror-focused > :not(.bbmd-here, .bbmd-around),
+.bbmd-focus.ProseMirror-focused .bbmd-around > :not(.bbmd-here, .bbmd-around, div),
+.bbmd-focus.ProseMirror-focused .bbmd-around > div > :not(.bbmd-here, .bbmd-around) { opacity: 0.35; }
+.bbmd-focus.ProseMirror-focused .bbmd-around::marker { color: color-mix(in srgb, var(--foreground) 35%, transparent); }
+
 /* A long document: the browser skips layout and paint for blocks away from the screen.
    Until a block has been on screen, its height is this estimate (the usual height of its kind),
    so the scroll bar is about right; after that it is the real height. The clip margin keeps
