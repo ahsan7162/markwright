@@ -15,6 +15,7 @@ import { resolveFile, shownPath, type ResolvedFile } from "../opener/resolve-fil
 import { ChangesPanel, ChatBox, ConflictBanner, DraftBanner, Loading, SaveProblem, SaveState, useTabVisible, type Changes } from "../opener/shell";
 import { useFileWatch } from "../watch/use-file-watch";
 import type { FileEditor } from "./editor";
+import { Finder, MoreToolsContext, type MoreTools } from "./kit/finder";
 import { isBinary, kindOf, type KindId } from "./kinds";
 
 /** Each is a file of its own in dist/chunks, read when the first such file is opened. */
@@ -105,6 +106,10 @@ function OpenFile({ path, source, Original, load, icon, autosave, visible }: Plu
   const [notice, setNotice] = useState<string | null>(null);
   const [view, setView] = useState<string | null>(null);
   const chatBox = useRef<ReturnType<typeof useComposer> | null>(null);
+  const [finding, setFinding] = useState(false);
+  const [moreTools] = useState((): MoreTools => new Set());
+  const frame = useRef<HTMLDivElement>(null);
+  const findButton = useRef<HTMLButtonElement>(null);
 
   // By hand, a draft is simply the text not saved yet: go on with it, or new typing would replace it.
   const goOn = !autosave && phase.kind === "ready" && status === "saved" && draft !== null && !draft.discarded;
@@ -154,14 +159,18 @@ function OpenFile({ path, source, Original, load, icon, autosave, visible }: Plu
   const failed = (reason: string) => <Problem text={reason} Original={Original} />;
   return (
     <div
+      ref={frame}
       onPointerDownCapture={isUsed}
       onFocusCapture={isUsed}
       className="bbmd-app flex h-full min-h-0 flex-col bg-background"
       onPointerEnter={session.look}
       onKeyDownCapture={(event) => {
-        if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "s") return;
+        if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+        if (event.key.toLowerCase() === "s") void session.save();
+        else if (event.key === "/") setFinding(!finding);
+        else return;
         event.preventDefault();
-        void session.save();
+        event.stopPropagation();
       }}
     >
       <div className="flex items-center gap-1.5 border-b border-border py-2 pl-4 pr-3">
@@ -171,6 +180,9 @@ function OpenFile({ path, source, Original, load, icon, autosave, visible }: Plu
         </div>
         <SaveState session={session} autosave={autosave} lastSave={lastSave} open={changes !== null} onChanges={() => setChanges((shown) => (shown ? null : history.beforeSave === null ? "opened" : "save"))} />
         {views.length > 1 ? <Segments label="View" value={shownView} items={views} onChoose={setView} /> : null}
+<button ref={findButton} type="button" className={square} aria-label="Find a tool" aria-expanded={finding} title="Find a tool by its name, and see its shortcut (⌘/)" onClick={() => setFinding(!finding)}>
+          <Icon name="command" />
+        </button>
         <button type="button" className={square} aria-label="History" aria-expanded={changes === "earlier"} title="History: see earlier versions of this file" onClick={() => setChanges((shown) => (shown === "earlier" ? null : "earlier"))}>
           <Icon name="history" />
         </button>
@@ -196,9 +208,12 @@ function OpenFile({ path, source, Original, load, icon, autosave, visible }: Plu
       <ChatBox box={chatBox} />
       <div className="bbmd-file min-h-0 flex-1">
         <Guard key={phase.mountId} failed={failed}>
+          <MoreToolsContext.Provider value={moreTools}>
           <editor.Editor text={phase.text} file={file} sdk={sdk} writer={session.writer} onDirty={session.markDirty} view={shownView} onView={setView} onChat={onChat} onNotice={setNotice} />
+          </MoreToolsContext.Provider>
         </Guard>
       </div>
+      {finding ? <Finder root={frame.current!} more={moreTools} at={findButton.current!} onClose={() => setFinding(false)} /> : null}
     </div>
   );
 }
