@@ -1,1 +1,102 @@
-/* Styles of this editor. What all editors share is in ../files.css and ../../editor/editor.css. */
+/* The SQLite viewer. What all editors share is in ../files.css and ../../editor/editor.css. */
+.bbmd-db { container: bbmd-db / inline-size; font: 13px var(--font-sans, system-ui, sans-serif); }
+.bbmd-db-label { flex: none; padding: 1px 7px; border: 1px solid var(--border); border-radius: 6px; color: var(--muted-foreground); font-size: 11px; font-weight: 500; }
+.bbmd-db-body { position: relative; flex: 1; min-height: 0; display: flex; }
+.bbmd-db-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.bbmd-db-main > .bbmd-pane { flex: 1; min-height: 0; }
+
+.bbmd-db-side { flex: none; width: 216px; display: flex; flex-direction: column; min-height: 0; padding: 8px 0 0; border-right: 1px solid var(--border); background: color-mix(in srgb, var(--muted) 22%, var(--background)); }
+.bbmd-db-side > input { flex: none; margin: 0 8px 6px; }
+.bbmd-db-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 6px 8px; }
+.bbmd-db-list p { padding: 4px 10px; color: var(--muted-foreground); font-size: 12px; }
+.bbmd-db-list button { display: flex; align-items: center; gap: 7px; width: 100%; min-height: 27px; padding: 0 8px; border-radius: 7px; text-align: left; }
+.bbmd-db-list button:hover { background: var(--state-hover, var(--muted)); }
+.bbmd-db-list small { margin-left: auto; color: var(--muted-foreground); font-size: 11px; font-variant-numeric: tabular-nums; }
+.bbmd-db-list .bbmd-icon { flex: none; width: 13px; height: 13px; color: var(--muted-foreground); }
+.bbmd-db-list .bbmd-db-group { margin-top: 4px; color: var(--muted-foreground); font-size: 11.5px; font-weight: 600; }
+.bbmd-db-group .bbmd-icon { width: 10px; height: 10px; rotate: -90deg; transition: rotate 120ms; }
+.bbmd-db-group[aria-expanded="true"] .bbmd-icon { rotate: 0deg; }
+.bbmd-db-entry > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bbmd-db-list .bbmd-db-entry[aria-current] { background: color-mix(in srgb, var(--primary) 14%, transparent); font-weight: 600; }
+.bbmd-db-side > footer { flex: none; padding: 7px 14px; border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: 11.5px; }
+/* Over the table where there is no room beside it. */
+@container bbmd-db (max-width: 700px) {
+  .bbmd-db-side { position: absolute; inset: 0 auto 0 0; z-index: 5; width: min(260px, 80%); background: var(--background); box-shadow: 4px 0 24px rgb(0 0 0 / 0.18); }
+}
+
+.bbmd-db-place { flex: none; display: flex; align-items: center; gap: 2px; min-height: 36px; padding: 3px 10px 0 8px; }
+.bbmd-db-place strong { margin: 0 8px 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bbmd-db-count { padding: 0 6px; color: var(--muted-foreground); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bbmd-db-problem { flex: none; margin: 10px 14px; padding: 8px 12px; border-radius: 9px; background: color-mix(in srgb, var(--destructive, #f85149) 10%, transparent); color: var(--foreground); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.bbmd-db .bbmd-pane-body[data-busy] { opacity: 0.55; }
+
+.bbmd-db-cells { display: flex; height: 100%; min-height: 0; }
+.bbmd-db-grid { flex: 1; min-width: 0; min-height: 0; }
+.bbmd-db-detail { flex: none; width: 300px; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--border); }
+.bbmd-db-detail > header { flex: none; display: flex; align-items: center; gap: 4px; min-height: 38px; padding: 0 6px 0 12px; }
+.bbmd-db-detail > header strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bbmd-db-detail > header small { flex: 1; padding-left: 4px; overflow: hidden; text-overflow: ellipsis; color: var(--muted-foreground); font-size: 11px; white-space: nowrap; }
+.bbmd-db-value { flex: 0 1 auto; min-height: 64px; max-height: 60%; overflow: auto; padding: 2px 12px 10px; user-select: text; -webkit-user-select: text; }
+.bbmd-db-value > pre { margin: 0; font: 12px/1.6 var(--font-mono, ui-monospace, monospace); white-space: pre-wrap; overflow-wrap: anywhere; }
+.bbmd-db-value > :is(em, p) { color: var(--muted-foreground); font-size: 12px; }
+.bbmd-db-value figure { margin: 0; }
+.bbmd-db-value img { max-width: 100%; border-radius: 7px; background: repeating-conic-gradient(color-mix(in srgb, var(--muted) 90%, var(--foreground) 6%) 0 25%, var(--background) 0 50%) 0 0 / 14px 14px; }
+.bbmd-db-value figcaption { padding-top: 4px; color: var(--muted-foreground); font-size: 11px; }
+.bbmd-db-detail > dl { flex: 1 1 40%; min-height: 0; margin: 0; overflow-y: auto; border-top: 1px solid var(--border); }
+.bbmd-db-detail > dl > button { display: grid; grid-template-columns: 38% 1fr; gap: 8px; width: 100%; padding: 5px 12px; border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent); font-size: 12px; text-align: left; }
+.bbmd-db-detail > dl > button:hover { background: var(--state-hover, var(--muted)); }
+.bbmd-db-detail > dl > button[aria-pressed="true"] { background: color-mix(in srgb, var(--primary) 12%, transparent); }
+.bbmd-db-detail :is(dt, dd) { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bbmd-db-detail dt { color: var(--muted-foreground); }
+.bbmd-db-detail dd:is([data-look="nothing"], [data-look="blob"]) { color: var(--muted-foreground); font-style: italic; }
+@container bbmd-db (max-width: 700px) {
+  .bbmd-db-cells { flex-direction: column; }
+  .bbmd-db-detail { width: auto; height: 46%; border-left: 0; border-top: 1px solid var(--border); }
+}
+
+.bbmd-db-structure { flex: 1; min-height: 0; overflow: auto; padding: 4px 18px 28px; outline-offset: -2px; user-select: text; -webkit-user-select: text; }
+.bbmd-db-structure h3 { display: flex; align-items: center; gap: 4px; margin: 16px 0 6px; font-size: 12.5px; font-weight: 600; }
+.bbmd-db-structure small { padding-left: 8px; color: var(--muted-foreground); font-size: 11.5px; }
+.bbmd-db-scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+.bbmd-db-structure table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.bbmd-db-structure :is(th, td) { padding: 6px 12px; border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent); text-align: left; white-space: nowrap; }
+.bbmd-db-structure tbody tr:last-child > * { border-bottom: 0; }
+.bbmd-db-structure thead th { background: color-mix(in srgb, var(--muted) 45%, transparent); color: var(--muted-foreground); font-size: 11.5px; font-weight: 500; }
+.bbmd-db-structure tbody th { font-weight: 600; }
+.bbmd-db-type { font-family: var(--font-mono, ui-monospace, monospace); font-size: 12px; }
+.bbmd-db-structure ul { margin: 0; padding: 0; list-style: none; line-height: 1.9; }
+.bbmd-db-link { color: color-mix(in srgb, var(--primary) 80%, var(--foreground)); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); }
+.bbmd-db-code { margin: 0; padding: 12px 14px; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--border); border-radius: 10px; background: color-mix(in srgb, var(--muted) 28%, transparent); font: 12.5px/1.6 var(--font-mono, ui-monospace, monospace); }
+
+.bbmd-db-diagram { overflow: hidden; cursor: grab; touch-action: none; background: radial-gradient(color-mix(in srgb, var(--border) 90%, transparent) 1px, transparent 1px) 0 0 / 22px 22px; user-select: none; -webkit-user-select: none; outline-offset: -2px; }
+.bbmd-db-diagram:active { cursor: grabbing; }
+.bbmd-db-box { cursor: pointer; outline: none; }
+.bbmd-db-box > rect { fill: var(--popover, var(--card, var(--background))); stroke: var(--border); }
+.bbmd-db-box > line { stroke: var(--border); }
+.bbmd-db-box:is(:hover, :focus-visible) > rect { stroke: var(--primary); stroke-width: 1.5; }
+.bbmd-db-box[data-chosen] > rect { stroke: var(--primary); stroke-width: 2; }
+.bbmd-db-box text { fill: var(--foreground); font: 12px var(--font-sans, system-ui, sans-serif); }
+.bbmd-db-box .bbmd-db-box-name { font-size: 13px; font-weight: 600; }
+.bbmd-db-box .bbmd-db-box-type { fill: var(--muted-foreground); font-size: 11px; }
+.bbmd-db-box text[data-key] { font-weight: 600; }
+.bbmd-db-box text[data-link] { fill: color-mix(in srgb, var(--primary) 80%, var(--foreground)); }
+.bbmd-db-line { fill: none; stroke: color-mix(in srgb, var(--muted-foreground) 55%, transparent); stroke-width: 1.3; }
+.bbmd-db-line[data-near] { stroke: var(--primary); stroke-width: 2; }
+
+.bbmd-db-editor { flex: none; min-height: 0; }
+.bbmd-db-editor .bbmd-source { min-height: 0; }
+.bbmd-db-editor .bbmd-source-scroll { height: 100%; }
+.bbmd-db-editor .bbmd-source-text { min-height: 100%; box-sizing: border-box; }
+.bbmd-db-pull { flex: none; height: 7px; border-block: 1px solid var(--border); background: color-mix(in srgb, var(--muted) 40%, transparent); cursor: row-resize; touch-action: none; }
+.bbmd-db-pull:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--primary) 35%, transparent); outline: none; }
+.bbmd-db-result { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.bbmd-db-result > .bbmd-db-cells { flex: 1; }
+.bbmd-db-offers { min-width: 200px; max-height: 236px; padding: 4px; border-radius: 10px; }
+.bbmd-db-offers > div { display: flex; align-items: baseline; gap: 14px; padding: 3px 8px; border-radius: 6px; cursor: pointer; font: 12.5px var(--font-mono, ui-monospace, monospace); }
+.bbmd-db-offers > div[aria-selected="true"] { background: color-mix(in srgb, var(--primary) 16%, transparent); }
+.bbmd-db-offers small { margin-left: auto; color: var(--muted-foreground); font: 11px var(--font-sans, system-ui, sans-serif); white-space: nowrap; }
+.bbmd-db-plan { overflow: auto; padding: 12px 16px; font: 12.5px/2 var(--font-mono, ui-monospace, monospace); outline-offset: -2px; }
+.bbmd-db-plan ul { margin: 0; padding: 0; list-style: none; }
+.bbmd-db-plan ul ul { margin-left: 5px; padding-left: 16px; border-left: 1px solid var(--border); }
+.bbmd-db-plan [data-slow] { color: #bf5f00; font-weight: 600; }
+.bbmd-db-plan p { padding-top: 10px; font: 12px var(--font-sans, system-ui, sans-serif); }
