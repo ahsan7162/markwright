@@ -26,10 +26,8 @@
 .bbmd-slide-app { display: flex; flex-direction: column; height: 100%; }
 .bbmd-slide-bars { flex: none; }
 /* Two rows of one height each: what is chosen changes often, and the slide should not jump. */
-.bbmd-slide-bars .bbmd-tools { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; height: 40px; }
-.bbmd-slide-bars .bbmd-tools > * { flex: none; }
+.bbmd-slide-bars .bbmd-tools { min-height: 40px; }
 .bbmd-slide-bars .bbmd-bar + .bbmd-bar .bbmd-tools { background: color-mix(in srgb, var(--muted) 35%, transparent); }
-.bbmd-slide-bars .bbmd-tools-end { position: sticky; right: -10px; padding: 0 10px 0 6px; background: var(--background); }
 .bbmd-slide-show { gap: 6px; padding: 0 11px 0 9px; font-weight: 600; background: color-mix(in srgb, var(--primary) 14%, transparent); }
 .bbmd-slide-fonts { width: 132px; }
 .bbmd-slide-hint { padding: 0 8px; color: var(--muted-foreground); font: 12.5px var(--font-sans, system-ui, sans-serif); }
@@ -156,4 +154,3 @@
 .bbmd-slide-said p { margin: 0; white-space: pre-wrap; }
 .bbmd-slide-said time { color: rgb(255 255 255 / 0.6); font-variant-numeric: tabular-nums; }
 /* There are more tools to the right. */
-.bbmd-slide-app[data-narrow] .bbmd-bar + .bbmd-bar .bbmd-tools { padding-right: 30px; mask-image: linear-gradient(to right, #000 calc(100% - 30px), transparent); }
