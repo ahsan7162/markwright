@@ -29,6 +29,10 @@ export const NUDGE_MS = 1000;
 /** A missing file is read again after this: some programs save by deleting a file and writing it anew. */
 export const MISSING_MS = 500;
 export const MAX_WRITE_BYTES = 5 * 1024 * 1024;
+/** bb reads no file over 25 MB, and this many characters of base64 are that. */
+const MAX_BINARY_LENGTH = Math.floor((25 * 1024 * 1024) / 3) * 4;
+/** For a file that isn't Markdown: nothing was parsed, and its own editor says what it can't open. */
+const NOT_PARSED: Opened = { ok: false, reason: "too-large" };
 
 export interface WatchOptions {
   /** The panel tab is showing. While it isn't, nothing is read; it checks once when it shows again. */
@@ -37,6 +41,8 @@ export interface WatchOptions {
   live?: boolean;
   /** The source view is open, so even a file rich editing refused is being edited. */
   editingSource?: boolean;
+  /** Not a Markdown file. `binary`: its text here is base64. */
+  format?: { binary: boolean };
   /** The file's project, to ignore agents working elsewhere. */
   projectId?: string | null;
   /** Keep a version of the file's text in the history. `before`: only if it has no version with this text. */
@@ -219,7 +225,9 @@ const createArgs = (file: ResolvedFile) => ({
 
 /** `autosave` off: the file is written only by a call to save(). Unsaved text is still kept as a draft. */
 export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave: boolean, watch: WatchOptions = {}) {
-  const { visible = true, live = false, editingSource = false, projectId = null, keepVersion } = watch;
+  const { visible = true, live = false, editingSource = false, projectId = null, keepVersion, format } = watch;
+  const plain = format !== undefined;
+  const binary = format?.binary ?? false;
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const [status, setStatus] = useState<SaveStatus>("saved");
   const [conflict, setConflictState] = useState<Conflict | null>(null);
@@ -304,9 +312,10 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
   const read = useCallback(async () => {
     if (!file) return null;
     const result = await sdk.files.read({ hostId: file.hostId, path: file.absPath, rootPath: file.rootPath });
+    if (binary) return { ...result, content: result.contentEncoding === "base64" ? result.content : btoa(result.content) }; // an empty file, say, counts as text
     if (result.contentEncoding !== "utf8") throw new Error("This file isn't UTF-8 text.");
     return result;
-  }, [sdk, file]);
+  }, [sdk, file, binary]);
 
   /** The file, "missing", or null when it can't be read now. */
   const readDisk = useCallback(() => read().catch((cause: unknown) => (isMissing(cause) ? ("missing" as const) : null)), [read]);
@@ -318,10 +327,10 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
   }, []);
 
   // Parse once per mount. A caller that already opened `text` passes the result in.
-  const mount = useCallback((text: string, startDirty = false, opened: Opened = readFile(text, openFile.current?.absPath ?? "", toolOf(openFile.current)?.allMdx)) => {
+  const mount = useCallback((text: string, startDirty = false, opened: Opened = plain ? NOT_PARSED : readFile(text, openFile.current?.absPath ?? "", toolOf(openFile.current)?.allMdx)) => {
     mountId.current += 1;
-    setPhase({ kind: "ready", text, opened, gate: opened.ok ? null : opened.reason, mountId: mountId.current, startDirty });
-  }, []);
+    setPhase({ kind: "ready", text, opened, gate: opened.ok || plain ? null : opened.reason, mountId: mountId.current, startDirty });
+  }, [plain]);
 
   useEffect(() => {
     if (!file) return;
@@ -329,7 +338,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
     setPhase({ kind: "loading" });
     // The same file, closed just now: its last save comes first.
     Promise.resolve(sharedOf(file).closing)
-      .then(async () => (cancelled ? null : (await Promise.all([read(), findTool(sdk, file)]))[0]))
+      .then(async () => (cancelled ? null : (await Promise.all([read(), plain ? null : findTool(sdk, file)]))[0]))
       .then((result) => {
         if (cancelled || !result) return;
         sha.current = result.sha256;
@@ -386,7 +395,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
           setStatus("held");
           return;
         }
-        if (text.length > MAX_WRITE_BYTES) {
+        if (text.length > (binary ? MAX_BINARY_LENGTH : MAX_WRITE_BYTES)) {
           setDraftKept(writeDraft(file, text, draftBase()));
           setHeld(null);
           setStatus("failed");
@@ -404,6 +413,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
           const result = await sdk.files.write({
             ...(expectedSha256 === null ? createArgs(file) : { hostId: file.hostId, path: file.absPath, rootPath: file.rootPath, expectedSha256 }),
             content: text,
+            ...(binary ? { contentEncoding: "base64" as const } : {}),
           });
           if (result.outcome === "written") {
             const beforeSave = conflictRef.current?.diskText ?? savedText.current;
@@ -455,7 +465,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
       if (dirty.current && !conflictRef.current) schedule();
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sdk, file, read, textToSave, mount, keep, keepOutside, meet],
+    [sdk, file, read, textToSave, mount, keep, keepOutside, meet, binary],
   );
 
   /** Put the unsaved text where it survives a crash. */
@@ -774,10 +784,10 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
         await save({ expectedSha256: null, unproven: anyway });
         return conflictRef.current ? "exists" : "saved";
       }
-      const result = await sdk.files.write({ ...createArgs(to), content: text });
+      const result = await sdk.files.write({ ...createArgs(to), content: text, ...(binary ? { contentEncoding: "base64" as const } : {}) });
       return result.outcome === "written" ? "saved" : "exists";
     },
-    [sdk, file, save, textToSave],
+    [sdk, file, save, textToSave, binary],
   );
 
   /** Write a held save as it is. Still never over a version of the file the user hasn't seen. */
