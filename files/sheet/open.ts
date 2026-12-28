@@ -24,10 +24,10 @@ export interface Doc {
 const VOLATILE_CELL = /\b(?:TODAY|NOW|RAND|RANDBETWEEN|RANDARRAY)\s*\(/i;
 const waits = (cell: Cell) => cell.v === null || (nodeOf(cell.f!) !== null && VOLATILE_CELL.test(cell.f!));
 
-export function openDoc(text: string, extension: string): Doc {
+export function openDoc(text: string, extension: string, delimiter?: string): Doc {
   const calc = new Calc();
   const isCsv = extension === "csv" || extension === "tsv";
-  const csv = isCsv ? readCsv(text, extension) : null;
+  const csv = isCsv ? readCsv(text, extension, delimiter) : null;
   const file = csv ? null : new XlsxFile(text);
   const book = csv ? comfortable(csv.book) : file!.book;
   const opened = csv && !text.includes("=") ? book : calc.all(book, waits);
