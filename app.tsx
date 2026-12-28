@@ -9,6 +9,11 @@ import { MarkdownOpener } from "./opener/MarkdownOpener";
 import { PlanCard } from "./opener/PlanCard";
 import "./editor/editor.css";
 import "./files/files.css";
+import "./files/json/json.css";
+import "./files/sheet/sheet.css";
+import "./files/document/document.css";
+import "./files/slides/slides.css";
+import "./files/database/database.css";
 
 export default definePluginApp((app) => {
   app.slots.fileOpener({
