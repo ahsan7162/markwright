@@ -57,7 +57,7 @@ export function Tools({ s, onLink, onFind, onShow }: ToolsProps) {
         <Tool icon="undo" title="Undo (⌘Z)" disabled={!deck.canUndo} run={s.undo} />
         <Tool icon="redo" title="Redo (⌘⇧Z)" disabled={!deck.canRedo} run={s.redo} />
         <Divider />
-        <Tool icon="plus" title="New slide (Enter in the list of slides)" run={() => s.addSlide()} />
+        <Tool icon="plus" title="New slide (⌃M)" run={() => s.addSlide()} />
         <LayoutDrop s={s} title="New slide with a layout" text="Slide" now={null} onPick={(layout) => s.addSlide(layout)} />
         <Divider />
         <Tool icon="text-box" title="Text box" active={s.drawing?.kind === "text"} disabled={none} run={() => s.setDrawing(s.drawing?.kind === "text" ? null : { kind: "text" })} />
@@ -150,6 +150,7 @@ function ChosenTools({ s, onLink }: { s: Slides; onLink(): void }) {
           {table || (paints && one?.kind !== "line") ? <ColorDrop icon="fill" title={table ? "Fill of the cells" : "Fill"} value={table ? cell : solid(first?.fill)} none={table ? "That of the table" : "None"} own={own} onPick={s.setFill} /> : null}
           {paints ? <LineDrop s={s} own={own} line={first?.line ?? null} ends={selected.some(({ kind }) => kind === "line")} /> : null}
           {table ? <Drop icon="table" title="Table" text="Table" items={tableItems(s)} /> : null}
+          <Tool icon="paint" title="Give this look to what you choose next. Or ⌘⌥C here and ⌘⌥V there" active={s.painting} run={() => s.paint(!s.painting)} />
           <Drop icon="layers" title="Arrange" items={arrangeItems(s)} />
           <Drop icon="measures" title="Size, place and description">{() => <Measures s={s} />}</Drop>
           <Divider />
@@ -229,7 +230,7 @@ function TextTools({ s, text, own, onLink }: { s: Slides; text: TextState; own: 
   const node = s.selected.find(({ kind }) => kind === "shape") ?? null;
   const body = node && bodyOf(shownOf(node));
   const anchor = s.table ? (cellAt(tableOf(shownOf(s.table)), s.cells?.top ?? 0, s.cells?.left ?? 0)?.lastElementChild?.getAttribute("anchor") ?? "t") : body ? bodyLook(shownOf(node!), scene).anchor : null;
-  const align = (value: NonNullable<TextState["align"]>, label: string): Entry => ({ label, icon: value, on: text.align === value, run: () => change(() => setAlign(value)) });
+  const align = (value: NonNullable<TextState["align"]>, label: string, key: string): Entry => ({ label, icon: value, keys: `⌘⇧${key}`, on: text.align === value, run: () => change(() => setAlign(value)) });
   return (
     <>
       <select aria-label="Font" data-tip="Font" className="bbmd-picker bbmd-slide-fonts" value={text.font === major ? "+mj-lt" : text.font === minor ? "+mn-lt" : (text.font ?? "")} onChange={(event) => { change(() => setFont(event.target.value)); s.handle?.focus(); }}>
@@ -248,7 +249,7 @@ function TextTools({ s, text, own, onLink }: { s: Slides; text: TextState; own: 
       <Tool icon="link" title="Link (⌘K)" active={text.link !== null && text.link !== undefined} run={onLink} />
       <Divider />
       <Drop icon={alignIcon} title="Alignment" items={[
-        align("left", "Left"), align("center", "Centre"), align("right", "Right"), align("justify", "Justify"),
+        align("left", "Left", "L"), align("center", "Centre", "E"), align("right", "Right", "R"), align("justify", "Justify", "J"),
         ...(anchor ? ["-" as const, ...([["t", "Top", "align-top"], ["ctr", "Middle", "align-middle"], ["b", "Bottom", "align-bottom"]] as const).map(([value, label, icon]): Entry => ({ label, icon, on: anchor === value, run: () => void s.anchorText(value) }))] : []),
       ]} />
       <Tool icon="bullet" title="List (⌘⇧8)" active={text.bullet === "char"} run={() => change((look) => setBullet(text.bullet === "char" ? "none" : "char", look))} />
@@ -287,6 +288,11 @@ export function arrangeItems(s: Slides): Entry[] {
       { label: "Top", icon: "align-top", run: () => s.align("top") },
       { label: "Middle", icon: "align-middle", run: () => s.align("middle") },
       { label: "Bottom", icon: "align-bottom", run: () => s.align("bottom") },
+    ] },
+    { label: "Same size as the first", disabled: !many || selected.some(({ kind }) => kind === "table" || kind === "line" || kind === "locked"), items: [
+      { label: "Width", run: () => s.sameSize("w") },
+      { label: "Height", run: () => s.sameSize("h") },
+      { label: "Both", run: () => s.sameSize("both") },
     ] },
     { label: "Even spaces", disabled: selected.length < 3, items: [
       { label: "From left to right", run: () => s.distribute(false) },
