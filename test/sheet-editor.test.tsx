@@ -17,9 +17,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function open(first: string) {
+let opened = 0;
+/** A file of its own each time: the place in a file is kept. */
+async function open(first: string, path = `a${(opened += 1)}.csv`) {
   const disk = { content: first, sha: 1 };
-  const read = async () => ({ content: disk.content, contentEncoding: "utf8" as const, sha256: `sha_${disk.sha}`, sizeBytes: 1, path: "a.csv" });
+  const read = async () => ({ content: disk.content, contentEncoding: "utf8" as const, sha256: `sha_${disk.sha}`, sizeBytes: 1, path });
   const write = vi.fn(async ({ content }: { content: string }) => {
     disk.content = content;
     disk.sha += 1;
@@ -28,7 +30,7 @@ async function open(first: string) {
   const app = await loadPluginApp(() => import("../app"));
   const registration = app.fileOpeners.find(({ id }) => id === "files")!;
   const sdk = { environments: { get: async () => ({ id: "env_1", hostId: "host_1", path: "/repo" }) }, files: { read, write } };
-  const view = renderSlot(registration, { path: "a.csv", source, Original: () => null, experimental_lineRange: null }, { sdk: sdk as never, settings: {} });
+  const view = renderSlot(registration, { path, source, Original: () => null, experimental_lineRange: null }, { sdk: sdk as never, settings: {} });
   const field = await waitFor(() => view.container.querySelector<HTMLTextAreaElement>(".bbmd-sheet-input") ?? Promise.reject(new Error("no field yet")), { timeout: 5000 });
   const cell = (name: string) => view.container.querySelector(`[aria-label="${name}"], [aria-label^="${name}:"]`)?.textContent;
   const key = (key: string, more = {}) => act(async () => void fireEvent.keyDown(field, { key, ...more }));
@@ -93,4 +95,14 @@ it("keeps both conditions of a filter", async () => {
   await press("Filter column A");
   await press("Apply");
   expect([cell("A2"), cell("A3"), cell("A4")]).toEqual([undefined, "5", undefined]);
+});
+
+it("opens where the user was", async () => {
+  const first = await open("a,b\n1,2\n3,4\n", "same.csv");
+  await first.key("ArrowDown");
+  await first.key("ArrowRight");
+  first.view.unmount();
+  const again = await open("a,b\n1,2\n3,4\n", "same.csv");
+  await again.type("9");
+  expect(again.cell("B2")).toBe("9");
 });
