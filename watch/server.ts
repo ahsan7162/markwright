@@ -6,6 +6,7 @@ import { dirname, isAbsolute } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { MARKDOWN_FILE } from "../opener/resolve-file";
+import { kindOf } from "../files/kinds";
 import { FILE_CHANGED, watchContract, type WatchedFile } from "./contract";
 
 /** The folder's own events come at once. This finds what they miss: a link to elsewhere, a network drive, a folder made anew. */
@@ -54,7 +55,8 @@ export async function watchFile(path: string, changed: () => void, signal: Abort
         // The next look tries again.
       }
     }
-    const stamp = await stampOf(path);
+    // What was just written to a database may only be in its log.
+    const stamp = `${await stampOf(path)} ${kindOf(path)?.id === "database" ? await stampOf(`${path}-wal`) : ""}`;
     if (signal.aborted) break;
     if (stamp !== seen) {
       seen = stamp;
@@ -83,7 +85,7 @@ export async function watchFile(path: string, changed: () => void, signal: Abort
 export function registerWatch(bb: BbPluginApi) {
   let works = false;
   const isHere = async ({ host, path }: WatchedFile) =>
-    works && isAbsolute(path) && MARKDOWN_FILE.test(path) && (await bb.sdk.system.config()).primaryHostId === host;
+    works && isAbsolute(path) && (MARKDOWN_FILE.test(path) || kindOf(path) !== null) && (await bb.sdk.system.config()).primaryHostId === host;
 
   bb.rpc.register(watchContract, { file_watch: async (file) => ({ live: await isHere(file) }) });
   try {
