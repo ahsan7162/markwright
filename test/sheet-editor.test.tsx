@@ -2,6 +2,7 @@
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import type { PluginFileOpenerProps } from "@get-bb/plugin-sdk/app";
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { turned } from "../files/sheet/edit";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const source: PluginFileOpenerProps["source"] = { kind: "workspace", environmentId: "env_1", threadId: null, projectId: null };
@@ -65,4 +66,31 @@ it("keeps rows together when one column is sorted", async () => {
   await act(async () => void fireEvent.click(view.getByRole("button", { name: "Sort" })));
   await act(async () => void fireEvent.click(view.getByRole("menuitem", { name: "A to Z" })));
   expect(["A1", "B1", "A2", "B2", "A3", "B3", "A4", "B4"].map(cell)).toEqual(["name", "n", "zed", "1", "bob", "2", "amy", "3"]);
+});
+
+it("has the keys people know for lines, and turns pasted rows into columns", async () => {
+  const { cell, key } = await open("a,b\n1,2\n3,4\n");
+  await key("ArrowDown");
+  await key("=", { ctrlKey: true, altKey: true, code: "Equal" });
+  expect([cell("A2") ?? "", cell("A3")]).toEqual(["", "1"]);
+  await key("-", { ctrlKey: true, altKey: true, code: "Minus" });
+  expect(cell("A2")).toBe("1");
+  expect(turned([["a", "b"], ["1"]])).toEqual([["a", "1"], ["b", ""]]);
+});
+
+it("keeps both conditions of a filter", async () => {
+  const { view, cell, key } = await open("n,k\n1,a\n5,b\n9,c\n");
+  await key("l", { ctrlKey: true, shiftKey: true });
+  const press = (name: string) => act(async () => void fireEvent.click(view.getByRole("button", { name })));
+  const set = (label: string, value: string) => act(async () => void fireEvent.change(view.getByLabelText(label), { target: { value } }));
+  await press("Filter column A");
+  await set("Condition", ">");
+  await set("Value", "1");
+  await set("Second condition", "<");
+  await set("Second value", "9");
+  await press("Apply");
+  expect([cell("A2"), cell("A3"), cell("A4")]).toEqual([undefined, "5", undefined]);
+  await press("Filter column A");
+  await press("Apply");
+  expect([cell("A2"), cell("A3"), cell("A4")]).toEqual([undefined, "5", undefined]);
 });
