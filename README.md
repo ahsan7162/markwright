@@ -92,6 +92,11 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
   the column with the caret: numbers by size, empty cells last, and the header stays. Selected cells are
   copied as cells, so they paste into Excel, Google Sheets or Numbers. A new alignment changes only the
   line below the header in the file.
+- **What just changed glows** for a moment: blocks an agent wrote, a restored draft or version, a new block or
+  table row, and the place ⌘Z goes to when it was off the screen.
+- **The save mark** before the status says how your file is: a dot while something isn't saved, a dot that
+  breathes while saving, a tick that draws itself once it is. With *Reduce motion* on in your system settings,
+  nothing in Markwright moves; things only fade.
 - **Code blocks:** point at one to choose its language or copy it. When it has no language and Markwright
   recognizes one, a button such as `python?` sets it; until you press it, only the colors on screen use it. In a
   `diff` block, added lines are green and removed ones red. A block of more than 30 lines shows the first

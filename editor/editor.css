@@ -1,3 +1,44 @@
+/* How things move, everywhere in Markwright. One place, so all of it feels the same. Nothing moves while the user
+   types, and nothing repeats unless work is going on. With "Reduce motion", --bbmd-move is 0: what would move,
+   shrink or shake stays where it is, and only fades. */
+:root {
+  --bbmd-fast: 120ms;
+  --bbmd-normal: 180ms;
+  --bbmd-panel: 240ms;
+  --bbmd-ease: cubic-bezier(0.23, 1, 0.32, 1); /* starts fast, lands softly */
+  --bbmd-move: 1;
+}
+@media (prefers-reduced-motion: reduce) { :root { --bbmd-move: 0; } }
+
+@keyframes bbmd-in { from { opacity: 0; translate: 0 calc(-8px * var(--bbmd-move)); } }
+@keyframes bbmd-shake {
+  20%, 60% { translate: calc(-6px * var(--bbmd-move)); }
+  40%, 80% { translate: calc(6px * var(--bbmd-move)); }
+}
+@keyframes bbmd-breathe { 50% { opacity: 0.25; } }
+@keyframes bbmd-glow { from, 20% { background-color: color-mix(in srgb, var(--primary) 22%, transparent); } }
+
+.bbmd-app :is(button, [role="option"]) { transition: scale var(--bbmd-fast) var(--bbmd-ease); }
+.bbmd-app :is(button, [role="option"]):active:not(:disabled, .bbmd-handle) { scale: calc(1 - 0.04 * var(--bbmd-move)); }
+.bbmd-app :is(button, select, summary):focus-visible { outline: 2px solid var(--ring, var(--primary)); outline-offset: 1px; }
+.bbmd-app [role="group"] > button:focus-visible { outline-offset: -2px; } /* the group cuts off what is outside */
+.bbmd-banner { animation: bbmd-in var(--bbmd-panel) var(--bbmd-ease); }
+.bbmd-shake, .bbmd-app [aria-invalid="true"] { animation: bbmd-shake 280ms ease-in-out; }
+.bbmd-banner.bbmd-shake { animation: bbmd-in var(--bbmd-panel) var(--bbmd-ease), bbmd-shake 280ms ease-in-out 200ms; }
+.bbmd-app .bbmd-appear { transition: scale var(--bbmd-fast) var(--bbmd-ease), opacity var(--bbmd-normal), translate var(--bbmd-normal) var(--bbmd-ease), display var(--bbmd-normal) allow-discrete; }
+.bbmd-appear[hidden] { opacity: 0; translate: calc(-6px * var(--bbmd-move)); }
+@starting-style { .bbmd-appear { opacity: 0; translate: calc(-6px * var(--bbmd-move)); } }
+
+/* The state of the file, before its words: a dot, or a tick that draws itself. */
+.bbmd-state { display: inline-block; width: 12px; height: 12px; margin-right: 4px; vertical-align: -1px; }
+.bbmd-state[data-state="none"] { display: none; }
+.bbmd-state circle { fill: currentColor; transition: opacity var(--bbmd-fast); }
+.bbmd-state path { fill: none; stroke: #3fb950; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1 2; transition: stroke-dashoffset var(--bbmd-panel) ease-out; }
+.bbmd-state[data-state="saved"] circle { opacity: 0; }
+.bbmd-state:not([data-state="saved"]) path { stroke-dashoffset: 1.1; transition: none; }
+.bbmd-state[data-state="unsaved"] circle { opacity: 0.6; }
+.bbmd-state[data-state="saving"] circle { animation: bbmd-breathe 1.2s ease-in-out infinite; }
+
 /* Document typography for the rich editor, on bb's theme variables so it follows light and dark mode. */
 .bbmd-prose {
   outline: none;
@@ -29,6 +70,7 @@
     linear-gradient(var(--primary), var(--primary)) 0 50% / calc(120px * var(--bbmd-done)) 4px no-repeat,
     linear-gradient(var(--border), var(--border)) 0 50% / 120px 4px no-repeat;
 }
+.bbmd-prose .bbmd-glow { animation: bbmd-glow 1.5s ease-out; }
 /* A box another program ticked: strong at first, then what is there. */
 .bbmd-ticked { animation: bbmd-ticked 2s ease-out; }
 @keyframes bbmd-ticked { from, 25% { background-color: color-mix(in srgb, #3fb950 45%, transparent); } }

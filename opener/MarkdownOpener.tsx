@@ -17,6 +17,7 @@ import { RichEditor, type SuggestionEvent } from "../editor/RichEditor";
 import { GATE_MESSAGES, openDocument } from "../fidelity/document";
 import type { Quote } from "../fidelity/quote";
 import { AgentPanel, useAgentFile } from "./AgentPanel";
+import { Banner } from "./Banner";
 import { importedFile } from "./agent-file";
 import { describeChange, patchOf } from "./changes";
 import type { HistoryContract } from "../history/store";
@@ -77,15 +78,6 @@ function SourceEditor(props: { text: string; writer: MutableRefObject<Writer | n
       }}
       className="block h-full min-h-[60vh] w-full resize-none bg-transparent p-6 font-mono text-[13px] leading-6 outline-none"
     />
-  );
-}
-
-function Banner(props: { tone: "warning" | "info" | "error"; children: React.ReactNode }) {
-  const tone = props.tone === "error" ? "border-destructive/40" : props.tone === "warning" ? "border-amber-500/50" : "border-border";
-  return (
-    <div role={props.tone === "info" ? "status" : "alert"} className={`flex flex-wrap items-center gap-2 border-b ${tone} bg-muted/40 px-4 py-2 text-sm`}>
-      {props.children}
-    </div>
   );
 }
 
@@ -378,6 +370,12 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
   const keptIn = session.draftKept ? "Your text is kept in this tab and in a local draft." : "Your text is kept in this tab only, so don't close it yet.";
 
   const saveNow = () => void session.save();
+  /** The text to compare with, once another takes its place here. */
+  const replaced = useRef<string | null>(null);
+  const replace = (run: () => void) => {
+    replaced.current = mode === "rich" ? (session.writer.current?.getText() ?? null) : null;
+    run();
+  };
 
   const openInTab = async () => {
     await session.flush(); // the tab starts from the file, or from the draft
@@ -477,7 +475,7 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
 
   return (
     <div
-      className={card ? "flex max-h-[28rem] flex-col" : "flex h-full min-h-0 flex-col bg-background"}
+      className={card ? "bbmd-app flex max-h-[28rem] flex-col" : "bbmd-app flex h-full min-h-0 flex-col bg-background"}
       onPointerEnter={() => {
         session.look();
         agentFile?.look();
@@ -499,16 +497,21 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
             aria-expanded={changes !== null}
             title={status === "saved" && lastSave ? `Saved: ${lastSave.summary}\n${lastSave.example}\n\nClick to see what changed` : "See what changed"}
             onClick={() => setChanges((shown) => (shown ? null : history.beforeSave === null ? "opened" : "save"))}
-            className={`truncate rounded text-xs enabled:hover:underline ${status === "conflict" || status === "failed" || status === "held" ? "text-destructive" : "text-muted-foreground"}`}
+            className={`truncate rounded text-xs enabled:hover:underline ${status === "failed" ? "bbmd-shake" : ""} ${status === "conflict" || status === "failed" || status === "held" ? "text-destructive" : "text-muted-foreground"}`}
           >
+            {/* One picture that changes, so nothing is added to the page. */}
+            <svg aria-hidden viewBox="0 0 12 12" className="bbmd-state" data-state={gated && mode === "rich" ? "none" : status}>
+              <circle cx="6" cy="6" r="3" />
+              <path d="M2.5 6.5 5 9l4.5-5.5" pathLength="1" />
+            </svg>
             {gated && mode === "rich" ? "Read-only preview" : status === "saved" && lastSave ? `Saved: ${lastSave.summary}` : status === "conflict" && conflict?.diskText === null ? "File is missing" : STATUS_TEXT[status]}
           </button>
         </span>
         {/* Hidden, not removed, while saved: on a long page, every element added or removed makes bb restyle the whole page. */}
-        <button type="button" className={action} onClick={saveNow} title="Save (⌘S)" hidden={status !== "unsaved" && status !== "failed"}>
+        <button type="button" className={`${action} bbmd-appear`} onClick={saveNow} title="Save (⌘S)" hidden={status !== "unsaved" && status !== "failed"}>
           Save
         </button>
-        <button type="button" className={action} onClick={session.discard} title="Throw away your unsaved changes" hidden={autosave || (status !== "unsaved" && status !== "failed" && status !== "held")}>
+        <button type="button" className={`${action} bbmd-appear`} onClick={session.discard} title="Throw away your unsaved changes" hidden={autosave || (status !== "unsaved" && status !== "failed" && status !== "held")}>
           Discard
         </button>
         <button type="button" className={`${action} shrink-0`} aria-expanded={showNotes} title="Your notes for the agent" hidden={notes.length === 0} onClick={() => setShowNotes((shown) => !shown)}>
@@ -572,7 +575,7 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
               onRestore={(text) => {
                 setChanges(null);
                 setComparing(false);
-                void session.restoreVersion(text);
+                replace(() => void session.restoreVersion(text));
               }}
             />
           ) : patch ? <Diff patch={patch} path={path} /> : <p className="px-4 pb-2 text-xs text-muted-foreground">{shownFrom === null ? "The file was changed outside Markwright since the last save." : "Nothing has changed."}</p>}
@@ -651,7 +654,7 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
       {draft && !conflict && !held ? (
         <Banner tone="info">
           {draft.discarded ? "Your unsaved changes were thrown away." : "Unsaved changes from an earlier session were kept."}
-          <button type="button" className={action} onClick={session.restoreDraft}>
+          <button type="button" className={action} onClick={() => replace(session.restoreDraft)}>
             {draft.discarded ? "Bring them back" : "Restore"}
           </button>
           <button type="button" className={action} onClick={session.discardDraft}>
@@ -698,7 +701,7 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
         ) : !phase.opened.ok ? (
           <Original />
         ) : (
-          <RichEditor key={`r${phase.mountId}`} text={phase.text} opened={phase.opened} resolveImageSrc={resolveImageSrc} onImages={addImages} links={links} writer={session.writer} onDirty={session.markDirty} onOpenLink={openLink} imports={agentFile?.imports} onOpenImport={openImport} suggestion={suggestion} unsaved={phase.startDirty} onSuggestion={onSuggestion} onMerge={session.mergeAgain} authors={authors} onOutsideUndone={(now) => setUndone(now ? phase.mountId : null)} compact={!!card} {...(card ? {} : { onChat: toChat, onTask: startTask, notes, onNote: noteStore.add })} />
+          <RichEditor key={`r${phase.mountId}`} text={phase.text} opened={phase.opened} before={replaced} resolveImageSrc={resolveImageSrc} onImages={addImages} links={links} writer={session.writer} onDirty={session.markDirty} onOpenLink={openLink} imports={agentFile?.imports} onOpenImport={openImport} suggestion={suggestion} unsaved={phase.startDirty} onSuggestion={onSuggestion} onMerge={session.mergeAgain} authors={authors} onOutsideUndone={(now) => setUndone(now ? phase.mountId : null)} compact={!!card} {...(card ? {} : { onChat: toChat, onTask: startTask, notes, onNote: noteStore.add })} />
         )}
       </div>
     </div>
