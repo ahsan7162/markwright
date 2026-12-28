@@ -3,6 +3,7 @@
 // from the frontend, through useSdk().files with compare-and-swap.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { registerCheck } from "./agents/check";
+import { KINDS } from "./files/kinds";
 import { registerHistory } from "./history/store";
 import { registerMentions } from "./mentions/provider";
 import { registerNotes } from "./notes/store";
@@ -23,6 +24,9 @@ export default async function plugin(bb: BbPluginApi) {
       description: "A short burst of confetti when you tick the last open box of a list. Never with “Reduce motion” on.",
       default: true,
     },
+    ...Object.fromEntries(
+      KINDS.map(({ setting, label, files }) => [setting, { type: "boolean" as const, label: `Open ${/^[A-Z]{2}|Word|SQL/.test(label) ? label : label.toLowerCase()} in Markwright`, description: `${files}. Off: bb shows them itself, and nothing of Markwright's editor for them is loaded.`, default: true }]),
+    ),
   });
   const database = registerHistory(bb);
   // A plugin has one command line, so the other commands go with it.
