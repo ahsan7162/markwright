@@ -224,7 +224,7 @@ function Fitted({ text, width, value }: { text: string; width: number; value: nu
     const [room, each] = [width - 9, own.offsetWidth / text.length];
     const short = value === null ? null : generalIn(value, (one) => one.length * each <= room);
     const scale = room / own.offsetWidth;
-    if (short === null && scale < 1 && scale >= 0.7) own.style.fontSize = `${scale}em`;
+    if (short === null && scale < 1 && scale >= 0.7) own.style.fontSize = `${scale * 0.95}em`; // small letters are a bit wider for their size
     const next = short ?? (scale >= 0.7 ? text : null);
     own.textContent = next ?? "#".repeat(Math.max(1, Math.floor(room / 9)));
     setShown(next);
