@@ -14,7 +14,8 @@
 import { Editor } from "@tiptap/core";
 import { Fragment, type Node as PMNode, type Schema } from "@tiptap/pm/model";
 import { createExtensions } from "../editor/extensions";
-import { blockSource, LEADING_BLANK_LINES, parseIn, type ParseContext } from "../editor/marked";
+import { blockSource, LEADING_BLANK_LINES, parseIn, readsMdx, type ParseContext } from "../editor/marked";
+import { mdxSchemas } from "../editor/mdx";
 import { withAddresses } from "./addresses";
 import { contextOf } from "./context";
 import { continuesList, mayContinue, mergeBlock, type LexToken, type MergeTools } from "./merge";
@@ -38,6 +39,8 @@ export const GATE_MESSAGES: Record<GateReason, string> = {
 };
 
 export interface MarkdownCodec {
+  /** For MDX files. */
+  mdx: boolean;
   schema: Schema;
   lex(src: string): { tokens: LexToken[]; links: Record<string, unknown> };
   /** `context`: what the rest of the file says, when `markdown` is only a part of it. */
@@ -49,7 +52,10 @@ export function createCodec(editor: Editor): MarkdownCodec {
   const manager = editor.markdown;
   if (!manager) throw new Error("The Markdown extension is not installed on this editor");
   const marked = manager.instance;
+  const mdx = readsMdx(marked);
+  if (mdx) mdxSchemas.add(editor.schema);
   return {
+    mdx,
     schema: editor.schema,
     lex(src) {
       // The same lexer construction @tiptap/markdown uses in MarkdownManager.parse.
@@ -114,14 +120,13 @@ function repairJson(json: Json, schema: Schema): Json {
   return repaired;
 }
 
-let shared: MarkdownCodec | null = null;
+const shared: { plain?: MarkdownCodec; mdx?: MarkdownCodec } = {};
 /**
  * A headless editor's codec, built once. Parsing never touches a visible editor.
  * Its own content is JSON, not "": an HTML string needs a DOMParser, which a Web Worker lacks.
  */
-export function sharedCodec(): MarkdownCodec {
-  shared ??= createCodec(new Editor({ element: null, extensions: createExtensions(), content: { type: "doc", content: [{ type: "paragraph" }] } }));
-  return shared;
+export function sharedCodec(mdx = false): MarkdownCodec {
+  return (shared[mdx ? "mdx" : "plain"] ??= createCodec(new Editor({ element: null, extensions: createExtensions({ mdx }), content: { type: "doc", content: [{ type: "paragraph" }] } })));
 }
 
 interface Segment {
@@ -149,7 +154,7 @@ export interface Baseline {
 
 export type Opened =
   /** `doc` is the parsed body; load the editor from `doc.toJSON()` so it holds exactly this document. */
-  | { ok: true; body: string; frontMatter: string; baseline: Baseline; doc: PMNode }
+  | { ok: true; mdx: boolean; body: string; frontMatter: string; baseline: Baseline; doc: PMNode }
   | { ok: false; reason: GateReason };
 
 export type Editable = Extract<Opened, { ok: true }>;
@@ -302,12 +307,6 @@ function mdxIn(tokens: LexToken[]): string | null {
   return JSX_ATTRIBUTE.exec(prose.replace(/<!--[\s\S]*?-->/g, ""))?.[0] ?? null;
 }
 
-/** For a file that opened as "mdx": the code it was told by, on one line. */
-export function mdxCode(text: string, codec: MarkdownCodec = sharedCodec()): string {
-  const code = (mdxIn(codec.lex(splitFile(text).body).tokens) ?? "").replace(/\s+/g, " ").trim();
-  return code.length > 100 ? `${code.slice(0, 100)}…` : code;
-}
-
 /** Work already done for this text, so opening it again repeats none of it. */
 export interface OpenHints {
   /**
@@ -345,6 +344,12 @@ function firstDifference(segments: readonly Segment[], nodes: readonly PMNode[])
   return at === nodes.length ? "none" : null;
 }
 
+/** An MDX file, or a file with MDX code in it: Docusaurus has that in .md files. */
+export function openFile(text: string, path: string): Opened {
+  const opened = openDocument(text, sharedCodec(/\.mdx$/i.test(path)));
+  return !opened.ok && opened.reason === "mdx" ? openDocument(text, sharedCodec(true)) : opened;
+}
+
 const labelsKey = (context: ParseContext) => [...(context.labels ?? [])].sort().join("\n");
 
 export function openDocument(text: string, codec: MarkdownCodec = sharedCodec(), hints: OpenHints = {}): Opened {
@@ -352,7 +357,7 @@ export function openDocument(text: string, codec: MarkdownCodec = sharedCodec(),
   const parts = splitFile(text);
   const { tokens, links } = codec.lex(parts.body);
   if (tokens.map((token) => token.raw).join("") !== parts.body) return { ok: false, reason: "unparseable" };
-  if (mdxIn(tokens) !== null) return { ok: false, reason: "mdx" };
+  if (!codec.mdx && mdxIn(tokens) !== null) return { ok: false, reason: "mdx" };
 
   const missing = hints.doc ? contextOf(contentNodes(hints.doc)).file.labels! : [];
   const sources = new Set<string>();
@@ -413,6 +418,7 @@ export function openDocument(text: string, codec: MarkdownCodec = sharedCodec(),
   const { body: _body, ...rest } = parts;
   return {
     ok: true,
+    mdx: codec.mdx,
     body: parts.body,
     frontMatter: parts.frontMatter,
     doc,
@@ -776,6 +782,7 @@ function dropEscapes(markdown: string, node: PMNode, codec: MarkdownCodec, conte
   const escaped: string[] = [];
   let last = 0;
   for (const match of markdown.matchAll(ESCAPE)) {
+    if (codec.mdx && match[1] === "<") continue; // `<3` is an error there, and not only no tag
     between.push(markdown.slice(last, match.index));
     chars.push(match[1] ?? (Number(match[2]) > 0x10ffff ? match[0] : String.fromCodePoint(Number(match[2]))));
     escaped.push(match[0]);

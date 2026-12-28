@@ -8,7 +8,7 @@ import { LinearTable } from "./table";
 import Image from "@tiptap/extension-image";
 import { Placeholder } from "@tiptap/extensions";
 import { HighlightedCodeBlock } from "./code-highlight";
-import { RawHtmlBlock, RawHtmlInline } from "./nodes/raw-html";
+import { MdxInline, RawHtmlBlock, RawHtmlInline } from "./nodes/raw-html";
 import { RawTextBlock, RawTextInline } from "./nodes/raw-text";
 import { Callouts } from "./callouts";
 import { SmallMarks } from "./small-marks";
@@ -30,12 +30,14 @@ export interface ExtensionOptions {
   codeBlockView?: NodeViewRenderer;
   /** Visible editor only: map a Markdown image src (often relative) to a URL the browser can load. */
   resolveImageSrc?: (src: string) => string;
+  /** For an MDX file. It is read and written differently. */
+  mdx?: boolean;
 }
 
 // Rendering-only options never change the schema, so the headless codec and the
 // visible editor parse and serialize identically.
 export function createExtensions(options: ExtensionOptions = {}): AnyExtension[] {
-  const { codeBlockView, resolveImageSrc } = options;
+  const { codeBlockView, resolveImageSrc, mdx } = options;
   const codeBlock = codeBlockView ? HighlightedCodeBlock.extend({ addNodeView: () => codeBlockView }) : HighlightedCodeBlock;
   // The DOM shows a loadable URL, but copy/paste must carry the path written in the
   // file, or a cut-and-paste would save a short-lived preview URL into the Markdown.
@@ -73,7 +75,7 @@ export function createExtensions(options: ExtensionOptions = {}): AnyExtension[]
     image.configure({ inline: true }),
     ...SmallMarks, // see ./small-marks.ts
     RawHtmlBlock,
-    RawHtmlInline,
+    mdx ? MdxInline : RawHtmlInline,
     RawTextBlock,
     RawTextInline,
     Callouts,
@@ -82,6 +84,6 @@ export function createExtensions(options: ExtensionOptions = {}): AnyExtension[]
     // Each editor gets its own parser. On the shared global `marked`, every editor adds its
     // tokenizers again and destroy() never removes them, so parsing slowed down with every
     // file opened. (Tiptap types the option as the global; a Marked instance has the same API.)
-    MarkwrightMarkdown.configure({ marked: createMarked() as unknown as typeof marked, indentation: { style: "space", size: 2 }, markedOptions: { gfm: true } }),
+    MarkwrightMarkdown.configure({ marked: createMarked({ mdx }) as unknown as typeof marked, indentation: { style: "space", size: 2 }, markedOptions: { gfm: true } }),
   ];
 }

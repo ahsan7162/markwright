@@ -1,6 +1,6 @@
 ## What you get
 
-- **A rich editor for every Markdown file.** `.md`, `.markdown` and `.mdc` files open in the side panel as a formatted document, with a toolbar and a bubble over any selection for bold, italic, strikethrough, code, links and highlights. The toolbar also has keyboard keys and small raised or lowered text.
+- **A rich editor for every Markdown file.** `.md`, `.markdown`, `.mdx` and `.mdc` files open in the side panel as a formatted document, with a toolbar and a bubble over any selection for bold, italic, strikethrough, code, links and highlights. The toolbar also has keyboard keys and small raised or lowered text.
 - **A `/` menu and a `+` button for every block.** Insert headings, quotes, dividers, bulleted, numbered and check lists, tables, code blocks, images, five GitHub callouts (Note, Tip, Important, Warning, Caution) and eight Mermaid diagram starters. Type to filter: `/todo`, `/diagram`, `/warn`. It understands typos (`/tbl`) and shows what you used last first.
 - **A handle beside every block.** Drag it to move a block or one item of a list. Click it to duplicate or delete the block, or to turn it into text, a heading, a quote, a list or a code block. With the keyboard, ⌥↑ and ⌥↓ move it and ⌘D copies it.
 - **Paste that cleans up.** Web pages and Google Docs come in as clean Markdown, spreadsheet cells as a table, and a web address pasted over selected text links it.
@@ -43,7 +43,7 @@
 
 Reference-style links, footnotes, `$$` math blocks and raw HTML show as source inside the document and are saved exactly as they are. So does any other block the editor would change by writing it back. You can edit everything around them, and change them in the **Source** view. Raw HTML is never executed.
 
-A file the editor can't save back exactly even so opens in bb's normal preview, with the reason and an **Edit source** button: MDX, and files over 2 MB.
+A file the editor can't save back exactly even so opens in bb's normal preview, with the reason and an **Edit source** button, and so do files over 2 MB.
 
 ## Requirements
 

@@ -127,6 +127,13 @@ function filesBefore(state: EditorState, { baseline, codec }: { baseline: Baseli
 
 /** Not "delete": nothing here uses the event it sends, and it compares all steps of an edit with each other. */
 const CORE = { delete: false } as const;
+/** What would keep a site from building this MDX, when nothing did before. */
+async function newProblem(before: string, now: string): Promise<string | null> {
+  const { mdxProblem } = await import("../fidelity/mdx-check").catch(() => ({ mdxProblem: () => null }));
+  const problem = mdxProblem(now);
+  return problem && mdxProblem(before) === null ? problem : null;
+}
+
 /** Typing rests this long before the lines beside the text are placed again. */
 const AUTHORS_MS = 300;
 
@@ -216,7 +223,7 @@ export function RichEditor(props: RichEditorProps) {
 
   // Built once per mount: the node view and image resolver never change the schema.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const extensions = useMemo(() => [...createExtensions({ codeBlockView, resolveImageSrc: props.resolveImageSrc, placeholder: props.compact ? "Empty document" : undefined }), OutsideChanges.configure({ readAgain: (doc) => reread.current(doc), onSettled: (...args) => onSettled.current(...args) }), NotePlaces, AuthorLines, Glow, References, MathDrawings.configure({ onEdit: (at) => latest.current.openPiece(at) }), Progress, StatusLabels, Find, SavingImages, SmartPaste.configure({ onFiles: (files) => latest.current.takeFiles(files) }), FocusMode.configure({ compact: props.compact }), LineSigns.configure({ compact: props.compact }), ...(props.compact ? [] : [BrokenLinks.configure({ missing: async (hrefs) => (await live.current.links?.missing(hrefs)) ?? new Set() })]), ImportLinks.configure({ onOpen: (path) => live.current.onOpenImport?.(path) })], []);
+  const extensions = useMemo(() => [...createExtensions({ mdx: opened.mdx, codeBlockView, resolveImageSrc: props.resolveImageSrc, placeholder: props.compact ? "Empty document" : undefined }), OutsideChanges.configure({ readAgain: (doc) => reread.current(doc), onSettled: (...args) => onSettled.current(...args) }), NotePlaces, AuthorLines, Glow, References, MathDrawings.configure({ onEdit: (at) => latest.current.openPiece(at) }), Progress, StatusLabels, Find, SavingImages, SmartPaste.configure({ onFiles: (files) => latest.current.takeFiles(files) }), FocusMode.configure({ compact: props.compact }), LineSigns.configure({ compact: props.compact }), ...(props.compact ? [] : [BrokenLinks.configure({ missing: async (hrefs) => (await live.current.links?.missing(hrefs)) ?? new Set() })]), ImportLinks.configure({ onOpen: (path) => live.current.onOpenImport?.(path) })], []);
 
   const itemsFor = (current: Menu) => (current.kind === "block" ? current.items : current.kind === "emoji" ? emojiItems(current) : filterCatalog(current.kind === "slash" ? current.query : "", recentBlocks()));
 
@@ -820,7 +827,7 @@ export function RichEditor(props: RichEditorProps) {
   }
 
   useEffect(() => {
-    const own = createProver();
+    const own = createProver({ mdx: opened.mdx });
     prover.current = own;
     return () => {
       own.close();
@@ -866,7 +873,8 @@ export function RichEditor(props: RichEditorProps) {
           last = { ...saved, doc, baseline };
         }
         lastSave.current = last;
-        return { text: last.text, proven: last.proven };
+        const problem = codec.mdx && last.proven && last.text !== baseline.original ? await newProblem(baseline.original, last.text) : null;
+        return problem ? { text: last.text, proven: false, problem } : { text: last.text, proven: last.proven };
       },
       undo: () => void editor.chain().focus().undo().run(),
       applyExternal: (text, how) => {

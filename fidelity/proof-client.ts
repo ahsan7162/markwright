@@ -166,9 +166,11 @@ export interface ProverOptions {
   idle?: Idle;
   /** The most main-thread time one slice may take. */
   sliceMs?: number;
+  /** The document is MDX. */
+  mdx?: boolean;
 }
 
-export function createProver({ idle = whenIdle, sliceMs = COPY_SLICE_MS }: ProverOptions = {}): Prover {
+export function createProver({ idle = whenIdle, sliceMs = COPY_SLICE_MS, mdx = false }: ProverOptions = {}): Prover {
   const id = nextId++;
   let version = 0;
   let closed = false;
@@ -185,7 +187,7 @@ export function createProver({ idle = whenIdle, sliceMs = COPY_SLICE_MS }: Prove
       nodes.push(copy.children[copy.at++]!.toJSON());
     }
     const final = copy.at === copy.children.length;
-    channel.send({ type: "sync", id, version: copy.version, base: null, ops: nodes, final, count: copy.doc.childCount, size: copy.doc.content.size });
+    channel.send({ type: "sync", id, version: copy.version, base: null, ops: nodes, final, count: copy.doc.childCount, size: copy.doc.content.size, mdx });
     if (!final) return;
     base = { children: copy.children, version: copy.version };
     copying = null;
@@ -228,6 +230,7 @@ export function createProver({ idle = whenIdle, sliceMs = COPY_SLICE_MS }: Prove
         final: true,
         count: doc.childCount,
         size: doc.content.size,
+        mdx,
       });
       base = { children, version: next };
       const reply = await channel.ask((req) => ({ type: "prove", id, req, version: next, body }));

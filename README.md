@@ -12,7 +12,7 @@ rewrites only the blocks you changed**, so git diffs stay small.
 bb plugin install https://github.com/ahsan7162/markwright.git
 ```
 
-Requires bb 0.49 or later. Then open any `.md`, `.markdown` or `.mdc` file in a thread's side panel. To make
+Requires bb 0.49 or later. Then open any `.md`, `.markdown`, `.mdx` or `.mdc` file in a thread's side panel. To make
 Markwright the default for Markdown, see [Choosing the default opener](#choosing-the-default-opener).
 
 ## What you can do
@@ -107,6 +107,10 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
 - **Properties:** the fields at the top of a file (front matter) are a form: text, dates, checkboxes and lists. A change
   rewrites only the lines of that field, so your comments, order and quotes stay. **As text** shows the source, for
   what a form can't show. ⌘Z in a field takes back only what you typed there.
+- **MDX:** `.mdx` files open, too, and `.md` files with MDX code in them. Tags, `import` lines and `{code}` stay as they
+  are, and none of it ever runs. A `{` or `<` that you type is written so that it stays text. Before each save, MDX's own
+  reader looks at the file: when the site could build it before and can't with your change, Markwright says why and
+  waits for you.
 - **Formulas:** `$x_1$` in a line and `$$` blocks are drawn as math, by bb's own renderer. Click one to change it.
   Prices, such as $5 and $10, stay text.
 - **Footnotes:** `[^1]` is a small number with its note on hover. Click the number, or the note at the end, to change the
@@ -261,13 +265,12 @@ around them. To change one, switch to **Source**:
 
 - raw HTML (`<p align>`, `<img width>`, comments), and capitalised tags such as `<Note>`. Of `<kbd>`, `<sup>`,
   `<sub>` and `<mark>` only what can't be shown exactly, such as two keys side by side
+- in MDX, tags on lines of their own, `import` and `export` lines and `{code}`
 - any other block that doesn't read back the same after the editor writes it
 
 A few files still open read-only, in bb's normal preview with a one-line reason and an
 **Edit source** button:
 
-- MDX: `import`/`export` statements, or components with `{…}` attributes, such as
-  `<Chart data={rows} />`
 - files over 2 MB
 - the rare file whose blocks the editor can't match to their source
 
@@ -276,16 +279,17 @@ GitHub projects:
 
 | | Files |
 | --- | --- |
-| Open for editing | 221 of 226 |
-| Unedited files saved back exactly | 221 of 221 |
-| Read-only because of MDX/JSX | 5 |
-| Read-only for any other reason | 0 |
+| Open for editing | 226 of 226 |
+| Unedited files saved back exactly | 226 of 226 |
+
+And in 192 `.mdx` files from 16 documentation projects, such as Next.js, Docusaurus and Astro: all open, and all are
+saved back exactly.
 
 ## Choosing the default opener
 
 bb picks the first matching opener in plugin-id order unless you choose one. To make
 this editor the default for Markdown, go to **Settings → File openers** and pick
-**Markwright** for `md`, and for `mdc` if you use Cursor rules. For a single file, right-click its link and choose
+**Markwright** for `md`, for `mdx` if you write documentation sites, and for `mdc` if you use Cursor rules. For a single file, right-click its link and choose
 **Open with → Markwright**.
 
 ## Development

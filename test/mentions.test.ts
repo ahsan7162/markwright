@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { MAX_ATTACHED } from "../mentions/provider";
 import plugin from "../server";
 
-const LIST = ["README.md", "docs/plan.md", "docs/plan.markdown", "docs/PLAN 2.MD", "docs/plan.mdx", "src/plan.ts"];
+const LIST = ["README.md", "docs/plan.md", "docs/plan.markdown", "docs/PLAN 2.MD", "docs/plan.mdy", "src/plan.ts"];
 const file = (path: string) => ({ path, name: path.split("/").at(-1)! });
 
 const start = async (disk: Record<string, string> = {}) => {

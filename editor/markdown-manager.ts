@@ -8,7 +8,7 @@
 // text gets a backslash where Markdown would take it for something else.
 import type { JSONContent, MarkdownToken } from "@tiptap/core";
 import { Markdown, type MarkdownManager } from "@tiptap/markdown";
-import { FORMULAS, writeAddress } from "./marked";
+import { FORMULAS, readsMdx, writeAddress } from "./marked";
 
 type Mark = NonNullable<JSONContent["marks"]>[number];
 
@@ -29,6 +29,9 @@ interface ManagerInternals {
  * that isn't needed is dropped again before saving (removeNeedlessEscapes).
  */
 const SPECIAL = /[\\`*_[\]~]|(?<![\w=])=(?==(?![\s=]))|<(?=[A-Za-z/!?])|&(?=#?[A-Za-z0-9]+;)/g;
+
+/** In MDX, `<` starts a tag except before a space, and `{` starts code. */
+const SPECIAL_IN_MDX = /[\\`*_[\]~{]|(?<![\w=])=(?==(?![\s=]))|<(?!\s|$)|&(?=#?[A-Za-z0-9]+;)/g;
 
 const hasMark = (node: JSONContent | undefined, mark: Mark) =>
   node?.marks?.some((other) => other.type === mark.type && JSON.stringify(other.attrs ?? null) === JSON.stringify(mark.attrs ?? null)) ?? false;
@@ -128,11 +131,11 @@ function linkedSpaces(nodes: JSONContent[], at: number, side: "start" | "end"): 
 }
 
 /** A link written as only its address, when `nodes[at]` is all of its text. */
-export function bareLink(nodes: JSONContent[], at: number): string | null {
+export function bareLink(nodes: JSONContent[], at: number, mdx = false): string | null {
   const { text, marks } = nodes[at]!;
   const link = text && !hasCode(nodes[at]!) ? marks?.find((mark) => mark.type === "link") : undefined;
   if (!link || hasMark(nodes[at - 1], link) || hasMark(nodes[at + 1], link)) return null;
-  return writeAddress(text!, link.attrs);
+  return writeAddress(text!, link.attrs, mdx);
 }
 
 const EMPHASIS = new Set(["bold", "italic", "strike"]);
@@ -158,6 +161,8 @@ function besideEmphasis(nodes: JSONContent[], at: number, side: "start" | "end")
 
 function fixManager(manager: MarkdownManager): void {
   const internals = manager as unknown as ManagerInternals;
+  const mdx = readsMdx(manager.instance);
+  const special = mdx ? SPECIAL_IN_MDX : SPECIAL;
 
   internals.encodeTextForMarkdown = (text, node, parentNode) => {
     const isCode = internals.codeTypes.has(parentNode?.type ?? "") || node.marks?.some((mark) => internals.codeTypes.has(mark.type));
@@ -165,10 +170,10 @@ function fixManager(manager: MarkdownManager): void {
     let out = "";
     let from = 0;
     for (const { 0: math, index } of text.matchAll(FORMULAS)) {
-      out += text.slice(from, index).replace(SPECIAL, "\\$&") + math;
+      out += text.slice(from, index).replace(special, "\\$&") + math;
       from = index + math.length;
     }
-    return out + text.slice(from).replace(SPECIAL, "\\$&");
+    return out + text.slice(from).replace(special, "\\$&");
   };
 
   // To the original, a document that is only `&nbsp;` is empty.
@@ -198,7 +203,7 @@ function fixManager(manager: MarkdownManager): void {
       (node, at) =>
         (node.type !== "text" && node.marks?.length) ||
         isReference(node) ||
-        bareLink(nodes, at) !== null ||
+        bareLink(nodes, at, mdx) !== null ||
         linkedSpaces(nodes, at, "start") > 0 ||
         linkedSpaces(nodes, at, "end") > 0 ||
         besideEmphasis(nodes, at, "start") ||
@@ -216,7 +221,7 @@ function fixManager(manager: MarkdownManager): void {
         written.push(manager.renderNodeToMarkdown(node, parentNode, at, level));
         return [{ type: "text", text: `${edge}${written.length - 1}${edge}`, marks }];
       }
-      const address = bareLink(nodes, at);
+      const address = bareLink(nodes, at, mdx);
       if (address !== null) {
         written.push(address);
         return [{ type: "text", text: `${edge}${written.length - 1}${edge}`, marks: node.marks!.filter((mark) => mark.type !== "link") }];

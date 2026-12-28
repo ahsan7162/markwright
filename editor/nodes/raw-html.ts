@@ -3,6 +3,7 @@
 // would otherwise run it through the schema's parseHTML rules, which drops
 // anything the schema has no node for (`<p align>`, `<img width>`, comments).
 import { mergeAttributes, Node } from "@tiptap/core";
+import { readMdxInline } from "../mdx";
 
 // Inline tags and comments. A tag name must be followed by whitespace, `/` or
 // `>`, so autolinks such as <https://x.dev> and <a@b.dev> are left to marked.
@@ -68,4 +69,17 @@ export const RawHtmlInline = Node.create({
   },
   parseMarkdown: (token, helpers) => helpers.createNode("rawHtmlInline", { raw: String(token.raw ?? "") }),
   renderMarkdown: (node) => String(node.attrs?.raw ?? ""),
+});
+
+/** For MDX: with tags that have code in them, and `{expressions}`. */
+export const MdxInline = RawHtmlInline.extend({
+  markdownTokenizer: {
+    name: "rawHtmlInline",
+    level: "inline",
+    start: (src: string) => src.search(/[<{]/),
+    tokenize: (src: string) => {
+      const raw = readMdxInline(src);
+      return raw ? { type: "rawHtmlInline", raw, text: raw } : undefined;
+    },
+  },
 });

@@ -109,7 +109,7 @@ describe("the save's check", () => {
   it("finds the same style in the worker", async () => {
     const host = createProofHost(() => codec);
     const saved = await saveWithRemoteProof(doc, opened.baseline, codec, async (sent, body) => {
-      host({ type: "sync", id: 1, version: 1, base: null, ops: sent.children.map((node) => node.toJSON()), final: true, count: sent.childCount, size: sent.content.size });
+      host({ type: "sync", id: 1, version: 1, base: null, ops: sent.children.map((node) => node.toJSON()), final: true, count: sent.childCount, mdx: false, size: sent.content.size });
       const reply = host({ type: "prove", id: 1, req: 1, version: 1, body });
       return reply && "answer" in reply ? reply.answer : null;
     });

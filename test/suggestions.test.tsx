@@ -255,7 +255,7 @@ describe("bb markwright propose", () => {
     const all = { ...files(), "/repo/a.txt": "x", "/tmp/front.md": `---\na: 1\n---\n${A}`, "/tmp/crlf.md": A.replace(/\n/g, "\r\n"), "/tmp/big.md": "x".repeat(2 * 1024 * 1024 + 1) };
     const { run, waiting } = await start(all, ["host_1", "host_2"]);
     for (const [args, message, context] of [
-      ["../a.txt --from /tmp/new.md", /only \.md, \.markdown and \.mdc/],
+      ["../a.txt --from /tmp/new.md", /only \.md, \.markdown, \.mdc and \.mdx/],
       ["../none.md --from /tmp/new.md", /Can't read \/repo\/none\.md: no such file/],
       ["../README.md --from /tmp/none.md", /Can't read \/tmp\/none\.md/],
       ["../README.md --from /tmp/crlf.md", /nothing to suggest/],

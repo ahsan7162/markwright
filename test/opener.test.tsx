@@ -1,3 +1,4 @@
+import { MAX_RICH_BYTES } from "../fidelity/document";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { act, fireEvent, waitFor } from "@testing-library/react";
@@ -32,9 +33,9 @@ async function opener() {
 }
 
 describe("file opener", () => {
-  it("registers for .md, .markdown and .mdc", async () => {
+  it("registers for .md, .markdown, .mdc and .mdx", async () => {
     const registration = await opener();
-    expect(registration.extensions).toEqual(["md", "markdown", "mdc"]);
+    expect(registration.extensions).toEqual(["md", "markdown", "mdc", "mdx"]);
     expect(registration.title).toBe("Markwright");
   });
 
@@ -276,20 +277,20 @@ describe("file opener", () => {
     });
 
     it("opens a version rich editing refuses in the source view, and saves exactly that", async () => {
-      const mdx = 'import Chart from "./chart";\n\n# Old\n\n<Chart />\n';
-      const { view, write, rows } = await open([mdx]);
+      const big = `# Old\n\n${"x".repeat(MAX_RICH_BYTES)}\n`;
+      const { view, write, rows } = await open([big]);
       await waitFor(() => expect(rows()).toHaveLength(1));
       act(() => rows()[0]!.click());
       const back = await view.findByRole("button", { name: "Go back to this version" });
       await act(async () => back.click());
-      expect((view.getByLabelText("Markdown source") as HTMLTextAreaElement).value).toBe(mdx);
-      await waitFor(() => expect(write).toHaveBeenCalledWith(expect.objectContaining({ content: mdx })), { timeout: AUTOSAVE_MS + 2000 });
+      expect((view.getByLabelText("Markdown source") as HTMLTextAreaElement).value).toBe(big);
+      await waitFor(() => expect(write).toHaveBeenCalledWith(expect.objectContaining({ content: big })), { timeout: AUTOSAVE_MS + 2000 });
       view.lifecycle.unmount();
     });
   });
 
   it("restores a draft that rich editing refuses in the source view", async () => {
-    const text = 'import Chart from "./chart";\n\n# Draft\n\n<Chart />\n';
+    const text = `# Draft\n\n${"x".repeat(MAX_RICH_BYTES)}\n`;
     const kept = JSON.stringify({ text, baseSha: "sha_1", at: Date.now() });
     vi.stubGlobal("localStorage", { getItem: () => kept, setItem: () => {}, removeItem: () => {} });
     try {
@@ -361,10 +362,10 @@ describe("file opener", () => {
   });
 
   it("falls back to bb's preview for a gated file and says why", async () => {
-    const { sdk, write } = fakes("Text.\n\n<Chart data={rows} />\n");
+    const { sdk, write } = fakes("x".repeat(MAX_RICH_BYTES + 1));
     const view = renderSlot(await opener(), { path: "notes.md", source, Original, experimental_lineRange: null }, { sdk: sdk as never });
     expect(await view.findByText("BB PREVIEW")).toBeTruthy();
-    expect(view.getByText(/this file contains MDX/)).toBeTruthy();
+    expect(view.getByText(/this file is larger than 2 MB/)).toBeTruthy();
     expect(write).not.toHaveBeenCalled();
     view.lifecycle.unmount();
   });

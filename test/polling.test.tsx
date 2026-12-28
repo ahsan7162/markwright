@@ -1,6 +1,7 @@
 // When the session reads the file to notice outside edits. 0.1.0 read it every 3 s
 // for as long as the window was visible: about 100 full reads per 5 idle minutes,
 // with the panel closed, and for files it only previewed.
+import { MAX_RICH_BYTES } from "../fidelity/document";
 import { act, fireEvent, renderHook, screen } from "@testing-library/react";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import type { PluginFileOpenerProps } from "@get-bb/plugin-sdk/app";
@@ -16,7 +17,7 @@ const file: ResolvedFile = {
   target: { kind: "workspace", environmentId: "env_1", path: "README.md" },
 };
 
-const GATED = "Text.\n\n<Chart data={rows} />\n"; // MDX turns rich editing off
+const GATED = `Text.\n\n${"x".repeat(MAX_RICH_BYTES)}\n`; // too large for rich editing
 const FIVE_MINUTES = 5 * 60_000;
 
 type Listener = (event: unknown) => void;
@@ -196,7 +197,7 @@ describe("checking the disk for outside edits", () => {
   it("gives a file rich editing refused no timer, but checks on focus", async () => {
     const s = setup(GATED);
     await ready(s, false);
-    expect(s.hook.result.current.phase).toMatchObject({ kind: "ready", gate: "mdx" });
+    expect(s.hook.result.current.phase).toMatchObject({ kind: "ready", gate: "too-large" });
     await elapse(FIVE_MINUTES);
     expect(s.reads).toEqual([]);
 

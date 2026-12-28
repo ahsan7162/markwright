@@ -14,7 +14,7 @@ import type { SavedImage, SaveImages } from "../editor/images";
 import { saveImage } from "./images";
 import { linksOf } from "./links";
 import { RichEditor, type SuggestionEvent } from "../editor/RichEditor";
-import { GATE_MESSAGES, openDocument } from "../fidelity/document";
+import { GATE_MESSAGES, openFile } from "../fidelity/document";
 import type { Quote } from "../fidelity/quote";
 import { AgentPanel, useAgentFile } from "./AgentPanel";
 import { Banner } from "./Banner";
@@ -438,7 +438,7 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
   };
   const toRich = () => {
     const text = session.writer.current?.getText() ?? sourceSeed.text;
-    const opened = openDocument(text);
+    const opened = openFile(text, file!.absPath);
     if (!opened.ok) {
       setNotice(`Rich editing is off because ${GATE_MESSAGES[opened.reason]}. Keep editing the source.`);
       return;
@@ -628,7 +628,7 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
       ) : null}
       {held && mode === "rich" ? (
         <Banner tone="warning">
-          <span className="font-medium">This change can't be saved exactly: Markdown would read it differently.</span> {keptIn}
+          <span className="font-medium">{held.problem ? `This change would break the file for sites that build it: ${held.problem}.` : "This change can't be saved exactly: Markdown would read it differently."}</span> {keptIn}
           {conflict ? null : (
             <button type="button" className={action} onClick={() => setComparing((value) => !value)}>
               {comparing ? "Hide changes" : "Show me"}
@@ -640,7 +640,7 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
           <button type="button" className={action} onClick={() => { setComparing(false); toSource(); }}>
             Edit source
           </button>
-          <button type="button" className={action} title="The block you edited may lose formatting. The rest of the file stays as it is." onClick={() => { setComparing(false); session.saveAnyway(); }}>
+          <button type="button" className={action} title={held.problem ? "Write it as it is. A site that uses this file may not build until it is corrected." : "The block you edited may lose formatting. The rest of the file stays as it is."} onClick={() => { setComparing(false); session.saveAnyway(); }}>
             Save anyway
           </button>
         </Banner>

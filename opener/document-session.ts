@@ -3,7 +3,7 @@
 // touches editor state directly.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { useSdk } from "@get-bb/plugin-sdk/app";
-import { MAX_RICH_BYTES, openDocument, type GateReason, type Opened } from "../fidelity/document";
+import { MAX_RICH_BYTES, openFile as readFile, type GateReason, type Opened } from "../fidelity/document";
 import type { Quote } from "../fidelity/quote";
 import type { VersionKind } from "../history/store";
 import type { ResolvedFile } from "./resolve-file";
@@ -95,7 +95,7 @@ export interface Writer {
    * The same text, when its proof may take a while off the main thread. Saves use this when
    * it is there. Not `proven`: the text reads back differently from what the editor shows.
    */
-  textForSave?(): Promise<{ text: string; proven: boolean }>;
+  textForSave?(): Promise<{ text: string; proven: boolean; problem?: string }>;
   /** Take the last change back. */
   undo?(): void;
   /**
@@ -131,6 +131,8 @@ export interface Held {
   text: string;
   /** The file as it is. */
   before: string;
+  /** What a site that builds this MDX would say. */
+  problem?: string;
 }
 
 export interface Conflict {
@@ -304,13 +306,13 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
   const readDisk = useCallback(() => read().catch((cause: unknown) => (isMissing(cause) ? ("missing" as const) : null)), [read]);
 
   /** What the open editor would save. The file's own text when it is only shown. */
-  const textToSave = useCallback(async (source: Writer | null): Promise<{ text: string; proven: boolean }> => {
+  const textToSave = useCallback(async (source: Writer | null): Promise<{ text: string; proven: boolean; problem?: string }> => {
     if (!source) return { text: savedText.current, proven: true };
     return source.textForSave ? source.textForSave() : { text: source.getText(), proven: true };
   }, []);
 
   // Parse once per mount. A caller that already opened `text` passes the result in.
-  const mount = useCallback((text: string, startDirty = false, opened: Opened = openDocument(text)) => {
+  const mount = useCallback((text: string, startDirty = false, opened: Opened = readFile(text, openFile.current?.absPath ?? "")) => {
     mountId.current += 1;
     setPhase({ kind: "ready", text, opened, gate: opened.ok ? null : opened.reason, mountId: mountId.current, startDirty });
   }, []);
@@ -359,7 +361,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
       const run = (async () => {
         const source = writer.current;
         // Nothing is written until the text's proof has passed, or the user said to.
-        const { text, proven } = await textToSave(source);
+        const { text, proven, problem } = await textToSave(source);
         // The user chose the disk's version meanwhile: this text is no longer wanted.
         if (epoch.current !== at) return;
         if (!overwrite && proven && text === savedText.current) {
@@ -374,7 +376,7 @@ export function useDocumentSession(sdk: Sdk, file: ResolvedFile | null, autosave
           if (writer.current !== source) return; // the source view took over: it saves what it shows
           holding = true;
           setDraftKept(writeDraft(file, text, draftBase()));
-          setHeld({ text, before: savedText.current });
+          setHeld({ text, before: savedText.current, problem });
           setStatus("held");
           return;
         }

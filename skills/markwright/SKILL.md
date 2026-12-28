@@ -5,7 +5,7 @@ description: The user's Markdown files may be open in the Markwright rich editor
 
 # Writing Markdown for the Markwright editor
 
-Markwright opens `.md`, `.markdown` and `.mdc` files in the side panel as a rich document
+Markwright opens `.md`, `.markdown`, `.mdx` and `.mdc` files in the side panel as a rich document
 (the "Markwright" file opener). The user edits it like a Word or Notion page; the
 file on disk stays plain Markdown, and a save rewrites only the blocks they changed.
 
@@ -24,19 +24,17 @@ file on disk stays plain Markdown, and a save rewrites only the blocks they chan
   ```
 
   Types: `NOTE`, `TIP`, `IMPORTANT`, `WARNING`, `CAUTION`.
-- YAML front matter at the top is kept byte-for-byte (shown read-only).
+- YAML front matter at the top is shown as a form.
+- Footnotes (`[^1]` and `[^1]: …`), reference-style links (`[text][ref]` and `[ref]: url`), and math as `$x_1$` or
+  `$$ … $$`.
 - Raw HTML is kept byte-for-byte but shown as source, not rendered.
-- So are footnotes (`[^1]` and `[^1]: …`), reference-style links (`[text][ref]` and
-  `[ref]: url`) and `$$ … $$` math blocks. The user can't change them in the visual
-  editor, so use inline links `[text](url)` in a document they will edit.
+- In MDX, so are tags on lines of their own, `import` and `export` lines and `{code}`.
 
 ## Syntax that turns rich editing off for the whole file
 
 The editor opens these files read-only in bb's normal preview (the user can still
 edit the source):
 
-- MDX: `import`/`export` statements, or components with `{…}` attributes (`<Chart data={rows} />`).
-  A plain capitalised tag such as `<Note>` is fine: it is kept as raw HTML.
 - Files larger than 2 MB.
 
 Prefer the editable forms when you create or restructure a document the user will edit.

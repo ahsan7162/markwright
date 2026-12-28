@@ -1,6 +1,7 @@
 // Line breaks and bold spaces the editor can hold but Markdown can't, changed to ones it can. Shift+Enter
 // at the end of a paragraph, twice in a row, or in a table cell has no Markdown form of its
 // own: the save then failed its read-back check, and the whole file was rewritten.
+import { mdxSchemas } from "../editor/mdx";
 import { Fragment, type Mark, type Node as PMNode } from "@tiptap/pm/model";
 import { sameMarks } from "./style";
 
@@ -36,7 +37,7 @@ function writableInline(nodes: readonly PMNode[], oneLine: boolean): PMNode[] {
     }
     // Bold and the like go on over a line break only when they do on both sides.
     const marks = node.marks.filter((mark) => mark.isInSet(nodes[i - 1]?.marks ?? []) && mark.isInSet(nodes[i + 1]?.marks ?? []));
-    if (oneLine) out.push(node.type.schema.nodes.rawHtmlInline!.create({ raw: "<br>" }, null, marks));
+    if (oneLine) out.push(node.type.schema.nodes.rawHtmlInline!.create({ raw: mdxSchemas.has(node.type.schema) ? "<br />" : "<br>" }, null, marks));
     else {
       // Two spaces work only after some text. A `\` also works on a line of its own.
       const backslash = node.attrs.backslash === true || out.length === 0 || isBreak(out[out.length - 1]);

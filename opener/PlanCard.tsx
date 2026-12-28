@@ -17,7 +17,7 @@ interface Found {
 
 export async function findFile(sdk: Sdk, path: string | undefined, message: PluginMessageDirectiveProps["message"]): Promise<Found> {
   if (!path) throw new ResolveError("The agent didn't say which file.");
-  if (!MARKDOWN_FILE.test(path)) throw new ResolveError("Only .md, .markdown and .mdc files can be shown here.");
+  if (!MARKDOWN_FILE.test(path)) throw new ResolveError("Only .md, .markdown, .mdc and .mdx files can be shown here.");
   const { threadId, projectId } = message;
   const { environmentId } = await sdk.threads.get({ threadId });
   const environment = environmentId ? await sdk.environments.get({ environmentId }) : null;

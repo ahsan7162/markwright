@@ -14,6 +14,10 @@ export type RawKind =
   | "footnote"
   /** Lines between `$$` and `$$` (../marked.ts reads them). */
   | "math"
+  /** In MDX, lines with only tags, such as `<Note>` (../mdx.ts finds them). */
+  | "tag"
+  /** In MDX, `import` and `export` lines, and `{…}` on a line of its own. */
+  | "code"
   /** Any other block that the editor would change by writing it back (fidelity/document.ts finds them). */
   | "source";
 
@@ -67,7 +71,7 @@ export const RawTextBlock = Node.create({
   parseHTML: () => [{ tag: "pre[data-bbmd-raw]", priority: 60 }], // before the code block's `pre`
   renderHTML({ node, HTMLAttributes }) {
     const { raw, kind } = node.attrs as { raw: string; kind: RawKind };
-    return ["pre", mergeAttributes(HTMLAttributes, { class: `bbmd-raw-text bbmd-raw-${kind}`, title: kind === "source" ? "Kept as written. Edit it in the source view." : "Click to edit" }), shownText(kind, raw)];
+    return ["pre", mergeAttributes(HTMLAttributes, { class: `bbmd-raw-text bbmd-raw-${kind}`, title: kind === "source" || kind === "code" ? "Kept as written. Edit it in the source view." : "Click to edit" }), shownText(kind, raw)];
   },
   renderText: ({ node }) => String(node.attrs.raw),
   markdownTokenName: "rawTextBlock",

@@ -17,7 +17,7 @@ export type ToWorker =
    * add the rest from JSON. A large copy comes in parts; `final` ends it. `count` and
    * `size` are the main thread's document's, checked before the copy is used.
    */
-  | { type: "sync"; id: number; version: number; base: number | null; ops: Op[]; final: boolean; count: number; size: number }
+  | { type: "sync"; id: number; version: number; base: number | null; ops: Op[]; final: boolean; count: number; size: number; mdx: boolean }
   /** Prove `body` against copy `version`, and serialize that copy's blocks. */
   | { type: "prove"; id: number; req: number; version: number; body: string }
   | { type: "close"; id: number };
@@ -29,6 +29,7 @@ export type FromWorker =
   | { req: number; error: string };
 
 interface Copy {
+  codec: MarkdownCodec;
   version: number;
   children: PMNode[];
   doc: PMNode;
@@ -41,13 +42,12 @@ interface Building {
 }
 
 /** The worker's message handler; a reply goes back for each "prove". */
-export function createProofHost(makeCodec: () => MarkdownCodec): (message: ToWorker) => FromWorker | null {
-  let codec: MarkdownCodec | null = null;
+export function createProofHost(codecFor: (mdx: boolean) => MarkdownCodec): (message: ToWorker) => FromWorker | null {
   const copies = new Map<number, Copy>();
   const building = new Map<number, Building>();
 
   function sync(message: Extract<ToWorker, { type: "sync" }>) {
-    codec ??= makeCodec();
+    const codec = codecFor(message.mdx);
     const base = copies.get(message.id);
     let next = building.get(message.id);
     if (!next || next.version !== message.version) {
@@ -74,7 +74,7 @@ export function createProofHost(makeCodec: () => MarkdownCodec): (message: ToWor
     if (next.broken) return;
     const doc = codec.schema.topNodeType.create(null, next.children);
     // A copy that doesn't match the editor's document is never used.
-    if (doc.childCount === message.count && doc.content.size === message.size) copies.set(message.id, { version: message.version, children: next.children, doc });
+    if (doc.childCount === message.count && doc.content.size === message.size) copies.set(message.id, { codec, version: message.version, children: next.children, doc });
   }
 
   return (message) => {
@@ -95,7 +95,7 @@ export function createProofHost(makeCodec: () => MarkdownCodec): (message: ToWor
     const copy = copies.get(message.id);
     if (!copy || copy.version !== message.version) return { req: message.req, stale: true };
     try {
-      codec ??= makeCodec();
+      const { codec } = copy;
       const current = contentNodes(copy.doc).map(withAddresses);
       const serialized = codec.serialize(current);
       const { ok, same } = proveBody(message.body, current, codec);

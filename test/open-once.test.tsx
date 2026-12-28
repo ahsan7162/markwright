@@ -7,9 +7,10 @@ import * as fidelity from "../fidelity/document";
 // Count every whole-file parse the opener, session and editor ask for.
 vi.mock("../fidelity/document", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../fidelity/document")>();
-  return { ...actual, openDocument: vi.fn(actual.openDocument) };
+  const opens = vi.fn(); // openFile calls the actual openDocument
+  return { ...actual, opens, openDocument: vi.fn((...args: Parameters<typeof actual.openDocument>) => (opens(), actual.openDocument(...args))), openFile: vi.fn((...args: Parameters<typeof actual.openFile>) => (opens(), actual.openFile(...args))) };
 });
-const opens = vi.mocked(fidelity.openDocument);
+const { opens } = fidelity as unknown as { opens: ReturnType<typeof vi.fn> };
 
 const source: PluginFileOpenerProps["source"] = { kind: "workspace", environmentId: "env_1", threadId: null, projectId: null };
 const Original = () => <div>BB PREVIEW</div>;
@@ -58,7 +59,7 @@ describe("opening a file", () => {
   });
 
   it("parses a gated file once and shows bb's preview", async () => {
-    const view = await open("Text.\n\n<Chart data={rows} />\n");
+    const view = await open("x".repeat(fidelity.MAX_RICH_BYTES + 1));
     expect(await view.findByText("BB PREVIEW")).toBeTruthy();
     expect(opens).toHaveBeenCalledTimes(1);
     view.lifecycle.unmount();

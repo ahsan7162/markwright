@@ -37,12 +37,7 @@ describe("bb markwright check", () => {
     expect((await say(""))[0]).toBe(0);
   });
 
-  it("says why a file opens read-only, with the code it was told by", async () => {
-    expect(await say("# Doc\n\n```jsx\n<Demo a={1} />\n```\n\n- see <Chart title='x'\n  data={rows} />\n")).toEqual([
-      1,
-      "/repo/docs/a.md opens read-only, because this file contains MDX/JSX, at: <Chart title='x' data={\nPut the code in a code block, or write the tag without {…}.\nWithout a change, the user can edit it only as source.\n",
-    ]);
-    expect((await say("import {\n  Tabs,\n} from '@/components'\n\nText.\n"))[1]).toContain("at: import { Tabs, } from '@/components'\n");
+  it("says why a file opens read-only", async () => {
     expect((await say(`export const a = 1\n\n${"x".repeat(2 * 1024 * 1024)}`))[1]).toMatch(/larger than 2 MB\nSplit it into smaller files\./);
     expect(await say("\0")).toEqual([1, "/repo/docs/a.md doesn't open in Markwright: it isn't UTF-8 text.\n"]);
     expect(await say("```jsx\n<Demo a={1} />\n```\n")).toEqual([0, "/repo/docs/a.md opens for visual editing.\n"]);
@@ -63,11 +58,7 @@ describe("bb markwright check", () => {
       [
         "/repo/docs/a.md opens for visual editing.",
         "These parts show as source, and a save keeps them as they are. Fine to leave, unless the user has to edit them:",
-        "- front matter: line 1",
         "- raw HTML: lines 5, 9",
-        "- links by name ([text][name] and [name]: url; write [text](url) instead): lines 13, 15",
-        "- footnotes: lines 13, 17",
-        "- math blocks: line 19",
         "",
       ].join("\n"),
     ]);
@@ -91,14 +82,14 @@ describe("bb markwright check", () => {
         }
       }
     }
-    expect(lines).toBeGreaterThan(10);
+    expect(lines).toBeGreaterThan(5);
   });
 
   it("fails clearly when it can't check", async () => {
     const { check } = await start({}, ["host_1", "host_2"]);
     for (const [args, message, context] of [
       ["none.md", /Can't read \/repo\/docs\/none\.md: no such file/],
-      ["a.txt", /only \.md, \.markdown and \.mdc/],
+      ["a.txt", /only \.md, \.markdown, \.mdc and \.mdx/],
       ["a.md", /Pass the full path/, {}],
       ["/repo/a.md", /Which machine[\s\S]*--host/, {}],
     ] as const) {

@@ -8,6 +8,7 @@
 // Math is kept as written, too: `$$` with lines between them as a block, and `$x_1$` inside
 // a line as text that Markdown reads nothing in.
 import { Lexer, Marked, Tokenizer, type MarkedOptions, type Token, type TokenizerThis, type Tokens } from "marked";
+import { codeBelow, maskCode, readIndented, readMdxBlock } from "./mdx";
 import type { RawKind } from "./nodes/raw-text";
 
 /** What a parse has to know about the rest of the file, when it isn't given the whole file. */
@@ -53,9 +54,9 @@ export function readAddress(text: string): { text: string; href: string } | null
  * `<https://a.dev>` or `https://a.dev`, for a link that can be written so. Null when it needs
  * `[text](address)`, or was written that way.
  */
-export function writeAddress(text: string, link: Record<string, unknown> | undefined): string | null {
+export function writeAddress(text: string, link: Record<string, unknown> | undefined, mdx = false): string | null {
   if (!link || link.written === "[" || link.title) return null;
-  if (link.written === "<" && /^[^\s<>]+$/.test(text) && link.href === (/^[a-z][a-z0-9+.-]+:/i.test(text) ? text : `mailto:${text}`)) return `<${text}>`;
+  if (link.written === "<" && !mdx && /^[^\s<>]+$/.test(text) && link.href === (/^[a-z][a-z0-9+.-]+:/i.test(text) ? text : `mailto:${text}`)) return `<${text}>`;
   const address = readAddress(text);
   return address?.text === text && address.href === link.href ? text : null;
 }
@@ -134,6 +135,35 @@ class MarkwrightTokenizer extends Tokenizer {
   }
 }
 
+/** Markdown as MDX reads it: tags and code on lines of their own end any block, and there is no HTML and no code by indentation. */
+class MdxTokenizer extends MarkwrightTokenizer {
+  private toCode<T extends Token>(src: string, read: (src: string) => T | undefined, maxIndent?: number): T | undefined {
+    const token = read(src);
+    const end = token ? codeBelow(token.raw, maxIndent) : -1;
+    return end < 0 ? token : read(src.slice(0, end));
+  }
+
+  override code() {
+    return undefined;
+  }
+  override html(src: string) {
+    return /^ {0,3}<[!?]/.test(src) ? super.html(src) : undefined;
+  }
+  override paragraph(src: string) {
+    return this.toCode(src, (text) => super.paragraph(text));
+  }
+  override table(src: string) {
+    return this.toCode(src, (text) => super.table(text));
+  }
+  override blockquote(src: string) {
+    return this.toCode(src, (text) => super.blockquote(text));
+  }
+  override list(src: string) {
+    // What is indented more is in one of its items.
+    return this.toCode(src, (text) => super.list(text), /^ */.exec(src)![0].length + 1);
+  }
+}
+
 /** Whole lines of only spaces and tabs at the start of a token's source. */
 export const LEADING_BLANK_LINES = /^(?:[ \t]*\n)+/;
 
@@ -141,7 +171,13 @@ export const LEADING_BLANK_LINES = /^(?:[ \t]*\n)+/;
 export const blockSource = (raw: string) => raw.replace(LEADING_BLANK_LINES, "").replace(/\n+$/, "");
 
 /** Reads a block that is kept as its source text. */
-function readBlock(this: TokenizerThis, src: string, tokens: Token[]): RawToken | undefined {
+function readBlock(this: TokenizerThis, src: string, tokens: Token[]): Token | undefined {
+  if (this.lexer.options.tokenizer instanceof MdxTokenizer) {
+    const code = readMdxBlock(src, this.lexer.state.top);
+    if (code) return { ...rawToken("rawTextBlock", code.kind, code.raw), text: code.raw.trim() } as RawToken;
+    const indented = readIndented.call(this, src);
+    if (indented) return indented;
+  }
   const math = MATH_BLOCK.exec(src);
   if (math) return rawToken("rawTextBlock", "math", math[0]);
   if (!/^ {0,3}\[/.test(src)) return undefined;
@@ -168,15 +204,20 @@ function readMath(this: TokenizerThis, src: string, tokens: Token[]): Tokens.Esc
   return math ? { type: "escape", raw: math, text: math } : undefined;
 }
 
-export function createMarked(): Marked {
+const forMdx = new WeakSet<object>();
+/** Whether it reads MDX. */
+export const readsMdx = (marked: object) => forMdx.has(marked);
+
+export function createMarked({ mdx = false } = {}): Marked {
   const marked = new Marked();
+  if (mdx) forMdx.add(marked);
   marked.Lexer = class extends Lexer {
     private readonly sources?: ReadonlySet<string>;
 
     constructor(options?: MarkedOptions) {
       // A tokenizer works for the lexer made last, so with a shared one the lexers that only
       // try something out would take over the one that reads.
-      super({ ...(options ?? marked.defaults), tokenizer: new MarkwrightTokenizer() });
+      super({ ...(options ?? marked.defaults), tokenizer: mdx ? new MdxTokenizer() : new MarkwrightTokenizer() });
       const scope = scopes.get(marked);
       if (!scope || scope.taken) return;
       scope.taken = true;
@@ -200,7 +241,7 @@ export function createMarked(): Marked {
       { name: "math", level: "inline", start: (src) => src.indexOf("$"), tokenizer: readMath },
     ],
     // `*` and `_` inside a formula don't end bold or italic that starts before it.
-    hooks: { emStrongMask: (src) => src.replace(FORMULAS, (math) => `$${"a".repeat(math.length - 2)}$`) },
+    hooks: { emStrongMask: (src) => (mdx ? maskCode(src) : src).replace(FORMULAS, (math) => `$${"a".repeat(math.length - 2)}$`) },
   });
   return marked;
 }
