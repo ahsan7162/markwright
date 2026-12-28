@@ -15,7 +15,7 @@ import { addressOf, canOpen } from "./links";
 import { Notes } from "./Notes";
 import { Strip } from "./Strip";
 import { linkOf, paragraphsOf } from "./text";
-import { setBold, setBullet, setItalic, setLink, setStrike, setUnderline, NO_LOOK, setSize } from "./text-change";
+import { setAlign, setBold, setBullet, setItalic, setLink, setStrike, setUnderline, NO_LOOK, setSize } from "./text-change";
 import { arrangeItems, chooseFiles, tableItems, Tools } from "./Tools";
 import { useSlides, type Slides } from "./use-slides";
 import { sceneOf } from "./scene";
@@ -122,6 +122,9 @@ export function Editor(props: EditorProps) {
     if (!event.metaKey && !event.ctrlKey) return;
     const text = s.textState();
     const run = (): unknown => {
+      // With Option, the key itself is another letter.
+      if (event.altKey) return event.code === "KeyC" ? (s.copyLook(), true) : event.code === "KeyV" ? (s.pasteLook(), true) : false;
+      if (key === "m" && event.ctrlKey && !event.metaKey) return s.addSlide(), true;
       if (key === "z") return shiftKey ? s.redo() : s.undo(), true;
       if (key === "y") return s.redo(), true;
       if (key === "f") return find(), true;
@@ -131,6 +134,8 @@ export function Editor(props: EditorProps) {
       if (key === "i") return s.changeText(() => setItalic(!text.italic)), true;
       if (key === "u") return s.changeText(() => setUnderline(!text.underline)), true;
       if (key === "x" && shiftKey) return s.changeText(() => setStrike(!text.strike)), true;
+      const side = shiftKey && ({ l: "left", e: "center", r: "right", j: "justify" } as const)[key];
+      if (side) return s.changeText(() => setAlign(side)), true;
       if (key === "\\") return s.changeText(() => NO_LOOK), true;
       if (shiftKey && event.code === "Digit8") return s.changeText((look) => setBullet(text.bullet === "char" ? "none" : "char", look)), true;
       if (shiftKey && event.code === "Digit7") return s.changeText((look) => setBullet(text.bullet === "auto" ? "none" : "auto", look)), true;
@@ -185,7 +190,7 @@ function slideItems(s: Slides, present: (from?: string) => void, strip: boolean)
   const hidden = s.slide !== null && s.deck.isHidden(s.slide.path);
   return [
     !strip && s.canPaste ? { label: "Paste", icon: "copy", keys: "⌘V", run: s.pasteLast } : null,
-    { label: "New slide", icon: "plus", keys: strip ? "Enter" : undefined, run: () => s.addSlide() },
+    { label: "New slide", icon: "plus", keys: strip ? "Enter" : "⌃M", run: () => s.addSlide() },
     { label: many ? "Duplicate the slides" : "Duplicate the slide", icon: "duplicate", keys: strip ? "⌘D" : undefined, disabled: !s.slide, run: s.duplicateSlides },
     { label: hidden ? "Show when presenting" : "Hide when presenting", icon: "hidden", disabled: !s.slide, run: () => void s.hideSlides() },
     "-",
@@ -216,6 +221,8 @@ function shapeItems(s: Slides, { stage, askLink, openLink }: { stage(): HTMLElem
     one?.kind === "table" ? null : { label: link ? "Change the link…" : "Link…", icon: "link", keys: "⌘K", run: askLink },
     link ? { label: "Open the link", icon: "outside", run: () => openLink(link) } : null,
     { label: "Arrange", icon: "layers", items: arrangeItems(s) },
+    { label: "Copy the look", icon: "paint", keys: "⌘⌥C", run: s.copyLook },
+    { label: "Give it the copied look", keys: "⌘⌥V", run: s.pasteLook },
     "-",
     ...chatItems(s),
     "-",
