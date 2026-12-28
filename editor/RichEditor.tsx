@@ -52,7 +52,8 @@ import { SmartPaste } from "./paste";
 import { markTicked, Progress } from "./progress";
 import { keepRecent, recentBlocks } from "./recent";
 import { celebrate, sweep } from "./ticked";
-import { Toolbar } from "./Toolbar";
+import { Icon } from "./icons";
+import { TableTools, Toolbar } from "./Toolbar";
 import { Welcome } from "./Welcome";
 
 /**
@@ -1138,6 +1139,15 @@ export function RichEditor(props: RichEditorProps) {
     return () => dom?.removeEventListener("load", arrived, true);
   }, [editor]);
 
+  // What a heading is scrolled to stays below the bar.
+  useEffect(() => {
+    const [page, top] = [container.current, bar.current];
+    if (!page || !top || typeof ResizeObserver === "undefined") return;
+    const sizes = new ResizeObserver(() => page.style.setProperty("--bbmd-top", `${top.offsetHeight}px`));
+    sizes.observe(top);
+    return () => sizes.disconnect();
+  }, [editor]);
+
   // The outline goes beside the text where there is room.
   useEffect(() => {
     if (!outline || !container.current || !bar.current || typeof ResizeObserver === "undefined") return;
@@ -1416,35 +1426,35 @@ export function RichEditor(props: RichEditorProps) {
         <span aria-hidden="true">➤</span>
       </button>
 
-      {/* Below the text, so the page doesn't move when it comes. Hidden, not removed, for the same reason as "+". */}
-      <div role="region" aria-label={region} className="bbmd-changes-bar" hidden={changes === 0} onMouseDown={(event) => event.preventDefault()}>
-        <span aria-live="polite">
-          {change >= 0 ? `${one} ${change + 1} of ${changes}` : all}
-        </span>
-        <span className="bbmd-changes-group">
-          <button type="button" aria-label="Previous change" title="Previous change" onClick={() => step(-1)}>
-            ↑
+      {/* Below the text, so the page doesn't move when one comes. */}
+      <div className="bbmd-bottom">
+        {compact || unsafe ? null : <TableTools editor={editor} />}
+        <div role="region" aria-label={region} className="bbmd-dock" hidden={changes === 0} onMouseDown={(event) => event.preventDefault()}>
+          <span aria-live="polite" className="bbmd-dock-text">
+            {change >= 0 ? `${one} ${change + 1} of ${changes}` : all}
+          </span>
+          <button type="button" className="bbmd-tool bbmd-square" aria-label="Previous change" title="Previous change" onClick={() => step(-1)}>
+            <Icon name="up" />
           </button>
-          <button type="button" aria-label="Next change" title="Next change" onClick={() => step(1)}>
-            ↓
+          <button type="button" className="bbmd-tool bbmd-square" aria-label="Next change" title="Next change" onClick={() => step(1)}>
+            <Icon name="down" />
           </button>
-        </span>
-        <span className="bbmd-changes-group" hidden={change < 0}>
-          <button type="button" onClick={() => settle(first.run)}>
-            {first.label}
-          </button>
-          <button type="button" onClick={() => settle(second.run)}>
-            {second.label}
-          </button>
-        </span>
-        <span className="bbmd-changes-group">
-          <button type="button" onClick={() => first.run(editor.view)}>
+          <span className="bbmd-dock-group" hidden={change < 0}>
+            <button type="button" className="bbmd-tool bbmd-yes" onClick={() => settle(first.run)}>
+              <Icon name="tick" />{first.label}
+            </button>
+            <button type="button" className="bbmd-tool" onClick={() => settle(second.run)}>
+              <Icon name="undo" />{second.label}
+            </button>
+          </span>
+          <span aria-hidden className="bbmd-divider" />
+          <button type="button" className="bbmd-tool bbmd-yes" onClick={() => first.run(editor.view)}>
             {first.all}
           </button>
-          <button type="button" onClick={() => second.run(editor.view)}>
+          <button type="button" className="bbmd-tool" onClick={() => second.run(editor.view)}>
             {second.all}
           </button>
-        </span>
+        </div>
       </div>
 
       {menu ? <CatalogMenu label={menu.kind === "block" ? "This block" : menu.kind === "emoji" ? "Emoji" : "Insert block"} anchor={menu.anchor} above={"query" in menu && menu.above} items={itemsFor(menu)} index={menuIndex} query={"query" in menu ? menu.query : ""} typed={"query" in menu} onHover={setMenuIndex} onChoose={choose} /> : null}

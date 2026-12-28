@@ -269,10 +269,10 @@ export function LinkBubble(props: { anchor: Anchor; href: string; onOpen(): void
       </button>
       <span aria-hidden className="bbmd-divider" />
       <button type="button" className="bbmd-tool" onClick={props.onEdit}>
-        <Icon name="edit" /> Edit
+        <Icon name="edit" />Edit
       </button>
       <button type="button" className="bbmd-tool bbmd-danger" onClick={props.onRemove}>
-        <Icon name="close" /> Remove
+        <Icon name="close" />Remove
       </button>
     </div>
   );
@@ -317,13 +317,13 @@ export function SelectionBar(props: { anchor: Anchor; measure(): Anchor | null; 
             <span aria-live="polite">{quoted ? "Added to chat" : "Quote in chat"}</span>
           </button>
           <button type="button" title="Put this in the chat box and type a question" className="bbmd-tool" onClick={() => void onChat(true)}>
-            <Icon name="ask" /> Ask agent
+            <Icon name="ask" />Ask agent
           </button>
         </>
       ) : null}
       {onNote ? (
         <button type="button" title="Leave a note here, and send all your notes at once later" className="bbmd-tool" onClick={onNote}>
-          <Icon name="note" /> Add note
+          <Icon name="note" />Add note
         </button>
       ) : null}
     </div>
@@ -398,7 +398,7 @@ export function CommittedBox(props: { anchor: Anchor; patch: string | null; back
           Close
         </button>
         <button type="button" className="bbmd-tool bbmd-main" onClick={props.onBack}>
-          <Icon name="undo" /> {props.back}
+          <Icon name="undo" />{props.back}
         </button>
       </div>
     </div>

@@ -2,6 +2,7 @@
 import type { Editor } from "@tiptap/core";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { blockStep, moveRange } from "./blocks";
+import { scrollerOf } from "./hold-caret";
 import { sectionsOf, type Section } from "./sections";
 
 /** Not at each letter. */
@@ -35,10 +36,13 @@ export function Outline(props: { editor: Editor; floating: boolean; top: number;
         const heading = editor.view.nodeDOM(now[middle]!.at);
         // One in a folded section has no place: the one it is in has.
         const shown = heading instanceof HTMLElement ? heading.getBoundingClientRect() : null;
-        if (shown && shown.top <= props.top + (list.current?.parentElement?.getBoundingClientRect().top ?? 0) + 12) low = middle + 1;
+        if (shown && shown.top <= (list.current?.parentElement?.getBoundingClientRect().top ?? 0) + 24) low = middle + 1;
         else high = middle;
       }
-      setHere(low - 1);
+      // At the end of the page, the one gone to can't come to the top. The caret is in it.
+      const page = scrollerOf(editor.view.dom);
+      const isEnd = page && page.scrollTop + page.clientHeight >= page.scrollHeight - 2;
+      setHere(Math.max(low, isEnd ? now.filter(({ at }) => at < editor.state.selection.from).length : 0) - 1);
     };
     const soon = () => void (frame ||= requestAnimationFrame(look));
     const read = () => {

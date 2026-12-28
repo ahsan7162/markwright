@@ -13,8 +13,8 @@ const spoken = (keys: string) => [...keys].map((key) => ({ "⌘": isMacOS() ? "M
 
 const REST_MS = 350;
 
-/** Goes into the toolbar `bar`. `dom`: where the user types. */
-export function Tips({ bar, dom }: { bar: RefObject<HTMLElement | null>; dom: HTMLElement }) {
+/** Goes into the toolbar `bar`. `dom`: where the user types. `up`: above the buttons, for a bar at the bottom. */
+export function Tips({ bar, dom, up = false }: { bar: RefObject<HTMLElement | null>; dom: HTMLElement; up?: boolean }) {
   const [tip, setTip] = useState<{ words: string; keys: string | null; x: number; y: number }>({ words: "", keys: null, x: 0, y: 0 });
   // Hidden, not removed: on a long page, every element added or removed makes bb restyle the whole page.
   const [shown, setShown] = useState(false);
@@ -28,7 +28,7 @@ export function Tips({ bar, dom }: { bar: RefObject<HTMLElement | null>; dom: HT
       setShown(false);
     };
     const over = (event: Event) => {
-      const button = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-tip]") : null;
+      const button = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-tip]:not([data-open] *)") : null;
       if (button === on) return;
       const soon = on !== null; // from one to the next, there is no wait
       clearTimeout(timer.current);
@@ -39,7 +39,7 @@ export function Tips({ bar, dom }: { bar: RefObject<HTMLElement | null>; dom: HT
       const show = () => {
         const [box, own] = [root.getBoundingClientRect(), button.getBoundingClientRect()];
         const [words, keys] = wordsAndKeys(button.dataset.tip!);
-        setTip({ words, keys, x: Math.min(own.left - box.left, Math.max(0, box.width - 260)), y: own.bottom - box.top + 4 });
+        setTip({ words, keys, x: Math.min(own.left - box.left, Math.max(0, box.width - 260)), y: up ? own.top - box.top - 6 : own.bottom - box.top + 6 });
         setShown(true);
       };
       if (soon) show();
@@ -62,10 +62,10 @@ export function Tips({ bar, dom }: { bar: RefObject<HTMLElement | null>; dom: HT
       for (const type of ["pointerleave", "pointerdown", "focusout"]) root.removeEventListener(type, hide);
       dom.removeEventListener("keydown", pressed);
     };
-  }, [bar, dom]);
+  }, [bar, dom, up]);
   return (
     // The button has its name for who can't see this.
-    <div aria-hidden hidden={!shown} className="bbmd-tip" style={{ left: tip.x, top: tip.y }}>
+    <div aria-hidden hidden={!shown} className="bbmd-tip" style={{ left: tip.x, top: tip.y, transform: up ? "translateY(-100%)" : undefined }}>
       {tip.words}
       {tip.keys ? <ShortcutHint shortcut={{ label: here(tip.keys), ariaKeyshortcuts: spoken(tip.keys) }} /> : null}
     </div>
