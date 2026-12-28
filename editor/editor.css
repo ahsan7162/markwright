@@ -119,7 +119,7 @@
 @container bbmd-panel (max-width: 660px) { .bbmd-wide { display: none; } }
 @container bbmd-panel (max-width: 490px) { .bbmd-panel-head > .bbmd-segments { order: 1; width: 100%; } .bbmd-panel-head > .bbmd-segments > button { flex: auto; padding: 0 4px; } }
 @container bbmd-panel (min-width: 820px) {
-  .bbmd-history { display: grid; grid-template-columns: 290px 1fr; }
+  .bbmd-history { display: grid; grid-template-columns: 328px 1fr; }
   .bbmd-history > ul { max-height: calc(46vh - 48px); border: 0; border-right: 1px solid var(--border); }
   .bbmd-history > div { max-height: calc(46vh - 48px); overflow: auto; }
 }
