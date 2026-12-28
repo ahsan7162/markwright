@@ -562,7 +562,7 @@ export function RichEditor(props: RichEditorProps) {
     const { metaKey, ctrlKey, altKey, code } = event;
     const key = event.key.toLowerCase();
     // On a Mac, ⌘H hides the app, and Ctrl+F and Ctrl+H move the caret and delete. ⌥F types "ƒ" there.
-    const [finds, replaces] = isMacOS() ? [metaKey && !ctrlKey && !altKey && key === "f", metaKey && !ctrlKey && altKey && code === "KeyF"] : [ctrlKey && !metaKey && !altKey && key === "f", ctrlKey && !metaKey && !altKey && key === "h"];
+    const [finds, replaces] = isMacOS() ? [metaKey && !ctrlKey && !altKey && key === "f", metaKey && !ctrlKey && altKey && code === "KeyF"] : [ctrlKey && !metaKey && !altKey && key === "f", ctrlKey && !metaKey && !altKey && !event.shiftKey && key === "h"];
     if (!finds && !replaces) return;
     event.preventDefault();
     openFind(replaces);

@@ -8,7 +8,7 @@ import { writeAddress } from "../editor/marked";
 type Attrs = Record<string, unknown>;
 
 const LISTS = new Set(["bulletList", "orderedList", "taskList"]);
-const EMPHASIS: Record<string, string> = { bold: "**", italic: "*", strike: "~~" };
+const EMPHASIS: Record<string, string> = { bold: "**", italic: "*", strike: "~~", mark: "==" };
 
 /** Null for a new list, and for one that was of the other kind before and still has the marker of that: `-` can't number. */
 export const markerOf = ({ type, attrs }: PMNode): string | null => (attrs.marker !== null && (type.name === "orderedList") === /^[.)]$/.test(attrs.marker) ? attrs.marker : null);
@@ -141,7 +141,7 @@ export function plain(block: PMNode): PMNode {
   };
   return restyle(block, own, (mark) => {
     if (isLink(mark)) return (mark.attrs.written ?? "[") === "[" ? mark : mark.type.create({ ...mark.attrs, written: "[" });
-    const usual = EMPHASIS[mark.type.name];
+    const usual = mark.type.name === "mark" ? "<mark>" : EMPHASIS[mark.type.name];
     return usual && (mark.attrs.written ?? usual) !== usual ? mark.type.create({ written: usual }) : mark;
   });
 }
@@ -149,8 +149,8 @@ export function plain(block: PMNode): PMNode {
 const isLetter = (character: string | undefined) => character !== undefined && /[^\s\p{P}\p{S}\p{C}]/u.test(character);
 
 /**
- * One way to write each run of bold, italic or strikethrough. Beside a letter that isn't `_`:
- * Markdown leaves `snake_case_name` as it is.
+ * One way to write each run of bold, italic, strikethrough or highlight. Beside a letter that isn't `_`:
+ * Markdown leaves `snake_case_name` as it is. Nor is it `==` there, as in `a==b` (editor/small-marks.ts).
  */
 export function sameMarks(nodes: PMNode[]): PMNode[] {
   let out = nodes;
@@ -162,11 +162,12 @@ export function sameMarks(nodes: PMNode[]): PMNode[] {
       let to = from + 1;
       while (markOf(out[to])) to += 1;
       /** Text with nothing around it that would stand between it and the run. */
-      const besideLetter = (node: PMNode | undefined, inside: PMNode, edge: RegExp) =>
-        node?.isText === true && node.marks.every((mark) => mark.type.name !== "code" && inside.marks.some((other) => other.type === mark.type)) && isLetter(edge.exec(node.text!)?.[0]);
+      const inText = first.attrs.written === "==" ? (character: string | undefined) => /[\w=]/.test(character ?? "") : isLetter;
+      const besideLetter = (node: PMNode | undefined, inside: PMNode, edge: RegExp, space: RegExp) =>
+        node?.isText === true && !space.test(inside.text ?? "") && node.marks.every((mark) => mark.type.name !== "code" && inside.marks.some((other) => other.type === mark.type)) && inText(edge.exec(node.text!)?.[0]);
       const written = first.attrs.written as string | null;
-      const inWord = written?.[0] === "_" && (besideLetter(out[from - 1], out[from]!, /.$/su) || besideLetter(out[to], out[to - 1]!, /^./su));
-      const mark = inWord ? first.type.create({ written: EMPHASIS[name] }) : first;
+      const inWord = (written?.[0] === "_" || written === "==") && (besideLetter(out[from - 1], out[from]!, /.$/su, /^\s/) || besideLetter(out[to], out[to - 1]!, /^./su, /\s$/));
+      const mark = inWord ? first.type.create({ written: name === "mark" ? "<mark>" : EMPHASIS[name] }) : first;
       for (let i = from; i < to; i += 1) {
         if (markOf(out[i])!.eq(mark)) continue;
         if (out === nodes) out = [...nodes];

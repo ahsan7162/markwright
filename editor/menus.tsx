@@ -216,7 +216,7 @@ export function SelectionBar(props: { anchor: Anchor; measure(): Anchor | null; 
   );
   const chat = "rounded px-1.5 py-0.5 text-sm hover:bg-state-hover";
   return (
-    <div className="bbmd-menu flex flex-wrap items-center gap-0.5 whitespace-nowrap" style={{ ...floating(anchor, !props.below), left: `max(0px, min(${anchor.x}px, 100% - ${(props.format ? 150 : 10) + (onChat ? 170 : 0) + (onNote ? 75 : 0)}px))`, minWidth: 0 }} onMouseDown={(event) => event.preventDefault()}>
+    <div className="bbmd-menu flex flex-wrap items-center gap-0.5 whitespace-nowrap" style={{ ...floating(anchor, !props.below), left: `max(0px, min(${anchor.x}px, 100% - ${(props.format ? 180 : 10) + (onChat ? 170 : 0) + (onNote ? 75 : 0)}px))`, minWidth: 0 }} onMouseDown={(event) => event.preventDefault()}>
       {props.format ? (
         <>
           {button("B", "Bold (⌘B)", editor.isActive("bold"), () => editor.chain().focus().toggleBold().run(), "font-bold")}
@@ -224,6 +224,7 @@ export function SelectionBar(props: { anchor: Anchor; measure(): Anchor | null; 
           {button("S", "Strikethrough (⌘⇧X)", editor.isActive("strike"), () => editor.chain().focus().toggleStrike().run(), "line-through")}
           {button("<>", "Inline code (⌘E)", editor.isActive("code"), () => editor.chain().focus().toggleCode().run(), "font-mono text-xs")}
           {button("🔗", "Link (⌘K)", editor.isActive("link"), props.onLink)}
+          {button("H", "Highlight (⌘⇧H)", editor.isActive("mark"), () => editor.chain().focus().toggleMark("mark").run(), "bbmd-highlight-button")}
         </>
       ) : null}
       {onChat ? (

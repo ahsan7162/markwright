@@ -1,6 +1,6 @@
 ## What you get
 
-- **A rich editor for every Markdown file.** `.md`, `.markdown` and `.mdc` files open in the side panel as a formatted document, with a toolbar and a bubble over any selection for bold, italic, strikethrough, code and links.
+- **A rich editor for every Markdown file.** `.md`, `.markdown` and `.mdc` files open in the side panel as a formatted document, with a toolbar and a bubble over any selection for bold, italic, strikethrough, code, links and highlights. The toolbar also has keyboard keys and small raised or lowered text.
 - **A `/` menu and a `+` button for every block.** Insert headings, quotes, dividers, bulleted, numbered and check lists, tables, code blocks, images, five GitHub callouts (Note, Tip, Important, Warning, Caution) and eight Mermaid diagram starters. Type to filter: `/todo`, `/diagram`, `/warn`. It understands typos (`/tbl`) and shows what you used last first.
 - **A handle beside every block.** Drag it to move a block or one item of a list. Click it to duplicate or delete the block, or to turn it into text, a heading, a quote, a list or a code block. With the keyboard, ⌥↑ and ⌥↓ move it and ⌘D copies it.
 - **Paste that cleans up.** Web pages and Google Docs come in as clean Markdown, spreadsheet cells as a table, and a web address pasted over selected text links it.

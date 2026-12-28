@@ -103,6 +103,7 @@ describe("pasted text", () => {
     ["a heading that is a button", "<h3><button>Usage</button></h3>", "### Usage\n"],
     ["bold inside inline code", "<p>Run <code>npm <b>test</b></code> now</p>", "Run `npm test` now\n"],
     ["a link that goes through Google", '<p><a href="https://www.google.com/url?q=https://a.dev/x%3Fb%3D1&amp;sa=D&amp;ust=1">x</a></p>', "[x](https://a.dev/x?b=1)\n"],
+    ["keys, and small and highlighted text", "<p>Press <kbd>⌘</kbd> <kbd>K</kbd>, H<sub>2</sub>O and a <mark>note </mark>here</p>", "Press <kbd>⌘</kbd> <kbd>K</kbd>, H<sub>2</sub>O and a ==note== here\n"],
     ["a formula", '<p>So <math><semantics><mi>x</mi><annotation encoding="application/x-tex">x = 1</annotation></semantics></math> here</p>', "So x = 1 here\n"],
   ])("keeps the content of %s", (_, html, file) => {
     expect(open("").paste({ html })).toBe(file);

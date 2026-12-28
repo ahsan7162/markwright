@@ -50,7 +50,7 @@ describe("bb markwright check", () => {
 
   const MIXED = [
     "---", "title: x", "---", "", // 1-4
-    "# Doc &copy; <kbd>K</kbd> and <kbd>L</kbd>", "", // 5
+    "# Doc &copy; <kbd>K</kbd> and <b>L</b>", "", // 5
     "- one", "", "  <div>", "  hi", "  </div>", "", // 7-12
     "- [two][ref] and [^1]", "", // 13
     "[ref]: https://example.com", "", // 15

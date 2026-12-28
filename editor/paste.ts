@@ -128,16 +128,6 @@ export function cleanHtml(html: string): string {
   for (const element of all("*")) {
     for (const name of element.getAttributeNames()) if (!KEPT.test(name) && !(name === "class" && element.matches("pre > code"))) element.removeAttribute(name);
   }
-  // Markdown has no other way to write these, and 10² isn't 102.
-  for (const element of all("sup,sub")) {
-    const tag = (raw: string) => {
-      const code = document.createElement("code");
-      code.setAttribute("data-bbmd-raw-html-inline", raw);
-      return code;
-    };
-    const name = element.localName;
-    if (element.textContent!.trim()) element.replaceWith(tag(`<${name}>`), ...Array.from(element.childNodes), tag(`</${name}>`));
-  }
   return template.innerHTML;
 }
 

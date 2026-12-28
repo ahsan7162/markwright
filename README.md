@@ -36,8 +36,12 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
   Enter, or type a whole name or word, such as `:rocket:`. The names are GitHub's, and some usual words work, too. The file gets the emoji itself. To
   keep a name as text, press ⌘Z right after it changed. Names that are in a file already stay as they are
 - **Format** with the toolbar or the bubble that appears over a selection:
-  - ⌘B bold, ⌘I italic, ⌘⇧X strikethrough, ⌘E inline code
+  - ⌘B bold, ⌘I italic, ⌘⇧X strikethrough, ⌘E inline code, ⌘⇧H highlight
   - ⌘K link, ⌘\\ clear formatting, ⌘⌥1–6 headings
+  - The toolbar also has keyboard keys, such as <kbd>Ctrl</kbd>, and small raised or lowered text: 10<sup>2</sup>,
+    H<sub>2</sub>O. They are saved as `<kbd>`, `<sup>` and `<sub>`, which GitHub shows
+  - Type `==text==` to highlight it. It is saved so, as Obsidian does it, or as `<mark>` for a part of a word. GitHub
+    shows the `==` signs. Code such as `a==b && c==d` stays as it is
   - ⌘F find, ⌘⌥F replace (Ctrl+F and Ctrl+H on Windows and Linux)
   - Markdown shortcuts (`# `, `- `, `[ ] `, `> `, ```` ``` ````) still work
 - **Move, copy or change a block:** point at it and use the **⠿** handle beside it. Drag it to move the
@@ -221,7 +225,8 @@ around them. To change one, switch to **Source**:
 - reference-style links (`[text][docs]`, `[docs]: https://…`)
 - footnotes (`[^1]`, `[^1]: …`)
 - `$$` math blocks (math inside a line, such as `$x_1$`, is plain text you can edit)
-- raw HTML (`<p align>`, `<img width>`, comments), and capitalised tags such as `<Note>`
+- raw HTML (`<p align>`, `<img width>`, comments), and capitalised tags such as `<Note>`. Of `<kbd>`, `<sup>`,
+  `<sub>` and `<mark>` only what can't be shown exactly, such as two keys side by side
 - any other block that doesn't read back the same after the editor writes it
 
 A few files still open read-only, in bb's normal preview with a one-line reason and an

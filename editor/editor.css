@@ -59,6 +59,20 @@
   border-radius: 4px;
   padding: 0.1em 0.35em;
 }
+.bbmd-prose mark { background: color-mix(in srgb, #facc15 40%, transparent); color: inherit; border-radius: 2px; padding: 0.1em 0; }
+.bbmd-prose kbd {
+  font: 0.8em var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  background: var(--muted);
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  padding: 0.1em 0.4em;
+}
+.bbmd-prose :is(sup, sub) { font-size: 0.75em; line-height: 0; position: relative; vertical-align: baseline; } /* no taller lines */
+.bbmd-prose sup { top: -0.5em; }
+.bbmd-prose sub { bottom: -0.25em; }
+.bbmd-key { font: 11px var(--font-mono, ui-monospace, monospace); border: 1px solid; border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; }
+.bbmd-highlight-button { text-decoration: underline 3px #facc15; text-underline-offset: 3px; }
 .bbmd-prose pre {
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: 13px;

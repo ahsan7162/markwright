@@ -18,6 +18,7 @@ interface ManagerInternals {
   encodeTextForMarkdown(text: string, node: JSONContent, parentNode?: JSONContent): string;
   isEmptyOutput(markdown: string): boolean;
   applyMarkToContent(markType: string, content: JSONContent[], attrs?: Mark["attrs"]): JSONContent[];
+  parseInlineTokens(tokens: MarkdownToken[]): JSONContent[];
   parseListToken(token: MarkdownToken): JSONContent | JSONContent[] | null;
   parseTokenWithHandlers(token: MarkdownToken): JSONContent | JSONContent[] | null;
   renderNodesWithMarkBoundaries(nodes: JSONContent[], parentNode?: JSONContent, separator?: string, level?: number): string;
@@ -27,12 +28,46 @@ interface ManagerInternals {
  * What Markdown can read as the start of something. Escaping too much is fine: an escape
  * that isn't needed is dropped again before saving (removeNeedlessEscapes).
  */
-const SPECIAL = /[\\`*_[\]~]|<(?=[A-Za-z/!?])|&(?=#?[A-Za-z0-9]+;)/g;
+const SPECIAL = /[\\`*_[\]~]|(?<![\w=])=(?==(?![\s=]))|<(?=[A-Za-z/!?])|&(?=#?[A-Za-z0-9]+;)/g;
 
 const hasMark = (node: JSONContent | undefined, mark: Mark) =>
   node?.marks?.some((other) => other.type === mark.type && JSON.stringify(other.attrs ?? null) === JSON.stringify(mark.attrs ?? null)) ?? false;
 
 const hasMarkOfType = (node: JSONContent, type: string) => node.marks?.some((mark) => mark.type === type) ?? false;
+
+/** The marks that are HTML tags (./small-marks.ts), as they are written around each other. */
+const TAGS = ["mark", "sup", "sub", "kbd"];
+const TAG = new RegExp(`^<(/?(?:${TAGS.join("|")}))>$`);
+/** "kbd" for a `<kbd>`, "/kbd" for a `</kbd>`. One with a mark is inside bold or a link, and its other half may not be. */
+const tagOf = (node: JSONContent | undefined) => (node?.type === "rawHtmlInline" && !node.marks?.length ? TAG.exec(node.attrs?.raw)?.[1] : undefined);
+
+/** Whether `<tag>` around `nodes` is written so again. A space at its edge would go outside, and a mark on all of it may, too. */
+function staysAround(tag: string, nodes: JSONContent[]): boolean {
+  const blank = (node: JSONContent, edge: RegExp) => node.type === "hardBreak" || (!hasMarkOfType(node, "code") && edge.test(node.text ?? ""));
+  if (!nodes.length || blank(nodes[0]!, /^\s/) || blank(nodes.at(-1)!, /\s$/) || nodes.some((node) => hasMarkOfType(node, tag))) return false;
+  const outside = ({ type }: Mark) => (tag === "kbd" ? type !== "code" : TAGS.slice(0, TAGS.indexOf(tag)).includes(type));
+  return !nodes[0]!.marks?.some((mark) => outside(mark) && nodes.every((node) => hasMark(node, mark)));
+}
+
+/** Pairs of tags as marks. Others stay tags, and so do two keys side by side: as marks they would be one key. */
+function pairTags(nodes: JSONContent[], apply: (tag: string, content: JSONContent[]) => JSONContent[]): JSONContent[] {
+  const out: JSONContent[] = [];
+  for (let at = 0; at < nodes.length; at += 1) {
+    const tag = tagOf(nodes[at]);
+    let end = at + 1;
+    while (tag && end < nodes.length && ![tag, `/${tag}`].includes(tagOf(nodes[end])!)) end += 1;
+    if (tag && tagOf(nodes[end]) === `/${tag}` && tagOf(nodes[at - 1]) !== `/${tag}` && tagOf(nodes[end + 1]) !== tag) {
+      const content = pairTags(nodes.slice(at + 1, end), apply);
+      if (staysAround(tag, content)) {
+        out.push(...apply(tag, content));
+        at = end;
+        continue;
+      }
+    }
+    out.push(nodes[at]!);
+  }
+  return out;
+}
 
 /**
  * A heading written above a row of `===` or `---`: one that was before, and one with several
@@ -117,8 +152,8 @@ function besideEmphasis(nodes: JSONContent[], at: number, side: "start" | "end")
   const node = nodes[at]!;
   const other = nodes[side === "end" ? at + 1 : at - 1];
   if (!other || node.type !== "text" || hasCode(node) || !isLetter(edgeOf(node, side))) return false;
-  if (!emphasisEnds(other, node)) return false;
-  return other.type !== "text" || hasCode(other) || hasMarkOfType(other, "link") || !isLetter(edgeOf(other, side === "end" ? "start" : "end"));
+  if (!emphasisEnds(other, node) || node.marks?.some((mark) => TAGS.includes(mark.type) && !hasMark(other, mark))) return false;
+  return other.type !== "text" || hasCode(other) || ["link", ...TAGS].some((type) => hasMarkOfType(other, type)) || !isLetter(edgeOf(other, side === "end" ? "start" : "end"));
 }
 
 function fixManager(manager: MarkdownManager): void {
@@ -149,6 +184,9 @@ function fixManager(manager: MarkdownManager): void {
         : // Bold in bold is one bold, written as the outer one is.
           { ...node, marks: [...(node.marks ?? []).filter((mark) => mark.type !== type), attrs ? { type, attrs } : { type }] },
     );
+
+  const parseInline = internals.parseInlineTokens.bind(manager);
+  internals.parseInlineTokens = (tokens) => pairTags(parseInline(tokens), (tag, content) => internals.applyMarkToContent(tag, content, tag === "mark" ? { written: "<mark>" } : undefined));
 
   // The original opens and closes marks only at text. So each marked node that isn't text
   // goes in as a stand-in text with the same marks, and its own Markdown replaces that.

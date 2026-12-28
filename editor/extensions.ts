@@ -11,6 +11,7 @@ import { HighlightedCodeBlock } from "./code-highlight";
 import { RawHtmlBlock, RawHtmlInline } from "./nodes/raw-html";
 import { RawTextBlock, RawTextInline } from "./nodes/raw-text";
 import { Callouts } from "./callouts";
+import { SmallMarks } from "./small-marks";
 import { SoftBreaks } from "./soft-breaks";
 import { createMarked, readAddress } from "./marked";
 import { MarkwrightMarkdown } from "./markdown-manager";
@@ -70,6 +71,7 @@ export function createExtensions(options: ExtensionOptions = {}): AnyExtension[]
     LinearTable.configure({ resizable: false }), // see ./table.ts; TableKit adds the rest in the same order
     TableKit.configure({ table: false }),
     image.configure({ inline: true }),
+    ...SmallMarks, // see ./small-marks.ts
     RawHtmlBlock,
     RawHtmlInline,
     RawTextBlock,

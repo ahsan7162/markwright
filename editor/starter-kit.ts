@@ -16,7 +16,7 @@ const pasteExcept = (skip: (props: Parameters<PasteRule["handler"]>[0]) => boole
     },
   }) satisfies Partial<MarkConfig>;
 /** `*x*` and the like are Markdown only in plain text. A web page has its marks already, and there `*args` is just that. */
-const onlyInText = pasteExcept(({ pasteEvent, dropEvent }) => [pasteEvent?.clipboardData, dropEvent?.dataTransfer].some((data) => data?.getData("text/html")));
+export const onlyInText = pasteExcept(({ pasteEvent, dropEvent }) => [pasteEvent?.clipboardData, dropEvent?.dataTransfer].some((data) => data?.getData("text/html")));
 
 /** Bold, italic or strikethrough, written with the characters it was read with. `mark`: those of a new one. */
 const emphasis = (mark: string) =>

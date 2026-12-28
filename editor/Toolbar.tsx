@@ -1,5 +1,6 @@
 import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
+import type { ReactNode } from "react";
 import { isFocusMode, toggleFocusMode } from "./focus-mode";
 import { wordCount } from "./words";
 
@@ -38,6 +39,10 @@ export function Toolbar(props: { editor: Editor; onLink(): void; onInsert(anchor
       strike: e.isActive("strike"),
       code: e.isActive("code"),
       link: e.isActive("link"),
+      mark: e.isActive("mark"),
+      kbd: e.isActive("kbd"),
+      sup: e.isActive("sup"),
+      sub: e.isActive("sub"),
       bullet: e.isActive("bulletList"),
       ordered: e.isActive("orderedList"),
       task: e.isActive("taskList"),
@@ -50,7 +55,7 @@ export function Toolbar(props: { editor: Editor; onLink(): void; onInsert(anchor
     }),
   });
 
-  const button = (label: string, title: string, active: boolean | null, run: () => void, className = "", disabled = false) => (
+  const button = (label: ReactNode, title: string, active: boolean | null, run: () => void, className = "", disabled = false) => (
     <button
       type="button"
       title={title}
@@ -88,6 +93,10 @@ export function Toolbar(props: { editor: Editor; onLink(): void; onInsert(anchor
         {button("S", "Strikethrough (⌘⇧X)", state.strike, () => chain().toggleStrike().run(), "line-through")}
         {button("<>", "Inline code (⌘E)", state.code, () => chain().toggleCode().run(), "font-mono text-xs")}
         {button("🔗", "Link (⌘K)", state.link, props.onLink)}
+        {button("H", "Highlight (⌘⇧H)", state.mark, () => chain().toggleMark("mark").run(), "bbmd-highlight-button")}
+        {button(<kbd className="bbmd-key">K</kbd>, "Keyboard key", state.kbd, () => chain().toggleMark("kbd").run())}
+        {button("x²", "Raised text", state.sup, () => chain().unsetMark("sub").toggleMark("sup").run())}
+        {button("x₂", "Lowered text", state.sub, () => chain().unsetMark("sup").toggleMark("sub").run())}
         {divider}
         {button("•", "Bulleted list", state.bullet, () => chain().toggleBulletList().run())}
         {button("1.", "Numbered list", state.ordered, () => chain().toggleOrderedList().run())}

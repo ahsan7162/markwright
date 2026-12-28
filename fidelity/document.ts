@@ -717,7 +717,7 @@ function serializeBlocks(nodes: readonly PMNode[], codec: MarkdownCodec, context
 
 // `$$` alone on a line keeps its escape: it could start math that ends in another block.
 // `&#120;` is a letter beside bold or italic (editor/markdown-manager.ts), dropped the same way.
-const ESCAPE = /\\([\\[\]_*~`<&(:]|[-+#>.)](?=[ \t\n]|$)|\$(?=\$[ \t]*[^ \t\n]))|(?<!\\)&#(\d{2,7});(?:(?<=[*~)\]]&#\d{2,7};)|(?=[*~[]))/g;
+const ESCAPE = /\\([\\[\]_*~`<&(:=]|[-+#>.)](?=[ \t\n]|$)|\$(?=\$[ \t]*[^ \t\n]))|(?<!\\)&#(\d{2,7});(?:(?<=[*~)\]>=]&#\d{2,7};)|(?=[*~[<=]))/g;
 /**
  * Group tests that may fail before any group has paid for itself. Each one is a parse 0.1.0
  * didn't spend, so the parse limit is 0.1.0's plus this.

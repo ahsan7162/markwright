@@ -1,7 +1,7 @@
 // Line breaks and bold spaces the editor can hold but Markdown can't, changed to ones it can. Shift+Enter
 // at the end of a paragraph, twice in a row, or in a table cell has no Markdown form of its
 // own: the save then failed its read-back check, and the whole file was rewritten.
-import { Fragment, type Node as PMNode } from "@tiptap/pm/model";
+import { Fragment, type Mark, type Node as PMNode } from "@tiptap/pm/model";
 import { sameMarks } from "./style";
 
 const isBreak = (node: PMNode | undefined) => node?.type.name === "hardBreak";
@@ -46,11 +46,11 @@ function writableInline(nodes: readonly PMNode[], oneLine: boolean): PMNode[] {
   return out;
 }
 
-const EMPHASIS = new Set(["bold", "italic", "strike"]);
+const EMPHASIS = new Set(["bold", "italic", "strike", "mark", "sup", "sub", "kbd"]);
 
 /**
- * Bold, italic or strikethrough can't start or end with a space in Markdown, and there it
- * isn't seen. Selecting a word often takes the space after it along.
+ * Bold and the like can't start or end with a space in Markdown, and there it isn't seen.
+ * Selecting a word often takes the space after it along.
  */
 function withoutMarkedEdges(nodes: PMNode[]): PMNode[] {
   if (!nodes.some((node) => isPlain(node) && /^\s|\s$/.test(node.text!) && node.marks.some((mark) => EMPHASIS.has(mark.type.name)))) return nodes;
@@ -65,6 +65,17 @@ function withoutMarkedEdges(nodes: PMNode[]): PMNode[] {
   };
   drop(0, 1);
   drop(pieces.length - 1, -1);
+  // A highlight that starts inside bold and ends after it is written in two parts, `**a ==b==** ==c==`, so a space there isn't in it.
+  const startOf = (mark: Mark, at: number) => {
+    while (at > 0 && mark.isInSet(pieces[at - 1]!.marks)) at -= 1;
+    return at;
+  };
+  for (let i = 1; i < pieces.length; i += 1) {
+    const [before, here] = [pieces[i - 1]!.marks, pieces[i]!.marks];
+    const ended = before.filter((mark) => !mark.isInSet(here));
+    const split = !ended.length ? [] : here.filter((mark) => EMPHASIS.has(mark.type.name) && mark.isInSet(before) && ended.some((other) => startOf(other, i - 1) < startOf(mark, i - 1)));
+    if (split.length) for (const at of [i - 1, i]) if (isPlain(pieces[at]) && !pieces[at]!.text!.trim()) pieces[at] = pieces[at]!.mark(pieces[at]!.marks.filter((mark) => !split.includes(mark)));
+  }
   return pieces;
 }
 
