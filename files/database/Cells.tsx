@@ -1,6 +1,7 @@
 // The rows of a table or of a query, and all that can be done with those that are selected.
 import { useCallback, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { experimental_copyToClipboard as copyToClipboard } from "@get-bb/plugin-sdk/app";
+import { useMoreTools } from "../kit/finder";
 import { boxOf, Grid, oneCell, type GridCell, type GridColumn, type Range } from "../kit/Grid";
 import { Menu, type At, type Entry } from "../kit/popup";
 import { FORMATS, isCut, plural, shown, textOf, write, type Format } from "./values";
@@ -137,6 +138,7 @@ export function Cells(props: CellsProps) {
       { label: "Ask the agent about it", icon: "ask", run: () => void chat(true) },
     ];
   };
+  useMoreTools(entries);
   const onKey = (event: KeyboardEvent): boolean => {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "c") void copy("Table");
     else if (event.key === "Escape" && props.detail) props.onDetail(false);
