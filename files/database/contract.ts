@@ -16,6 +16,12 @@ export interface View {
   sort: { column: string; down: boolean } | null;
 }
 
+/** A statement, and which of its rows, in which order. Without `refine` it is run as it is. */
+export interface Result {
+  sql: string;
+  refine?: { filters: Filter[]; /** The place of the column: two can have one name. */ sort: { column: number; down: boolean } | null };
+}
+
 export interface Entry {
   name: string;
   type: "table" | "view" | "index" | "trigger";
@@ -67,12 +73,12 @@ export interface Asks {
   /** Counts for a moment. `more`: goes on where it stopped. `done`: that is all. */
   count: [{ view: View; more: boolean }, { count: number; done: boolean }];
   /** One value, as much of it as can be shown. A blob is in base64. */
-  value: [{ of: { view: View } | { sql: string }; row: number; column: number }, { cell: Cell; base64?: string }];
-  /** Runs statements one after another. The rows are the last one's. */
-  run: [{ statements: string[] }, Ran];
+  value: [{ of: { view: View } | Result; row: number; column: number }, { cell: Cell; base64?: string }];
+  /** Runs statements one after another. The rows are the last one's, and `refine` is for it. */
+  run: [{ statements: string[]; refine?: Result["refine"] }, Ran];
   plan: [{ sql: string }, { steps: { id: number; parent: number; text: string }[] }];
   /** All rows, a part at each call. The first call has what to export, the others only `next`. */
-  export: [{ of?: { view: View } | { sql: string }; next?: number }, Rows & { next: number | null; cut: number }];
+  export: [{ of?: { view: View } | Result; next?: number }, Rows & { next: number | null; cut: number }];
 }
 export type Ask = { [Name in keyof Asks]: { do: Name } & Asks[Name][0] }[keyof Asks];
 export type Answer<Name extends keyof Asks> = Asks[Name][1];
