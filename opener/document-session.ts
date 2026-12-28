@@ -115,6 +115,8 @@ export interface Writer {
   merge?(base: string, theirs: string): "merged" | "asks" | "can't";
   /** What these notes are on, from the top. Null: that text isn't there any more. `text`: as for `onChat`. */
   quoteNotes?(ids: readonly number[]): Promise<{ text: string | null; quotes: { id: number; quote: Quote | null }[] }>;
+  /** What is selected, as Markdown. Null: nothing is. */
+  selected?(): string | null;
   /** Select the text a note is on. False: it isn't there any more. */
   goToNote?(id: number): boolean;
   /** The text just written; the editor re-baselines on it. */

@@ -84,7 +84,7 @@ const FOOTNOTE_LABEL = / {0,3}\[\^[^[\]\\\s]+\]:/;
 /** A line that starts a block of its own, right below a footnote's text. */
 const NEW_BLOCK = / {0,3}(?:#{1,6}[ \t\n]|>|[-+*][ \t\n]|\d{1,9}[.)][ \t]|```|~~~|<[A-Za-z/!?]|\||(?:[-*_][ \t]*){3})/;
 /** A footnote: the lines right below its first one, too, and after a blank line what is indented by four spaces. As on GitHub. */
-const FOOTNOTE = new RegExp(
+export const FOOTNOTE = new RegExp(
   `^${FOOTNOTE_LABEL.source}[^\\n]*(?:\\n(?:(?!${NEW_BLOCK.source}|${FOOTNOTE_LABEL.source})[ \\t]*[^\\s][^\\n]*|(?:[ \\t]*\\n)*(?: {4}| {0,3}\\t)[ \\t]*[^\\s][^\\n]*))*\\n?`,
 );
 

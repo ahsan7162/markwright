@@ -6,7 +6,7 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 import { closeHistory, isHistoryTransaction, undoDepth } from "@tiptap/pm/history";
 import { NodeSelection, SelectionRange, TextSelection, type EditorState, type Selection, type Transaction } from "@tiptap/pm/state";
 import type { EditorProps } from "@tiptap/pm/view";
-import { adoptBaseline, createCodec, earlierThan, openDocument, readAgain, saveWithProof, saveWithRemoteProof, unprovenText, type Baseline, type Editable, type MarkdownCodec, type Saved } from "../fidelity/document";
+import { adoptBaseline, contentNodes, createCodec, earlierThan, openDocument, readAgain, saveWithProof, saveWithRemoteProof, unprovenText, type Baseline, type Editable, type MarkdownCodec, type Saved } from "../fidelity/document";
 import { quoteOf, type Quote } from "../fidelity/quote";
 import { createProver, type Prover } from "../fidelity/proof-client";
 import { DOCUMENT_TEMPLATES, fillTemplate, type DocumentTemplate } from "../templates/documents";
@@ -1040,6 +1040,18 @@ export function RichEditor(props: RichEditorProps) {
         if (command === "find") latest.current.openFind(false);
         else if (command === "outline") latest.current.showOutline();
         else glowAdded(editor, () => CATALOG.find(({ id }) => id === command)!.run(editor));
+      },
+      selected: () => {
+        const { doc, selection: chosen } = editor.state;
+        const own = fidelity.current;
+        if (chosen.empty || !own) return null;
+        // With the addresses that links in it use.
+        const addresses = doc.children.filter(({ attrs }) => attrs.kind === "definition" || attrs.kind === "footnote").map(({ attrs }) => String(attrs.raw));
+        // A few words of a heading or a list item are only words.
+        const { $from, $to } = chosen;
+        const words = $from.sameParent($to) && $from.parent.inlineContent && !$from.parent.type.spec.code && ($from.parentOffset > 0 || $to.parentOffset < $to.parent.content.size);
+        const part = words ? [editor.schema.nodes.paragraph!.create(null, $from.parent.content.cut($from.parentOffset, $to.parentOffset))] : contentNodes(doc.cut(chosen.from, chosen.to));
+        return [own.codec.serialize(part), ...addresses].join("\n\n");
       },
       goToNote: (id) => {
         const note = live.current.notes?.find((one) => one.id === id);

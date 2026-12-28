@@ -3,6 +3,7 @@
 // would otherwise run it through the schema's parseHTML rules, which drops
 // anything the schema has no node for (`<p align>`, `<img width>`, comments).
 import { mergeAttributes, Node } from "@tiptap/core";
+import { sealedPage, showsSomething } from "../html";
 import { readMdxInline } from "../mdx";
 
 // Inline tags and comments. A tag name must be followed by whitespace, `/` or
@@ -18,8 +19,9 @@ function rawAttr(attribute: string) {
   };
 }
 
-export const RawHtmlBlock = Node.create({
+export const RawHtmlBlock = Node.create<{ imageSrc: (src: string) => string }>({
   name: "rawHtmlBlock",
+  addOptions: () => ({ imageSrc: (src: string) => src }),
   group: "block",
   atom: true,
   selectable: true,
@@ -32,6 +34,42 @@ export const RawHtmlBlock = Node.create({
   },
   renderHTML({ node, HTMLAttributes }) {
     return ["pre", mergeAttributes(HTMLAttributes, { class: "bbmd-raw-html" }), String(node.attrs.raw)];
+  },
+  // Its source, and when asked for, how it looks: in a frame that may do nothing (../html.ts).
+  addNodeView() {
+    return ({ node, HTMLAttributes }) => {
+      const raw = String(node.attrs.raw);
+      const dom = document.createElement("div");
+      dom.className = "bbmd-html";
+      const source = dom.appendChild(document.createElement("pre"));
+      for (const [name, value] of Object.entries(mergeAttributes(HTMLAttributes, { class: "bbmd-raw-html" }))) source.setAttribute(name, String(value));
+      source.textContent = raw;
+      if (!showsSomething(raw)) return { dom };
+      const button = dom.appendChild(document.createElement("button"));
+      button.type = "button";
+      button.contentEditable = "false";
+      button.title = "Show how this HTML looks. Scripts, links and anything from the internet stay off";
+      let frame: HTMLIFrameElement | null = null;
+      const show = () => {
+        button.textContent = frame ? "Hide preview" : "Preview";
+        button.setAttribute("aria-expanded", String(!!frame));
+      };
+      button.onmousedown = (event) => event.preventDefault();
+      button.onclick = () => {
+        if (frame) frame.remove();
+        frame = frame ? null : document.createElement("iframe");
+        if (frame) {
+          frame.setAttribute("sandbox", "");
+          frame.title = "Preview of this HTML";
+          frame.referrerPolicy = "no-referrer";
+          frame.srcdoc = sealedPage(raw, this.options.imageSrc);
+          dom.append(frame);
+        }
+        show();
+      };
+      show();
+      return { dom, ignoreMutation: () => true, stopEvent: (event) => event.target === button };
+    };
   },
   markdownTokenName: "html",
   parseMarkdown: (token, helpers) => {

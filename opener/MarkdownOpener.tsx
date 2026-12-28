@@ -16,6 +16,7 @@ import { toolOf } from "./docs-tool";
 import { SectionEditor, SectionList, type ChosenSection } from "./SectionEditor";
 import { canPreview, SourceEditor } from "./SourceEditor";
 import { useCommands } from "./commands";
+import { ExportBar } from "./ExportBar";
 import { useCommitted } from "./use-committed";
 import { saveImage } from "./images";
 import { linksOf } from "./links";
@@ -34,7 +35,7 @@ import { useFileWatch } from "../watch/use-file-watch";
 import { useDocumentSession, type SaveStatus, type Writer } from "./document-session";
 import { EarlierVersions } from "./EarlierVersions";
 import { MAX_QUOTE, NoteList, notesMessage, placeText, quoted } from "./Notes";
-import { dirname, fileAt, MARKDOWN_FILE, resolveFile, shownPath, type ResolvedFile } from "./resolve-file";
+import { dirname, fileAt, joinRelative, MARKDOWN_FILE, resolveFile, shownPath, type ResolvedFile } from "./resolve-file";
 
 const STATUS_TEXT: Record<SaveStatus, string> = {
   saved: "Saved",
@@ -44,19 +45,6 @@ const STATUS_TEXT: Record<SaveStatus, string> = {
   failed: "Save failed",
   held: "Not saved",
 };
-
-/** Resolve `./x/../y.md` against a folder, refusing to climb above the first segment. */
-function joinRelative(folder: string, relative: string): string | null {
-  const parts = folder === "." || folder === "" ? [] : folder.split("/");
-  for (const part of relative.split("/")) {
-    if (part === "" || part === ".") continue;
-    if (part === "..") {
-      if (parts.length === 0 || (parts.length === 1 && parts[0] === "")) return null;
-      parts.pop();
-    } else parts.push(part);
-  }
-  return parts.join("/");
-}
 
 const action = "rounded border border-border px-2 py-0.5 text-xs hover:bg-state-hover";
 
@@ -187,6 +175,7 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
   const [file, setFile] = useState<ResolvedFile | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [previewBase, setPreviewBase] = useState<string | null | undefined>(undefined);
+  const [exporting, setExporting] = useState(false);
   /** The part of a file over 4 MB that is open. */
   const [section, setSection] = useState<ChosenSection | null>(null);
   const [beside, setBeside] = useState(() => isKept(BESIDE_KEY));
@@ -549,10 +538,15 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
             Open in tab
           </button>
         ) : null}
+        <button type="button" className={`${action} shrink-0`} hidden={!!card} aria-expanded={exporting} title="Copy as rich text, or save as HTML, for Word or as PDF" onClick={() => setExporting((shown) => !shown)}>
+          Export
+        </button>
         <button type="button" className={action} hidden={!!card} title="Open in your editor" onClick={() => navigate.experimental_openFileExternally({ target: file.target, location: null })}>
           ↗
         </button>
       </div>
+
+      {exporting ? <ExportBar sdk={sdk} file={file} mdx={mdx} text={() => session.writer.current?.getText() ?? phase.text} selected={() => (mode === "rich" ? (session.writer.current?.selected?.() ?? null) : null)} onClose={() => setExporting(false)} /> : null}
 
       {changes ? (
         <div className="max-h-[40vh] shrink-0 overflow-auto border-b border-border" role="region" aria-label="What changed">

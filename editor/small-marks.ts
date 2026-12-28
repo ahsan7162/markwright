@@ -18,7 +18,7 @@ const tagMark = (tag: string, priority: number, more: Partial<MarkConfig> = {}) 
   });
 
 // Not in `a==b && c==d`: no letter, digit or `=` right outside, and no space or `=` right inside.
-const HIGHLIGHT = /^==(?![\s=])((?:\\[^]|(`+)[^`]+\2(?!`)|=(?!=)|[^\\=`])+)(?<!\s)==(?![\w=])/;
+export const HIGHLIGHT = /^==(?![\s=])((?:\\[^]|(`+)[^`]+\2(?!`)|=(?!=)|[^\\=`])+)(?<!\s)==(?![\w=])/;
 const TYPED = "(?<![\\w=])==((?![\\s=])(?:[^=]|=(?!=))+(?<![\\s=]))==";
 
 export const SmallMarks = [

@@ -110,3 +110,16 @@ export async function resolveFile(sdk: Sdk, source: Source, path: string): Promi
     }
   }
 }
+
+/** Resolve `./x/../y.md` against a folder, refusing to climb above the first segment. */
+export function joinRelative(folder: string, relative: string): string | null {
+  const parts = folder === "." || folder === "" ? [] : folder.split("/");
+  for (const part of relative.split("/")) {
+    if (part === "" || part === ".") continue;
+    if (part === "..") {
+      if (parts.length === 0 || (parts.length === 1 && parts[0] === "")) return null;
+      parts.pop();
+    } else parts.push(part);
+  }
+  return parts.join("/");
+}

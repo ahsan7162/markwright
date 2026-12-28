@@ -114,6 +114,11 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
   put it back. The ± in the toolbar turns the marks off.
 - **bb's command menu:** ⇧⌘P has the commands of the document you were in last: switch to the source (⌥⌘U), show the
   outline (⌥⌘O), insert a table (⌥⌘T), a checklist or a code block, find, and save. bb's settings change the shortcuts.
+- **Export:** copy what is selected, or everything, as rich text for an email or a document in the cloud, save the document
+  as one HTML file or for Word, or print it, where you can also save a PDF. The images of the project come along. Diagrams
+  and formulas come as their source.
+- **HTML preview:** a block of raw HTML has a **Preview** button. It shows the HTML in a sealed frame: no scripts, no links,
+  and nothing from the internet, only images of the project.
 - **Outline:** ☰ shows the headings beside the text, with the one you are at. Click one to go there. Drag one, or press
   ⌥↑ or ⌥↓ on it, to move its whole section.
 - **Fold a section:** point at a heading and press ▾ at its right end. Only the view changes, and a section opens again

@@ -75,7 +75,7 @@ export function createExtensions(options: ExtensionOptions = {}): AnyExtension[]
     TableKit.configure({ table: false }),
     image.configure({ inline: true }),
     ...SmallMarks, // see ./small-marks.ts
-    RawHtmlBlock,
+    resolveImageSrc ? RawHtmlBlock.configure({ imageSrc: resolveImageSrc }) : RawHtmlBlock,
     mdx ? MdxInline : RawHtmlInline,
     RawTextBlock.configure({ drawTags: mdx ? drawTags : null, ...(resolveImageSrc ? { imageSrc: resolveImageSrc } : {}) }),
     RawTextInline,
