@@ -90,3 +90,22 @@ export class SourceLines {
     return this.syntax.partsOf(this.lines[index]!, this.states[index]!, this.states[index + 1]!);
   }
 }
+
+/** What a text field shows of a text: it has only one kind of line end. */
+export const asShown = (text: string) => (text.includes("\r") ? text.replace(/\r\n?/g, "\n") : text);
+
+/** The text for what is now in the text field that showed `before`: what wasn't touched keeps its line ends. */
+export function withLineEnds(before: string, now: string): string {
+  if (!before.includes("\r")) return now;
+  let [from, at] = [0, 0];
+  while (from < before.length && at < now.length && (before[from] === "\r" ? "\n" : before[from]) === now[at]) {
+    from += before[from] === "\r" && before[from + 1] === "\n" ? 2 : 1;
+    at += 1;
+  }
+  let [to, end] = [before.length, now.length];
+  while (to > from && end > at && (before[to - 1] === "\r" ? "\n" : before[to - 1]) === now[end - 1]) {
+    to -= before[to - 1] === "\n" && before[to - 2] === "\r" && to - 2 >= from ? 2 : 1;
+    end -= 1;
+  }
+  return before.slice(0, from) + now.slice(at, end).replace(/\n/g, /\r\n?|\n/.exec(before)![0]) + before.slice(to);
+}
