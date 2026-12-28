@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { isBinary, KINDS, kindOf } from "../files/kinds";
 import { mergeLines } from "../files/kit/merge";
 import { Undo } from "../files/kit/undo";
-import { log } from "../files/text/TextEditor";
+import { log } from "../files/text/log";
 import { AUTOSAVE_MS } from "../opener/document-session";
 import { fileAt, type ResolvedFile } from "../opener/resolve-file";
 import plugin from "../server";
