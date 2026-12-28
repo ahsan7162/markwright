@@ -3,12 +3,22 @@
 import { csvCell, csvText, scalarText } from "./csv";
 import { editText, formatNumber, formatText, isDateFormat, readTyped } from "./format";
 import { compare, parseFormula } from "./formula";
-import { cellAt, cellsOf, CellError, Draft, emptySheet, isEmpty, keyOf, newId, placeOf, rowAt, sheetOf, styleAt, toBlocks, allRows, type Book, type Cell, type ColInfo, type Filter, type FilterRule, type Row, type RowInfo, type Scalar, type Sheet, type Table } from "./model";
+import { cellAt, cellsOf, CellError, Draft, eachCell, filteredIn, emptySheet, isEmpty, keyOf, newId, placeOf, rowAt, sheetOf, styleAt, toBlocks, allRows, type Book, type Cell, type ColInfo, type Filter, type FilterRule, type Row, type RowInfo, type Scalar, type Sheet, type Table } from "./model";
 import { cellName, colName, covers, followMove, has, isOne, meets, moveFormula, renameSheet, shiftFormula, shiftRange, type Range, type Shift } from "./refs";
 import type { LookChange, Side, Styles } from "./styles";
 
 const MOST_CELLS = 500_000;
 export const sizeOf = ({ r1, c1, r2, c2 }: Range) => (r2 - r1 + 1) * (c2 - c1 + 1);
+/** Rows a filter hides can't be seen to change, so they don't. */
+const inSight = (sheet: Sheet, from: number, to: number): number[] => {
+  const filtered = filteredIn(sheet);
+  const rows: number[] = [];
+  for (let row = from; row <= to; row += 1) if (!filtered?.(row)) rows.push(row);
+  return rows;
+};
+const noneFiltered = (sheet: Sheet, { r1, r2 }: Range) => {
+  if (inSight(sheet, r1, r2).length <= r2 - r1) throw new Error("There are rows in between that the filter hides. Take the filter away first.");
+};
 const guard = (range: Range) => {
   if (sizeOf(range) > MOST_CELLS) throw new Error("That is too many cells at once. Choose fewer, or whole rows or columns.");
 };
@@ -295,6 +305,56 @@ export function shift(book: Book, id: number, axis: "row" | "col", at: number, b
   return draft.book;
 }
 
+/** All at once, where nothing but values has to follow. Null: it isn't such a sheet. */
+function dropPlain(book: Book, id: number, rows: readonly number[], groups: readonly [number, number][]): Book | null {
+  const sheet = sheetOf(book, id);
+  if (sheet.fixed || sheet.merges.length || sheet.tables.length || sheet.conditions.length || sheet.validations.length || sheet.drawings.length || sheet.comments.size || sheet.links.size || book.names.length) return null;
+  let plain = true;
+  for (const one of book.sheets) if (plain) eachCell(one, { r1: 0, c1: 0, r2: one.rowCount, c2: one.colCount }, ({ f }) => (f === undefined ? undefined : (plain = false)));
+  if (!plain) return null;
+  const gone = new Set(rows);
+  const draft = new Draft(book);
+  draft.setRows(id, allRows(sheet).filter((_, row) => !gone.has(row)));
+  const now = draft.sheet(id);
+  const infos = new Map<number, RowInfo>();
+  const before = (row: number): number => {
+    let [low, high] = [0, rows.length];
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (rows[middle]! < row) low = middle + 1;
+      else high = middle;
+    }
+    return low;
+  };
+  for (const [row, info] of sheet.rows) if (!gone.has(row)) infos.set(row - before(row), info);
+  now.rows = infos;
+  now.frozen = { ...sheet.frozen, rows: sheet.frozen.rows - before(sheet.frozen.rows) };
+  const { filter } = sheet;
+  if (filter) {
+    const range = { ...filter.range, r1: filter.range.r1 - before(filter.range.r1), r2: filter.range.r2 - before(filter.range.r2 + 1) };
+    now.filter = range.r2 < range.r1 || gone.has(filter.range.r1) ? null : { ...filter, range };
+  }
+  draft.book.log = [...draft.book.log, ...[...groups].reverse().map(([first, last]): Shift => ({ sheet: sheet.name, axis: "row", at: first, by: first - last - 1 }))];
+  return draft.book;
+}
+/** Deletes the rows of this area that are in sight, and says how many the filter kept. */
+export function dropRows(book: Book, id: number, from: number, to: number): { book: Book; kept: number } {
+  const rows = inSight(sheetOf(book, id), from, to);
+  const groups: [number, number][] = [];
+  for (const row of rows) {
+    const last = groups[groups.length - 1];
+    if (last && last[1] === row - 1) last[1] = row;
+    else groups.push([row, row]);
+  }
+  const kept = to - from + 1 - rows.length;
+  if (groups.length > 50) {
+    const quick = dropPlain(book, id, rows, groups);
+    if (quick) return { book: quick, kept };
+    if (groups.length > 1000) throw new Error("Those are too many separate rows for a sheet with formulas or merged cells. Sort by this column first, so that they are together.");
+  }
+  return { book: groups.reduceRight((now, [first, last]) => shift(now, id, "row", first, first - last - 1), book), kept };
+}
+
 export function setLines(book: Book, id: number, axis: "row" | "col", from: number, to: number, info: Partial<RowInfo & ColInfo>): Book {
   const draft = new Draft(book);
   const sheet = draft.sheet(id);
@@ -326,11 +386,13 @@ export function restyle(book: Book, id: number, ranges: readonly Range[], change
         all.cols = next;
       } else if (rows && !cols) {
         const next = new Map(all.rows);
-        for (let row = range.r1; row <= range.r2; row += 1) next.set(row, { ...next.get(row), style: change(next.get(row)?.style ?? 0, row, 0) });
+        for (const row of inSight(sheet, range.r1, range.r2)) next.set(row, { ...next.get(row), style: change(next.get(row)?.style ?? 0, row, 0) });
         all.rows = next;
       }
+      const filtered = filteredIn(sheet);
       // Where a row and a column with looks of their own cross, the cell has to say which one counts.
       for (let row = range.r1; row <= Math.min(range.r2, sheet.rowCount - 1); row += 1) {
+        if (filtered?.(row)) continue;
         const cells = cellsOf(rowAt(sheet, row));
         for (let col = range.c1; col <= Math.min(range.c2, Math.max(cells.length, sheet.colCount) - 1); col += 1) {
           const cell = cells[col];
@@ -342,7 +404,7 @@ export function restyle(book: Book, id: number, ranges: readonly Range[], change
       continue;
     }
     guard(range);
-    for (let row = range.r1; row <= range.r2; row += 1) for (let col = range.c1; col <= range.c2; col += 1) {
+    for (const row of inSight(sheet, range.r1, range.r2)) for (let col = range.c1; col <= range.c2; col += 1) {
       const cell = cellAt(sheet, row, col);
       const [old, now] = [styleAt(sheet, row, col), change(styleAt(sheet, row, col), row, col)];
       if (old !== now || (!cell && now)) draft.set(id, row, col, cell ? { ...cell, s: now, raw: undefined } : { v: null, s: now });
@@ -374,7 +436,7 @@ export function setBorders(book: Book, id: number, ranges: readonly Range[], sty
 export function clear(book: Book, id: number, ranges: readonly Range[], what: "text" | "looks" | "all"): Book {
   const sheet = sheetOf(book, id);
   const cells: Put[] = [];
-  for (const range of ranges) for (let row = range.r1; row <= Math.min(range.r2, sheet.rowCount - 1); row += 1) cellsOf(rowAt(sheet, row)).forEach((cell, col) => {
+  for (const range of ranges) for (const row of inSight(sheet, range.r1, Math.min(range.r2, sheet.rowCount - 1))) cellsOf(rowAt(sheet, row)).forEach((cell, col) => {
     if (!cell || col < range.c1 || col > range.c2) return;
     if (what === "text") !isEmpty(cell) && cells.push([row, col, cell.s ? { v: null, s: cell.s } : undefined]);
     else if (what === "all") cells.push([row, col, undefined]);
@@ -388,6 +450,7 @@ export function merge(book: Book, id: number, range: Range, on: boolean): Book {
   let sheet = sheetOf(draft.book, id);
   if (on) {
     guard(range);
+    noneFiltered(sheet, range);
     if (sheet.tables.some((table) => meets(table.range, range))) throw new Error("Cells of a table can't be merged.");
     const extra: Put[] = [];
     let first: Cell | undefined;
@@ -458,21 +521,26 @@ export function fill(book: Book, id: number, from: Range, to: Range, styles: Sty
   const sheet = sheetOf(book, id);
   const down = to.r1 < from.r1 || to.r2 > from.r2;
   const cells: Put[] = [];
+  const all = (first: number, last: number) => Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => first + i);
+  const places = (first: number, last: number) => (down ? inSight(sheet, first, last) : all(first, last));
   const [start, end] = down ? [from.r1, from.r2] : [from.c1, from.c2];
-  const length = end - start + 1;
-  for (let line = down ? from.c1 : from.r1; line <= (down ? from.c2 : from.r2); line += 1) {
-    const at = (place: number) => (down ? cellAt(sheet, place, line) : cellAt(sheet, line, place));
-    const source = Array.from({ length }, (_, i) => at(start + i));
+  const origins = places(start, end);
+  const { length } = origins;
+  // How many further than `from`, from 1; below 0 it is before it.
+  const targets = [
+    ...places(end + 1, down ? to.r2 : to.c2).map((place, i) => [place, i + 1, i % length] as const),
+    ...places(down ? to.r1 : to.c1, start - 1).reverse().map((place, i) => [place, -i - 1, length - 1 - (i % length)] as const),
+  ];
+  for (const line of down ? all(from.c1, from.c2) : inSight(sheet, from.r1, from.r2)) {
+    const source = origins.map((place) => (down ? cellAt(sheet, place, line) : cellAt(sheet, line, place)));
     const next = copy ? null : series(source, styles);
-    for (let place = down ? to.r1 : to.c1; place <= (down ? to.r2 : to.c2); place += 1) {
-      if (place >= start && place <= end) continue;
-      const base = source[(((place - start) % length) + length) % length];
+    for (const [place, at, i] of targets) {
+      const base = source[i];
       const [row, col] = down ? [place, line] : [line, place];
-      const origin = start + ((((place - start) % length) + length) % length);
       let cell: Cell | undefined = base && { ...base, raw: undefined, size: undefined, up: undefined };
-      if (cell && base!.f !== undefined) cell = { ...cell, v: null, f: moveFormula(base!.f, down ? place - origin : 0, down ? 0 : place - origin) };
+      if (cell && base!.f !== undefined) cell = { ...cell, v: null, f: moveFormula(base!.f, down ? place - origins[i]! : 0, down ? 0 : place - origins[i]!) };
       else if (cell && next) {
-        const { v } = next(place > end ? place - end : place - start)!;
+        const { v } = next(at)!;
         cell = { ...cell, v: v!, rich: undefined, t: cell.t === undefined ? undefined : scalarText(v!) };
       }
       cells.push([row, col, cell]);
@@ -534,16 +602,24 @@ export function readTabs(text: string): string[][] {
   }
   return rows;
 }
+/** As many rows in sight as there are to paste. */
+function rowsFor(sheet: Sheet, from: number, count: number): number[] {
+  const filtered = filteredIn(sheet);
+  const rows: number[] = [];
+  for (let row = from; rows.length < count && row <= 1_048_575; row += 1) if (!filtered?.(row)) rows.push(row);
+  return rows;
+}
 export function pasteText(book: Book, id: number, to: Range, rows: readonly (readonly string[])[], styles: Styles | null): { book: Book; range: Range } {
   const sheet = sheetOf(book, id);
   const width = Math.max(1, ...rows.map((row) => row.length));
   // One value goes to all chosen cells.
   const single = rows.length === 1 && width === 1;
-  const range = single ? to : { r1: to.r1, c1: to.c1, r2: Math.min(1_048_575, to.r1 + rows.length - 1), c2: Math.min(16_383, to.c1 + width - 1) };
+  const targets = single ? inSight(sheet, to.r1, to.r2) : rowsFor(sheet, to.r1, rows.length);
+  const range = single ? to : { r1: to.r1, c1: to.c1, r2: targets[targets.length - 1]!, c2: Math.min(16_383, to.c1 + width - 1) };
   guard(range);
   const cells: Put[] = [];
-  for (let row = range.r1; row <= range.r2; row += 1) for (let col = range.c1; col <= range.c2; col += 1) {
-    const text = single ? rows[0]![0]! : rows[row - range.r1]![col - range.c1];
+  for (const [i, row] of targets.entries()) for (let col = range.c1; col <= range.c2; col += 1) {
+    const text = single ? rows[0]![0]! : rows[i]![col - range.c1];
     if (text === undefined) continue;
     let cell: Cell | undefined;
     try {
@@ -565,16 +641,22 @@ export function paste(book: Book, id: number, to: Range, clip: Clip, how: PasteH
   const rows: number[] = [];
   for (let row = r1; row <= r2; row += 1) if (clip.cut || !from.rows.get(row)?.hidden || r1 === r2) rows.push(row);
   const [tall, wide] = turned ? [c2 - c1 + 1, rows.length] : [rows.length, c2 - c1 + 1];
-  const [all, across] = [to.r2 - to.r1 + 1, to.c2 - to.c1 + 1];
-  const repeat = !clip.cut && all % tall === 0 && across % wide === 0 && sizeOf(to) <= MOST_CELLS;
-  const range: Range = repeat ? to : { r1: to.r1, c1: to.c1, r2: to.r1 + tall - 1, c2: to.c1 + wide - 1 };
+  const target = sheetOf(book, id);
+  if (clip.cut) {
+    noneFiltered(from, { r1, c1, r2, c2 });
+    noneFiltered(target, { ...to, r2: Math.min(1_048_575, to.r1 + tall - 1) });
+  }
+  const chosen = sizeOf(to) <= MOST_CELLS ? inSight(target, to.r1, to.r2) : [];
+  const [all, across] = [chosen.length, to.c2 - to.c1 + 1];
+  const repeat = !clip.cut && all > 0 && all % tall === 0 && across % wide === 0 && sizeOf(to) <= MOST_CELLS;
+  const targets = repeat ? chosen : rowsFor(target, to.r1, tall);
+  const range: Range = repeat ? to : { r1: to.r1, c1: to.c1, r2: targets[tall - 1] ?? Infinity, c2: to.c1 + wide - 1 };
   if (range.r2 > 1_048_575 || range.c2 > 16_383) throw new Error("There isn't room for that here.");
   guard(range);
-  const target = sheetOf(book, id);
   if (clip.cut) return { book: move(book, clip.sheet, { r1, c1, r2, c2 }, id, to.r1, to.c1), range };
   const cells: Put[] = [];
-  for (let row = range.r1; row <= range.r2; row += 1) for (let col = range.c1; col <= range.c2; col += 1) {
-    const [i, j] = [(row - range.r1) % tall, (col - range.c1) % wide];
+  for (const [at, row] of targets.entries()) for (let col = range.c1; col <= range.c2; col += 1) {
+    const [i, j] = [at % tall, (col - range.c1) % wide];
     const [sr, sc] = turned ? [rows[j]!, c1 + i] : [rows[i]!, c1 + j];
     const source = cellAt(from, sr, sc);
     const s = how === "values" || how === "formulas" ? styleAt(target, row, col) : styles ? styleAt(from, sr, sc) : 0;
@@ -595,7 +677,7 @@ export function paste(book: Book, id: number, to: Range, clip: Clip, how: PasteH
   let next = put(book, id, cells);
   if (how === "all" || how === "looks" || turned) {
     const inside = from.merges.filter((one) => covers({ r1, c1, r2, c2 }, one));
-    if (inside.length) next = inside.reduce((now, one) => merge(now, id, turned ? { r1: range.r1 + one.c1 - c1, r2: range.r1 + one.c2 - c1, c1: range.c1 + one.r1 - r1, c2: range.c1 + one.r2 - r1 } : { r1: range.r1 + one.r1 - r1, r2: range.r1 + one.r2 - r1, c1: range.c1 + one.c1 - c1, c2: range.c1 + one.c2 - c1 }, true), next);
+    if (inside.length && targets.length > range.r2 - range.r1) next = inside.reduce((now, one) => merge(now, id, turned ? { r1: range.r1 + one.c1 - c1, r2: range.r1 + one.c2 - c1, c1: range.c1 + one.r1 - r1, c2: range.c1 + one.r2 - r1 } : { r1: range.r1 + one.r1 - r1, r2: range.r1 + one.r2 - r1, c1: range.c1 + one.c1 - c1, c2: range.c1 + one.c2 - c1 }, true), next);
   }
   return { book: next, range };
 }
