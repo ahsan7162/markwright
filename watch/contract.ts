@@ -4,7 +4,8 @@ import type { StandardSchemaV1 } from "@get-bb/plugin-sdk";
 /** Sent to every open editor when a watched file changes. */
 export const FILE_CHANGED = "file-changed";
 
-const schema = <T>(isValid: (value: Partial<T>) => boolean): StandardSchemaV1<T> => ({
+/** For any other contract of this plugin, too. */
+export const schema = <T>(isValid: (value: Partial<T>) => boolean): StandardSchemaV1<T> => ({
   "~standard": {
     version: 1,
     vendor: "markwright",
