@@ -123,6 +123,7 @@ export function Data({ ask, view, onView, info, tables, version, detail, onDetai
             table={view.table}
             columns={columns}
             count={ready ? count : 0}
+            countText={shown?.done ? undefined : `over ${count.toLocaleString("en")}`}
             rows={ready ? shown.rows : EMPTY}
             version={shown}
             from={shown ? JSON.stringify(shown.view) : undefined}
