@@ -187,6 +187,8 @@ export interface Context {
   name(name: string): Node | null;
   table(name: string): { sheet: number; table: Table } | null;
   formula(sheet: number, row: number, col: number): string | undefined;
+  /** Hidden by a filter, or, with `byHand`, at all. */
+  hidden(sheet: number, row: number, byHand: boolean): boolean;
   /** How far a formula that fills cells goes. */
   size(sheet: number, row: number, col: number): readonly [number, number] | undefined;
   /** The functions few sheets need. It may stop the work until they are there. */
