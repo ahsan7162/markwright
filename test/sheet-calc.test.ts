@@ -2,6 +2,7 @@ import * as library from "@formulajs/formulajs";
 import { describe, expect, it } from "vitest";
 import { Calc } from "../files/sheet/calc";
 import { readCsv, writeCsv, csvCell } from "../files/sheet/csv";
+import { sort } from "../files/sheet/edit";
 import { fromFile, parseFormula, toFile } from "../files/sheet/formula";
 import { cellAt, Draft, type Book, type Cell } from "../files/sheet/model";
 import { parseRange } from "../files/sheet/refs";
@@ -148,5 +149,32 @@ describe("CSV", () => {
     writeCsv(put(book, { B200000: "x" }).sheets[0]!, shape);
     console.log({ size: text.length, read, write: performance.now() - then });
     expect(read).toBeLessThan(2000);
+  });
+});
+
+describe("numbers as people write them in a CSV file", () => {
+  it.each<[string, unknown]>([
+    ["$1,200.50", 1200.5], ["-$5", -5], ["$-5.25", -5.25], ["(80.00)", -80], ["12%", 0.12], ["12.5 %", 0.125], ["1,500", 1500], ["1,234,567.8", 1234567.8], ["€20", 20], ["20 €", 20], ["AED 1,000", 1000], ["1,000 AED", 1000], ["+5%", 0.05],
+    // Not sure enough, or not a number at all.
+    ["1,50", "1,50"], ["12,34,567", "12,34,567"], ["(5)", "(5)"], ["007", "007"], ["$007", "$007"], ["03/04/2026", "03/04/2026"], ["2026-03-04", "2026-03-04"], ["+44 20 7946", "+44 20 7946"], ["1.200,50", "1.200,50"], ["ABC 5", "ABC 5"], ["5%5", "5%5"], ["$", "$"], ["1,500.", "1,500."],
+  ])("%s", (text, value) => {
+    expect(csvCell(text)!.v).toBe(value);
+    expect(csvCell(text)!.t).toBe(text);
+  });
+
+  it("are calculated and sorted, and stay as they are in the file", () => {
+    const text = 'name,price\nb,"$1,200.00"\na,$90.50\nc,12%\n';
+    const { book, shape } = readCsv(text, "csv");
+    expect(work("SUM(B2:B4)", book)).toBeCloseTo(1290.62);
+    const sorted = sort(book, book.sheets[0]!.id, { r1: 1, c1: 0, r2: 3, c2: 1 }, [{ col: 1, down: false }]);
+    expect(writeCsv(sorted.sheets[0]!, shape)).toBe('name,price\nc,12%\na,$90.50\nb,"$1,200.00"\n');
+    expect(cellAt(readCsv("a;b\n1,500;2\n", "csv").book.sheets[0]!, 1, 0)!.v).toBe("1,500"); // there it may be one and a half
+  });
+
+  it("finds the separator below a title, and takes another when the user says so", () => {
+    expect(readCsv("Sales report\nmade today\na;b;c\n1;2;3\n1,5;2,5;3\n4;5;6\n7;8;9\n7;8;9\n7;8;9\n", "csv").shape.delimiter).toBe(";");
+    const { book, shape } = readCsv("a|b,c\n1|2,3\n", "csv", "|");
+    expect(cellAt(book.sheets[0]!, 0, 1)!.v).toBe("b,c");
+    expect(writeCsv(book.sheets[0]!, shape)).toBe("a|b,c\n1|2,3\n");
   });
 });
