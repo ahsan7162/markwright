@@ -13,6 +13,7 @@ Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL() {} });
 Object.assign(Range.prototype, { getClientRects: () => [new DOMRect()], getBoundingClientRect: () => new DOMRect() });
 Element.prototype.scrollIntoView = () => {};
 document.elementFromPoint ??= () => null;
+globalThis.CSS ??= { escape: (text: string) => text.replace(/\W/g, "\\$&") } as never;
 const RICH = toBase64(readFileSync("test/office/slides-rich.pptx"));
 
 async function open(first = RICH) {
@@ -57,6 +58,24 @@ describe("a presentation", () => {
     fireEvent.keyDown(stage(), { key: "Tab" });
     fireEvent.keyDown(stage(), { key: "ArrowRight", shiftKey: true });
     expect(changed(RICH, await saved())).toEqual(["ppt/slides/slide2.xml"]);
+  });
+  it("copies a look by key and with the brush, each one step to take back", async () => {
+    const { view, list, stage, saved, write, disk } = await open();
+    fireEvent.keyDown(list, { key: "ArrowDown" });
+    fireEvent.keyDown(stage(), { key: "Tab" });
+    fireEvent.keyDown(stage(), { key: "ç", code: "KeyC", altKey: true, metaKey: true });
+    fireEvent.keyDown(stage(), { key: "Tab" });
+    fireEvent.keyDown(stage(), { key: "√", code: "KeyV", altKey: true, metaKey: true });
+    expect(changed(RICH, await saved())).toEqual(["ppt/slides/slide2.xml"]);
+    fireEvent.keyDown(stage(), { key: "z", metaKey: true });
+    await waitFor(() => expect(disk.content).toBe(RICH), { timeout: AUTOSAVE_MS + 3000 });
+    const times = write.mock.calls.length;
+    fireEvent.click(view.getByRole("button", { name: /^Give this look/ }));
+    fireEvent.keyDown(stage(), { key: "Tab" });
+    await waitFor(() => expect(write.mock.calls.length).toBeGreaterThan(times), { timeout: AUTOSAVE_MS + 3000 });
+    expect(view.getByRole("button", { name: /^Give this look/ }).getAttribute("aria-pressed")).not.toBe("true");
+    fireEvent.keyDown(stage(), { key: "m", ctrlKey: true });
+    expect(view.getByText("Slide 3 of 7")).toBeTruthy();
   });
   it("types in a shape, and undo gives the file back", async () => {
     const { view, disk, stage, saved } = await open();
