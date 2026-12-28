@@ -6,8 +6,8 @@ import { deleteColumn, deleteRow, deleteTable, mergeCells, splitCell } from "@ti
 import { Tool } from "../../editor/Tool";
 import { Bar, Divider, NumberTool } from "../kit/bar";
 import { ColorDrop, Colors, Drop, type At, type Entry } from "../kit/popup";
-import { changeCase, clearFormatting, grow, indent, insertBreak, insertImages, insertLine, insertTable, insertText, setCells, setParagraphs, setRun, setStyle, setTable, toggleChecks, toggleEdge, toggleHead, toggleList, type Doc, type Shown } from "./commands";
-import type { Copied, Side } from "./DocumentEditor";
+import { changeCase, clearFormatting, copyLook, grow, indent, insertBreak, insertImages, insertLine, insertTable, insertText, setCells, setParagraphs, setRun, setStyle, setTable, toggleChecks, toggleEdge, toggleHead, toggleList, type Copied, type Doc, type Shown } from "./commands";
+import type { Side } from "./DocumentEditor";
 import { toggleRun, type Ask } from "./keys";
 import { PARA, RUN, type ParaProps, type RunProps } from "./props";
 import { fontStack } from "./styles";
@@ -70,7 +70,7 @@ export const Toolbar = memo(function Toolbar(props: Props) {
     { label: "Subscript", icon: "sub", keys: "⌘,", on: run.v === "subscript", run: () => toggleRun(doc, "subscript") },
     { label: "Small capitals", on: !!run.small, run: () => setRun(doc, { small: run.small ? null : true }) },
     "-",
-    { label: "Change case", icon: "text", disabled: shown.empty, items: [
+    { label: "Change case", icon: "text", keys: "⇧F3", disabled: shown.empty, items: [
       { label: "UPPER CASE", run: () => changeCase(doc, "upper") },
       { label: "lower case", run: () => changeCase(doc, "lower") },
       { label: "Title Case", run: () => changeCase(doc, "title") },
@@ -115,7 +115,7 @@ export const Toolbar = memo(function Toolbar(props: Props) {
     >
       <Tool icon="undo" title="Undo (⌘Z)" disabled={!undoDepth(view.state)} run={command(doc, undo)} />
       <Tool icon="redo" title="Redo (⌘⇧Z)" disabled={!redoDepth(view.state)} run={command(doc, redo)} />
-      <Tool icon="paint" title="Copy this formatting to the text you select next. Press twice to go on" active={props.painting !== null} run={() => {
+      <Tool icon="paint" title="Copy this formatting to the text you select next. Press twice to go on. Or ⌘⌥C here and ⌘⌥V there" active={props.painting !== null} run={() => {
         if (props.painting) return props.onPaint(props.painting.stays ? null : { ...props.painting, stays: true });
         props.onPaint({ copied: copyLook(doc), stays: false });
       }} />
@@ -137,7 +137,7 @@ export const Toolbar = memo(function Toolbar(props: Props) {
       <Tool icon="italic" title="Italic (⌘I)" active={!!run.i} run={() => toggleRun(doc, "i")} />
       <Tool icon="underline" title="Underline (⌘U)" active={!!run.u && run.u !== "none"} run={() => toggleRun(doc, "u")} />
       <ColorDrop icon="text-color" title="Colour of the text" value={run.color === "auto" ? null : run.color} none="Automatic" own={own} onPick={(color) => setRun(doc, { color: color?.toLowerCase() ?? (styles.look(shown.style).run.color === "auto" ? null : "auto") })} />
-      <ColorDrop icon="highlight" title="Highlight" value={run.hl} none="None" own={HIGHLIGHT} onPick={(color) => setRun(doc, { hl: color?.toLowerCase() ?? null })} />
+      <ColorDrop icon="highlight" title="Highlight (⌘⇧H for yellow)" value={run.hl} none="None" own={HIGHLIGHT} onPick={(color) => setRun(doc, { hl: color?.toLowerCase() ?? null })} />
       <Drop icon="more" title="More for the text" items={more} />
       <Divider />
       <Drop icon={align} title="Alignment" items={[
@@ -177,13 +177,6 @@ export const Toolbar = memo(function Toolbar(props: Props) {
 
 const HIGHLIGHT = [["#ffff00", "Yellow"], ["#00ff00", "Green"], ["#00ffff", "Turquoise"], ["#ff00ff", "Pink"], ["#fff2cc", "Light yellow"], ["#d9ead3", "Light green"], ["#cfe2f3", "Light blue"], ["#f4cccc", "Light red"], ["#d9d2e9", "Light purple"], ["#c0c0c0", "Grey"]].map(([value, label]) => ({ value: value!, label: label! }));
 
-function copyLook(doc: Doc): Copied {
-  const { state } = doc.view;
-  const { $from } = state.selection;
-  const mark = (state.selection.empty ? $from.marks() : ($from.nodeAfter?.marks ?? $from.marks())).find(({ type }) => type.name === "run");
-  const only = <T extends object>(from: object, keys: T): T => Object.fromEntries(Object.keys(keys).filter((key) => key !== "was" && key !== "mark").map((key) => [key, (from as Record<string, unknown>)[key]])) as T;
-  return { run: mark ? only<RunProps>(mark.attrs, RUN) : null, para: only<ParaProps>($from.parent.isTextblock ? $from.parent.attrs : PARA, PARA) };
-}
 function fullWidth({ view }: Doc) {
   const { selection, tr } = view.state;
   if (!(selection instanceof NodeSelection)) return;
