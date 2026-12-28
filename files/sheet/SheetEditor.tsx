@@ -21,7 +21,7 @@ import { ChartDialog, FilterPopup, FormatDialog, guessChart, LinkDialog, RulesDi
 import * as edits from "./edit";
 import type { BorderPlace, Clip, PasteHow, SortKey } from "./edit";
 import { formatNumber, moreDecimals } from "./format";
-import { cellAt, cellsOf, eachCell, isEmpty, keyOf, mergeAt, newId, rowAt, sheetOf, styleAt, widthOf, type Book, type Cell, type Row, type RowInfo, type Sheet } from "./model";
+import { cellAt, cellsOf, eachCell, filteredIn, isEmpty, keyOf, mergeAt, newId, rowAt, sheetOf, styleAt, widthOf, type Book, type Cell, type Row, type RowInfo, type Sheet } from "./model";
 import { Objects } from "./Objects";
 import { docText, openDoc, toText, type Doc } from "./open";
 import { fitColumn, fitRow, isDark, Rules } from "./paint";
@@ -149,6 +149,7 @@ function SheetWindow(props: EditorProps & { text: string }) {
   const { doc, book } = now;
   const { styles, calc } = doc;
   const sheet = sheetOf(book, now.sheet);
+  const filtered = useMemo(() => filteredIn(sheet), [sheet]);
   const main = now.ranges[now.ranges.length - 1]!;
   const active = cellAt(sheet, now.row, now.col);
   const look = styles?.look(styleAt(sheet, now.row, now.col)) ?? PLAIN;
@@ -508,7 +509,7 @@ function SheetWindow(props: EditorProps & { text: string }) {
       const cells: edits.Put[] = [];
       if (all) for (const range of before.ranges) {
         if (edits.sizeOf(range) > 200_000) throw new Error("That is too many cells at once.");
-        for (let row = range.r1; row <= range.r2; row += 1) for (let col = range.c1; col <= range.c2; col += 1) cells.push([row, col, cell && { ...cell, s: styleAt(on, row, col) || cell.s, ...(cell.f === undefined ? {} : { f: moveFormula(cell.f, row - own.row, col - own.col), v: null }) }]);
+        for (let row = range.r1; row <= range.r2; row += 1) if (!filtered?.(row)) for (let col = range.c1; col <= range.c2; col += 1) cells.push([row, col, cell && { ...cell, s: styleAt(on, row, col) || cell.s, ...(cell.f === undefined ? {} : { f: moveFormula(cell.f, row - own.row, col - own.col), v: null }) }]);
       } else cells.push([own.row, own.col, cell]);
       const put = edits.put(from, id, cells);
       // A row that Excel made as high as its text needed does the same here.
@@ -568,14 +569,21 @@ function SheetWindow(props: EditorProps & { text: string }) {
   };
   const dropLines = (axis: "row" | "col") => {
     const lines = ranges.map(({ r1, r2, c1, c2 }) => (axis === "row" ? ([r1, Math.min(r2, Math.max(r1, sheet.rowCount - 1))] as const) : ([c1, Math.min(c2, Math.max(c1, sheet.colCount - 1))] as const))).sort((a, b) => b[0] - a[0]);
-    run((old, id) => {
+    let kept = 0;
+    const done = run((old, id) => {
       let [book2, last] = [old, Infinity];
-      for (const [from, to] of lines) {
-        if (from < last) book2 = edits.shift(book2, id, axis, from, -(Math.min(to, last - 1) - from + 1));
+      for (const [from, end] of lines) {
+        const to = Math.min(end, last - 1);
+        if (from < last && axis === "row") {
+          const dropped = edits.dropRows(book2, id, from, to);
+          book2 = dropped.book;
+          kept += dropped.kept;
+        } else if (from < last) book2 = edits.shift(book2, id, axis, from, -(to - from + 1));
         last = from;
       }
       return book2;
     }, { ranges: [at(now.row, now.col)], head: [now.row, now.col] });
+    if (done && kept) toast(`${kept.toLocaleString()} rows that the filter hides were kept.`);
   };
   const setLines = (axis: "row" | "col", info: Parameters<typeof edits.setLines>[5]) => run((old, id) => ranges.reduce((book2, range) => edits.setLines(book2, id, axis, axis === "row" ? range.r1 : range.c1, axis === "row" ? range.r2 : range.c2, info), old));
   const fit = (axis: "row" | "col", lines: readonly [number, number][]) => run((old, id) => {
@@ -600,8 +608,20 @@ function SheetWindow(props: EditorProps & { text: string }) {
     // The rows that a filter hides are others now.
     return own.filter?.columns.size ? edits.setFilter(sorted, id, own.filter, styles) : sorted;
   });
-  const quickSort = (down: boolean) => {
+  /** Rows stay together: of one column, or a part of one, the cells beside it are sorted along. */
+  const sortArea = (): Range => {
     const range = area();
+    if (range.c1 !== range.c2) return range;
+    const { filter } = sheet;
+    if (filter && now.col >= filter.range.c1 && now.col <= filter.range.c2 && range.r1 <= filter.range.r2) return { ...filter.range, r2: Math.min(filter.range.r2, sheet.rowCount - 1) };
+    if (doc.file === null && main.r2 >= MAX_ROWS - 1) return { r1: 0, c1: 0, r2: Math.max(0, sheet.rowCount - 1), c2: Math.max(0, sheet.colCount - 1) };
+    let row = range.r1;
+    while (row < range.r2 && isEmpty(cellAt(sheet, row, now.col))) row += 1;
+    const whole = edits.around(sheet, row, now.col);
+    return main.r2 >= MAX_ROWS - 1 ? whole : { ...range, c1: whole.c1, c2: whole.c2 };
+  };
+  const quickSort = (down: boolean) => {
+    const range = sortArea();
     sortBy(range, [{ col: now.col, down }], sheet.filter?.range.r1 === range.r1 || sheet.frozen.rows === range.r1 + 1 || hasHead(range));
   };
   const toggleFilter = () => run((old, id) => {
@@ -619,7 +639,9 @@ function SheetWindow(props: EditorProps & { text: string }) {
       const free = Array.from({ length: range.c2 - range.c1 + 1 }, (_, i) => isEmpty(cellAt(sheet, range.r2, range.c1 + i))).every(Boolean);
       const row = free ? range.r2 : range.r2 + 1;
       const last = free ? range.r2 - 1 : range.r2;
-      run((old, id) => edits.put(old, id, Array.from({ length: range.c2 - range.c1 + 1 }, (_, i): edits.Put => [row, range.c1 + i, { v: null, f: `${name}(${rangeName({ r1: range.r1, r2: last, c1: range.c1 + i, c2: range.c1 + i })})`, s: styleAt(sheet, last, range.c1 + i) }])), { ranges: [{ r1: row, r2: row, c1: range.c1, c2: range.c2 }], row, col: range.c1, head: [row, range.c2] });
+      // Of what the filter shows, as Excel does it.
+      const sum = sheet.filter?.columns.size ? `SUBTOTAL(${{ SUM: 9, AVERAGE: 1, COUNT: 2, MAX: 4, MIN: 5 }[name]},` : `${name}(`;
+      run((old, id) => edits.put(old, id, Array.from({ length: range.c2 - range.c1 + 1 }, (_, i): edits.Put => [row, range.c1 + i, { v: null, f: `${sum}${rangeName({ r1: range.r1, r2: last, c1: range.c1 + i, c2: range.c1 + i })})`, s: styleAt(sheet, last, range.c1 + i) }])), { ranges: [{ r1: row, r2: row, c1: range.c1, c2: range.c2 }], row, col: range.c1, head: [row, range.c2] });
       return;
     }
     const isNumber = (row: number, col: number) => row >= 0 && col >= 0 && typeof cellAt(sheet, row, col)?.v === "number";
@@ -724,6 +746,7 @@ function SheetWindow(props: EditorProps & { text: string }) {
     const all: { row: number; col: number }[] = [];
     const wanted = matchCase ? query : query.toLowerCase();
     if (query) eachCell(sheet, { r1: 0, c1: 0, r2: sheet.rowCount, c2: sheet.colCount }, (cell, row, col) => {
+      if (filtered?.(row)) return;
       const text = cell.f !== undefined ? `${edits.shown(cell, styles, book.date1904)}\n=${cell.f}` : edits.shown(cell, styles, book.date1904);
       if ((matchCase ? text : text.toLowerCase()).includes(wanted)) all.push({ row, col });
       return all.length < MOST_FOUND ? undefined : false;
@@ -1082,7 +1105,7 @@ function SheetWindow(props: EditorProps & { text: string }) {
       <Divider />
       <Drop icon="sum" title="Totals" disabled={locked} items={[["SUM", "Sum"], ["AVERAGE", "Average"], ["COUNT", "Count"], ["MAX", "Largest"], ["MIN", "Smallest"]].map(([name, label], i) => ({ label: label!, keys: i ? undefined : "⌥=", run: () => total(name!) }))} />
       <Tool icon="filter" title="Filter (⌘⇧L)" active={sheet.filter !== null} disabled={locked} run={() => void toggleFilter()} />
-      <Drop icon="sort-down" title="Sort" disabled={locked} items={[{ label: "A to Z", icon: "sort-down", run: () => void quickSort(false) }, { label: "Z to A", icon: "sort-up", run: () => void quickSort(true) }, { label: "By more than one column…", run: () => { const range = area(); setOpen({ kind: "sort", range, hasHead: hasHead(range) }); } }]} />
+      <Drop icon="sort-down" title="Sort" disabled={locked} items={[{ label: "A to Z", icon: "sort-down", run: () => void quickSort(false) }, { label: "Z to A", icon: "sort-up", run: () => void quickSort(true) }, { label: "By more than one column…", run: () => { const range = sortArea(); setOpen({ kind: "sort", range, hasHead: hasHead(range) }); } }]} />
       <Drop icon="freeze" title="Keep rows and columns in sight" active={sheet.frozen.rows + sheet.frozen.cols > 0} disabled={locked} items={[{ label: "First row", on: sheet.frozen.rows === 1, run: () => void freeze(sheet.frozen.rows === 1 ? 0 : 1, sheet.frozen.cols) }, { label: "First column", on: sheet.frozen.cols === 1, run: () => void freeze(sheet.frozen.rows, sheet.frozen.cols === 1 ? 0 : 1) }, { label: `Above and left of ${cellName(now.row, now.col)}`, disabled: (!now.row && !now.col) || now.row > 60 || now.col > 30, run: () => void freeze(now.row, now.col) }, "-", { label: "None", disabled: !(sheet.frozen.rows + sheet.frozen.cols), run: () => void freeze(0, 0) }]} />
       {styles ? (
         <Drop icon="more" title="More" items={[
@@ -1336,8 +1359,9 @@ function Totals({ book, sheet, ranges, show }: { book: Book; sheet: Sheet; range
     if (single) return setTotals(null);
     const timer = setTimeout(() => {
       let [count, numbers, sum, min, max] = [0, 0, 0, Infinity, -Infinity];
-      for (const range of ranges) eachCell(sheet, range, ({ v }) => {
-        if (v === null || v === "") return;
+      const filtered = filteredIn(sheet);
+      for (const range of ranges) eachCell(sheet, range, ({ v }, row) => {
+        if (v === null || v === "" || filtered?.(row)) return;
         count += 1;
         if (typeof v !== "number") return;
         numbers += 1;
@@ -1360,6 +1384,14 @@ function Totals({ book, sheet, ranges, show }: { book: Book; sheet: Sheet; range
 
 function SheetTabs(props: { book: Book; sheet: Sheet; visible: readonly Sheet[]; isBook: boolean; locked: boolean; naming: number | null; setNaming(id: number | null): void; onShow(id: number): void; onRun(change: (book: Book, sheet: number) => Book, select?: Partial<State>): boolean; onMenu(items: Entry[], at: At): void; end: ReactNode }) {
   const { book, sheet, visible, naming, setNaming } = props;
+  const left = useMemo(() => {
+    const [filter, filtered] = [sheet.filter, filteredIn(sheet)];
+    if (!filter?.columns.size) return null;
+    const [first, last] = [filter.range.r1 + 1, Math.min(filter.range.r2, sheet.rowCount - 1)];
+    let shown = 0;
+    for (let row = first; row <= last; row += 1) if (!filtered?.(row)) shown += 1;
+    return `${shown.toLocaleString()} of ${Math.max(0, last - first + 1).toLocaleString()} rows`;
+  }, [sheet]);
   const drag = useRef<{ id: number; x: number; moved: boolean } | null>(null);
   const [drop, setDrop] = useState<number | null>(null);
   // Whether a sheet is protected says nothing about the book.
@@ -1447,7 +1479,8 @@ function SheetTabs(props: { book: Book; sheet: Sheet; visible: readonly Sheet[];
             ))}
           </div>
         </>
-      ) : <span>{Math.max(0, sheet.rowCount).toLocaleString()} rows, {sheet.colCount} columns</span>}
+      ) : left ? null : <span>{Math.max(0, sheet.rowCount).toLocaleString()} rows, {sheet.colCount} columns</span>}
+      {left ? <span className="bbmd-sheet-left" role="status">{left}</span> : null}
       <span className="flex-1" />
       {props.end}
     </footer>
