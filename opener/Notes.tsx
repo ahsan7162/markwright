@@ -1,7 +1,9 @@
 // The user's notes on the open file: the list, and the one message that gives them to an agent.
 import { useState } from "react";
 import type { Quote } from "../fidelity/quote";
+import { Icon, type IconName } from "../editor/icons";
 import type { Note, NoteState } from "../notes/store";
+import { Panel } from "./Panel";
 
 /** Longer quotes go to the chat as the place only. */
 export const MAX_QUOTE = 20_000;
@@ -24,7 +26,7 @@ export function notesMessage(path: string, unsaved: boolean, notes: readonly Not
 }
 
 const STATE_TEXT: Record<NoteState, string> = { new: "New", chat: "In chat", done: "Done" };
-const action = "rounded border border-border px-2 py-0.5 hover:bg-state-hover disabled:opacity-50";
+const STATE_ICON: Record<NoteState, IconName> = { new: "note", chat: "chat", done: "tick" };
 
 export function NoteList(props: {
   notes: readonly Note[];
@@ -38,52 +40,55 @@ export function NoteList(props: {
 }) {
   const [sending, setSending] = useState(false);
   const fresh = props.notes.filter(({ state }) => state === "new").length;
+  const act = (icon: IconName, name: string, title: string, run: () => void) => (
+    <button type="button" aria-label={name} title={title} className="bbmd-tool bbmd-square" onClick={run}>
+      <Icon name={icon} />
+    </button>
+  );
   return (
-    <div role="region" aria-label="Notes" className="max-h-[40vh] shrink-0 overflow-auto border-b border-border text-xs">
-      <div className="flex flex-wrap items-center gap-2 px-4 py-2">
-        <button
-          type="button"
-          className={action}
-          disabled={fresh === 0 || sending || props.blocked !== null}
-          title={props.blocked ?? "Put all new notes in the chat box, as one message"}
-          onClick={() => {
-            setSending(true);
-            void props.onSend().finally(() => setSending(false));
-          }}
-        >
-          {fresh === 0 ? "No new notes" : `Put ${fresh} ${fresh === 1 ? "note" : "notes"} in chat`}
-        </button>
-        <span className="flex-1 text-muted-foreground">{props.blocked}</span>
-        <button type="button" className={action} onClick={props.onClose}>
-          Close
-        </button>
-      </div>
-      <ul className="m-0 list-none border-t border-border p-0">
-        {props.notes.map(({ id, state, note, words }) => (
-          <li key={id} className="flex flex-wrap items-start gap-2 border-b border-border px-4 py-2 last:border-b-0">
-            <span className={`w-12 shrink-0 ${state === "done" ? "text-muted-foreground" : "font-medium"}`}>{state === "done" ? "✓ " : ""}{STATE_TEXT[state]}</span>
-            <div className="min-w-40 flex-1">
-              <button type="button" disabled={props.blocked !== null} title={props.blocked ?? "Go to this text"} onClick={() => props.onGo(id)} className="block max-w-full truncate text-left text-muted-foreground enabled:hover:underline">
-                {words.replaceAll("\uFFFC", " ").trim().slice(0, 200) || "(no text)"}
-              </button>
-              <p className="m-0 whitespace-pre-wrap break-words text-sm">{note}</p>
-            </div>
-            <span className="flex gap-1">
-              <button type="button" className={action} title={state === "done" ? "Make it a new note again" : undefined} onClick={() => props.onMark(id, state === "done" ? "new" : "done")}>
-                {state === "done" ? "Reopen" : "Done"}
-              </button>
-              {state === "chat" ? (
-                <button type="button" className={action} title="Make it a new note again, to put it in the chat box once more" onClick={() => props.onMark(id, "new")}>
-                  Reopen
+    <Panel
+      label="Notes"
+      icon="note"
+      onClose={props.onClose}
+      body={
+        <ul className="bbmd-notes">
+          {props.notes.map(({ id, state, note, words }) => (
+            <li key={id} data-state={state}>
+              <span className="bbmd-chip">
+                <Icon key={state} name={STATE_ICON[state]} className="bbmd-popped" />
+                {STATE_TEXT[state]}
+              </span>
+              <div>
+                <button type="button" disabled={props.blocked !== null} title={props.blocked ?? "Go to this text"} onClick={() => props.onGo(id)} className="bbmd-quoted">
+                  {words.replaceAll("\uFFFC", " ").trim().slice(0, 200) || "(no text)"}
                 </button>
-              ) : null}
-              <button type="button" className={action} onClick={() => props.onRemove(id)}>
-                Remove
-              </button>
-            </span>
-          </li>
-        ))}
-      </ul>
-    </div>
+                <p>{note}</p>
+              </div>
+              <span className="flex">
+                {state === "new" ? null : act("undo", "Reopen", state === "chat" ? "Make it a new note again, to put it in the chat box once more" : "Make it a new note again", () => props.onMark(id, "new"))}
+                {state === "done" ? null : act("tick", "Done", "Mark it as done", () => props.onMark(id, "done"))}
+                {act("delete", "Remove", "Remove this note", () => props.onRemove(id))}
+              </span>
+            </li>
+          ))}
+        </ul>
+      }
+    >
+      <strong>Your notes</strong>
+      <span className="bbmd-panel-text">{props.blocked}</span>
+      <button
+        type="button"
+        className="bbmd-tool bbmd-main"
+        disabled={fresh === 0 || sending || props.blocked !== null}
+        title={props.blocked ?? "Put all new notes in the chat box, as one message"}
+        onClick={() => {
+          setSending(true);
+          void props.onSend().finally(() => setSending(false));
+        }}
+      >
+        <Icon name="send" />
+        {fresh === 0 ? "No new notes" : `Put ${fresh} ${fresh === 1 ? "note" : "notes"} in chat`}
+      </button>
+    </Panel>
   );
 }

@@ -1,6 +1,7 @@
 // The list of earlier versions of the open file: pick one to see what changed since, and go back to it.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { experimental_Diff as Diff, useRealtime, useRpc } from "@get-bb/plugin-sdk/app";
+import { Icon, type IconName } from "../editor/icons";
 import type { HISTORY_CHANGED, HistoryContract, Version, VersionKind } from "../history/store";
 import { patchOf } from "./changes";
 import { shownPath, type ResolvedFile } from "./resolve-file";
@@ -14,7 +15,14 @@ const KIND_TEXT: Record<VersionKind, string> = {
   unsaved: "Unsaved text that was replaced",
   restored: "Went back to an earlier version",
 };
-const time = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+const KIND_ICON: Record<VersionKind, IconName> = { you: "you", outside: "outside", unsaved: "callout-warning", restored: "history" };
+const whole = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+const time = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
+const date = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long" });
+function dayOf(at: number) {
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 864e5);
+  return days === 0 ? "Today" : days === 1 ? "Yesterday" : date.format(at);
+}
 const problem = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 
 export function EarlierVersions(props: { file: ResolvedFile; now: string; blocked: boolean; onRestore(text: string): void }) {
@@ -67,42 +75,48 @@ export function EarlierVersions(props: { file: ResolvedFile; now: string; blocke
   const text = at !== undefined && shown?.id === chosen ? shown.text : null;
   const patch = useMemo(() => (text === null || text === props.now ? null : patchOf(text, props.now, name)), [text, props.now, name]);
 
-  if (error) return <p role="alert" className="px-4 pb-2 text-xs text-destructive">Couldn't read the earlier versions: {error}</p>;
-  if (!versions) return <p role="status" className="px-4 pb-2 text-xs text-muted-foreground">Loading…</p>;
-  if (versions.length === 0) return <p className="px-4 pb-2 text-xs text-muted-foreground">No earlier versions yet. Markwright keeps them from the first change it saves or sees.</p>;
+  if (error) return <p role="alert" className="bbmd-panel-note text-destructive">Couldn't read the earlier versions: {error}</p>;
+  if (!versions) return <p role="status" className="bbmd-panel-note">Loading…</p>;
+  if (versions.length === 0) return <p className="bbmd-panel-note">No earlier versions yet. Markwright keeps them from the first change it saves or sees.</p>;
   return (
-    <>
-      <ul aria-label="Earlier versions" className="m-0 max-h-36 list-none overflow-auto border-y border-border px-0 py-1 text-xs">
-        {versions.map((version) => (
-          <li key={version.id}>
-            <button type="button" aria-pressed={version.id === chosen} onClick={() => setChosen(version.id)} className="flex w-full gap-3 px-4 py-1 text-left hover:bg-state-hover aria-pressed:bg-state-active">
-              <span className="shrink-0">{time.format(version.at)}</span>
-              <span className="truncate text-muted-foreground">{KIND_TEXT[version.kind]}</span>
-            </button>
-          </li>
-        ))}
+    <div className="bbmd-history">
+      <ul aria-label="Earlier versions">
+        {versions.map(({ id, at: when, kind }, index) => {
+          const day = dayOf(when);
+          return (
+            <Fragment key={id}>
+              {index && dayOf(versions[index - 1]!.at) === day ? null : <li className="bbmd-day">{day}</li>}
+              <li data-kind={kind}>
+                <button type="button" aria-pressed={id === chosen} title={whole.format(when)} onClick={() => setChosen(id)}>
+                  <span className="bbmd-dot">
+                    <Icon name={KIND_ICON[kind]} />
+                  </span>
+                  <time>{time.format(when)}</time>
+                  <span>{KIND_TEXT[kind]}</span>
+                </button>
+              </li>
+            </Fragment>
+          );
+        })}
       </ul>
-      {text === null ? (
-        <p className="px-4 py-2 text-xs text-muted-foreground">Choose a version to see what changed since.</p>
-      ) : (
-        <>
-          <div className="flex flex-wrap items-center gap-2 px-4 py-2 text-xs">
-            <span className="text-muted-foreground">{patch ? "Lines marked − are that version; + is the file now." : "The file is the same as this version now."}</span>
-            {patch ? (
-              <button
-                type="button"
-                disabled={props.blocked}
-                title={props.blocked ? "First choose what to do about the change on disk" : "The text you have now stays in the history"}
-                onClick={() => props.onRestore(text)}
-                className="rounded border border-border px-2 py-0.5 hover:bg-state-hover disabled:opacity-50"
-              >
-                Go back to this version
-              </button>
-            ) : null}
-          </div>
-          {patch ? <Diff patch={patch} path={name} /> : null}
-        </>
-      )}
-    </>
+      <div>
+        {text === null ? (
+          <p className="bbmd-panel-note">Choose a version to see what changed since.</p>
+        ) : (
+          <>
+            <div className="bbmd-panel-note flex flex-wrap items-center gap-2">
+              <span className="flex-1">{patch ? "Lines marked − are that version; + is the file now." : "The file is the same as this version now."}</span>
+              {patch ? (
+                <button type="button" disabled={props.blocked} title={props.blocked ? "First choose what to do about the change on disk" : "The text you have now stays in the history"} onClick={() => props.onRestore(text)} className="bbmd-tool bbmd-main">
+                  <Icon name="undo" />
+                  Go back to this version
+                </button>
+              ) : null}
+            </div>
+            {patch ? <Diff patch={patch} path={name} /> : null}
+          </>
+        )}
+      </div>
+    </div>
   );
 }

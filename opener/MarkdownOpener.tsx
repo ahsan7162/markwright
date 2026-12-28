@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObjec
 import {
   experimental_Diff as Diff,
   experimental_FileLink as FileLink,
-  experimental_Icon as Icon,
   experimental_useTabVisible,
   useBbNavigate,
   useComposer,
@@ -13,6 +12,7 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { toast } from "sonner";
 import { isKept, keep } from "../editor/focus-mode";
+import { Icon } from "../editor/icons";
 import type { SavedImage, SaveImages } from "../editor/images";
 import { toolOf } from "./docs-tool";
 import { SectionEditor, SectionList, type ChosenSection } from "./SectionEditor";
@@ -27,6 +27,7 @@ import { GATE_MESSAGES, openFile } from "../fidelity/document";
 import type { Quote } from "../fidelity/quote";
 import { AgentPanel, useAgentFile } from "./AgentPanel";
 import { Banner } from "./Banner";
+import { Panel, Segments } from "./Panel";
 import { importedFile } from "./agent-file";
 import { describeChange, patchOf } from "./changes";
 import type { HistoryContract } from "../history/store";
@@ -48,7 +49,8 @@ const STATUS_TEXT: Record<SaveStatus, string> = {
   held: "Not saved",
 };
 
-const action = "rounded border border-border px-2 py-0.5 text-xs hover:bg-state-hover";
+const action = "bbmd-tool bbmd-lined";
+const square = "bbmd-tool bbmd-square";
 
 const BESIDE_KEY = "markwright:side-by-side";
 const AUTHORS_KEY = "markwright:show-authors";
@@ -452,7 +454,7 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
   });
 
   const header = useMemo(
-    () => (file ? <FileLink target={file.target} className="truncate text-sm font-medium hover:underline">{path.split("/").pop()}</FileLink> : <span className="truncate text-sm">{path}</span>),
+    () => (file ? <FileLink target={file.target} className="truncate text-[13.5px] font-semibold hover:underline">{path.split("/").pop()}</FileLink> : <span className="truncate text-sm">{path}</span>),
     [file, path],
   );
 
@@ -499,8 +501,11 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
         }
       }}
     >
-      <div className={`flex items-center gap-2 border-b border-border ${card ? "px-3 py-1.5" : "px-4 py-2"}`}>
-        <div className="min-w-20 flex-1">{header}</div>
+      <div className={`flex items-center gap-1.5 border-b border-border ${card ? "px-3 py-1.5" : "py-2 pl-4 pr-3"}`}>
+        <div className="flex min-w-20 flex-1 items-center gap-2">
+          {card ? null : <Icon name={agentFile ? "template-agents" : "file"} className="text-muted-foreground" />}
+          {header}
+        </div>
         {/* Always the same elements, for the same reason as Save below. */}
         <span aria-live="polite" className="flex min-w-0">
           <button
@@ -509,7 +514,7 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
             aria-expanded={changes !== null}
             title={status === "saved" && lastSave ? `Saved: ${lastSave.summary}\n${lastSave.example}\n\nClick to see what changed` : "See what changed"}
             onClick={() => setChanges((shown) => (shown ? null : history.beforeSave === null ? "opened" : "save"))}
-            className={`truncate rounded text-xs enabled:hover:underline ${status === "failed" ? "bbmd-shake" : ""} ${status === "conflict" || status === "failed" || status === "held" ? "text-destructive" : "text-muted-foreground"}`}
+            className={`bbmd-status-button ${status === "failed" ? "bbmd-shake" : ""} ${status === "conflict" || status === "failed" || status === "held" ? "text-destructive" : "text-muted-foreground"}`}
           >
             {/* One picture that changes, so nothing is added to the page. */}
             <svg aria-hidden viewBox="0 0 12 12" className="bbmd-state" data-state={gated && mode === "rich" ? "none" : status}>
@@ -520,34 +525,32 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
           </button>
         </span>
         {/* Hidden, not removed, while saved: on a long page, every element added or removed makes bb restyle the whole page. */}
-        <button type="button" className={`${action} bbmd-appear`} onClick={saveNow} title="Save (⌘S)" hidden={status !== "unsaved" && status !== "failed"}>
+        <button type="button" className="bbmd-tool bbmd-main bbmd-appear" onClick={saveNow} title="Save (⌘S)" hidden={status !== "unsaved" && status !== "failed"}>
           Save
         </button>
-        <button type="button" className={`${action} bbmd-appear`} onClick={session.discard} title="Throw away your unsaved changes" hidden={autosave || (status !== "unsaved" && status !== "failed" && status !== "held")}>
+        <button type="button" className="bbmd-tool bbmd-appear" onClick={session.discard} title="Throw away your unsaved changes" hidden={autosave || (status !== "unsaved" && status !== "failed" && status !== "held")}>
           Discard
         </button>
-        <button type="button" className={`${action} shrink-0`} aria-expanded={showNotes} title="Your notes for the agent" hidden={notes.length === 0} onClick={() => setShowNotes((shown) => !shown)}>
+        <button type="button" className="bbmd-tool shrink-0" aria-expanded={showNotes} title="Your notes for the agent" hidden={notes.length === 0} onClick={() => setShowNotes((shown) => !shown)}>
+          <Icon name="note" />
           Notes {notes.filter(({ state }) => state !== "done").length || "✓"}
         </button>
-        <button type="button" className={`${action} shrink-0`} aria-expanded={showAgentFile} title="What to know about this file for agents" hidden={!agentFile} onClick={() => setShowAgentFile((shown) => !shown)}>
+        <button type="button" className="bbmd-tool shrink-0" aria-expanded={showAgentFile} title="What to know about this file for agents" hidden={!agentFile} onClick={() => setShowAgentFile((shown) => !shown)}>
           Agent file {agentFile?.warnings ? `⚠ ${agentFile.warnings}` : "✓"}
         </button>
-        <button type="button" className={action} aria-label="History" hidden={!!card} aria-expanded={changes === "earlier"} title="History: see earlier versions of this file" onClick={() => setChanges((shown) => (shown === "earlier" ? null : "earlier"))}>
-          <svg aria-hidden viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className="h-4 w-3">
-            <circle cx="8" cy="8" r="6.5" />
-            <path d="M8 4.5V8l2.5 1.5" />
-          </svg>
-        </button>
-        <div role="group" aria-label="View" className={`${card && mode === "rich" ? "hidden" : "flex"} shrink-0 overflow-hidden rounded border border-border text-xs`}>
-          <button type="button" aria-pressed={mode === "rich"} onClick={() => (mode === "source" ? toRich() : undefined)} className="px-2 py-0.5 aria-pressed:bg-state-active">
-            Rich
-          </button>
-          <button type="button" aria-pressed={mode === "source"} onClick={() => (mode === "rich" ? toSource() : undefined)} className="px-2 py-0.5 aria-pressed:bg-state-active">
-            Source
-          </button>
-        </div>
+        <Segments
+          label="View"
+          value={mode}
+          hidden={!!card && mode === "rich"}
+          items={[
+            { value: "rich", label: "Rich" },
+            { value: "source", label: "Source" },
+          ]}
+          onChoose={(view) => (view === "rich" ? toRich() : toSource())}
+        />
         {mode === "source" && !card && canPreview(phase.text) ? (
-          <button type="button" className={`${action} aria-pressed:bg-state-active`} aria-pressed={beside} title="Show how it looks, beside the source" onClick={() => { setBeside(!beside); keep(BESIDE_KEY, !beside); }}>
+          <button type="button" className="bbmd-tool shrink-0" aria-pressed={beside} title="Show how it looks, beside the source" onClick={() => { setBeside(!beside); keep(BESIDE_KEY, !beside); }}>
+            <Icon name="mermaid-class" className="bbmd-turned" />
             Side by side
           </button>
         ) : null}
@@ -556,39 +559,22 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
             Open in tab
           </button>
         ) : null}
-        <button type="button" className={`${action} shrink-0`} hidden={!!card} aria-expanded={exporting} title="Copy as rich text, or save as HTML, for Word or as PDF" onClick={() => setExporting((shown) => !shown)}>
-          Export
+        <button type="button" className={square} aria-label="History" hidden={!!card} aria-expanded={changes === "earlier"} title="History: see earlier versions of this file" onClick={() => setChanges((shown) => (shown === "earlier" ? null : "earlier"))}>
+          <Icon name="history" />
         </button>
-        <button type="button" className={action} hidden={!!card} title="Open in your editor" onClick={() => navigate.experimental_openFileExternally({ target: file.target, location: null })}>
-          <Icon name="ArrowUpRight" aria-hidden className="bbmd-icon" />
+        <button type="button" className={square} aria-label="Export" hidden={!!card} aria-expanded={exporting} title="Export: copy as rich text, or save as HTML, for Word or as PDF" onClick={() => setExporting((shown) => !shown)}>
+          <Icon name="export" />
+        </button>
+        <button type="button" className={square} aria-label="Open in your editor" hidden={!!card} title="Open in your editor" onClick={() => navigate.experimental_openFileExternally({ target: file.target, location: null })}>
+          <Icon name="open" className="bbmd-go" />
         </button>
       </div>
 
       {exporting ? <ExportBar sdk={sdk} file={file} mdx={mdx} text={() => session.writer.current?.getText() ?? phase.text} selected={() => (mode === "rich" ? (session.writer.current?.selected?.() ?? null) : null)} onClose={() => setExporting(false)} /> : null}
 
       {changes ? (
-        <div className="max-h-[40vh] shrink-0 overflow-auto border-b border-border" role="region" aria-label="What changed">
-          <div className="flex items-center gap-2 px-4 py-2 text-xs">
-            <div role="group" aria-label="Changes" className="flex overflow-hidden rounded border border-border">
-              <button type="button" aria-pressed={changes === "save"} disabled={history.beforeSave === null} onClick={() => setChanges("save")} className="px-2 py-0.5 disabled:opacity-50 aria-pressed:bg-state-active">
-                Last save
-              </button>
-              <button type="button" aria-pressed={changes === "opened"} onClick={() => setChanges("opened")} className="px-2 py-0.5 aria-pressed:bg-state-active">
-                Since I opened this file
-              </button>
-              <button type="button" aria-pressed={changes === "earlier"} onClick={() => setChanges("earlier")} className="px-2 py-0.5 aria-pressed:bg-state-active">
-                Earlier versions
-              </button>
-            </div>
-            <span className="flex-1" />
-            <button type="button" className={`${action} disabled:opacity-50 aria-pressed:bg-state-active`} hidden={!!card} aria-pressed={showAuthors} disabled={mode === "source" || gated !== null} title="A line beside each block shows who changed it last" onClick={toggleAuthors}>
-              Who changed what
-            </button>
-            <button type="button" className={action} onClick={() => setChanges(null)}>
-              Close
-            </button>
-          </div>
-          {changes === "earlier" ? (
+        <Panel label="What changed" icon="history" onClose={() => setChanges(null)} body={
+          changes === "earlier" ? (
             <EarlierVersions
               key={`${file.hostId}:${file.absPath}`}
               file={file}
@@ -601,8 +587,24 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
                 toast("Went back to an earlier version.");
               }}
             />
-          ) : patch ? <Diff patch={patch} path={path} /> : <p className="px-4 pb-2 text-xs text-muted-foreground">{shownFrom === null ? "The file was changed outside Markwright since the last save." : "Nothing has changed."}</p>}
-        </div>
+          ) : patch ? <Diff patch={patch} path={path} /> : <p className="bbmd-panel-note">{shownFrom === null ? "The file was changed outside Markwright since the last save." : "Nothing has changed."}</p>
+        }>
+          <Segments
+            label="Changes"
+            value={changes}
+            items={[
+              { value: "save", label: "Last save", disabled: history.beforeSave === null },
+              { value: "opened", label: "Since I opened this file" },
+              { value: "earlier", label: "Earlier versions" },
+            ]}
+            onChoose={(from) => setChanges(from)}
+          />
+          <span className="flex-1" />
+          <button type="button" aria-label="Who changed what" className="bbmd-tool" hidden={!!card} aria-pressed={showAuthors} disabled={mode === "source" || gated !== null} title="A line beside each block shows who changed it last" onClick={toggleAuthors}>
+            <Icon name="you" />
+            <span className="bbmd-wide">Who changed what</span>
+          </button>
+        </Panel>
       ) : null}
 
       {showAgentFile && agentFile ? <AgentPanel facts={agentFile.facts} imports={agentFile.imports} onOpen={openImport} onClose={() => setShowAgentFile(false)} /> : null}

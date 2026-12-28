@@ -2,7 +2,9 @@
 import { useEffect, useMemo, useState } from "react";
 import type { useSdk } from "@get-bb/plugin-sdk/app";
 import { mayBeCode, type Imports } from "../editor/imports";
+import { Icon } from "../editor/icons";
 import { agentFileAt, factsOf, importedFile, importsOf, type AgentFacts } from "./agent-file";
+import { Panel } from "./Panel";
 import { isMissing } from "./document-session";
 import type { ResolvedFile } from "./resolve-file";
 
@@ -64,44 +66,46 @@ export function useAgentFile(sdk: Sdk, file: ResolvedFile | null, text: string, 
 export function AgentPanel(props: { facts: AgentFacts; imports: Imports; onOpen(path: string): void; onClose(): void }) {
   const { facts, imports } = props;
   const row = "flex items-baseline gap-2";
+  const warning = <span role="img" aria-label="Warning" className="bbmd-warns"><Icon name="callout-warning" /></span>;
   return (
-    <div role="region" aria-label="Agent file" className="max-h-[40vh] shrink-0 overflow-auto border-b border-border px-4 py-2 text-xs">
-      <div className="flex items-center gap-2">
-        <span className="flex-1 text-sm font-medium">{facts.title}</span>
-        <button type="button" className="rounded border border-border px-2 py-0.5 text-xs hover:bg-state-hover" onClick={props.onClose}>
-          Close
-        </button>
-      </div>
-      <ul className="m-0 mt-1 flex list-none flex-col gap-1 p-0">
-        {facts.warnings.map((warning) => (
-          <li key={warning} className={row}>
-            <span aria-label="Warning">⚠</span> <span>{warning}</span>
-          </li>
-        ))}
-        {facts.fields.map(({ name, value }) => (
-          <li key={name} className={row}>
-            <code className="w-24 shrink-0 text-muted-foreground">{name}</code> <span className={value === null ? "text-muted-foreground" : "min-w-0 break-words"}>{value ?? "not set"}</span>
-          </li>
-        ))}
-        {facts.notes.map((note) => (
-          <li key={note} className="text-muted-foreground">
-            {note}
-          </li>
-        ))}
-        {[...imports].map(([path, there]) => (
-          <li key={path} className={row}>
-            {there ? (
-              <button type="button" className="min-w-0 break-all text-left font-mono underline" title="Open this file" onClick={() => props.onOpen(path)}>
-                @{path}
-              </button>
-            ) : (
-              <>
-                <span aria-label="Warning">⚠</span> <code className="min-w-0 break-all">@{path}</code> <span>There is no such file.</span>
-              </>
-            )}
-          </li>
-        ))}
-      </ul>
-    </div>
+    <Panel
+      label="Agent file"
+      icon="template-agents"
+      onClose={props.onClose}
+      body={
+        <ul className="bbmd-facts">
+          {facts.warnings.map((words) => (
+            <li key={words} className={row}>
+              {warning} <span>{words}</span>
+            </li>
+          ))}
+          {facts.fields.map(({ name, value }) => (
+            <li key={name} className={row}>
+              <code className="w-24 shrink-0 text-muted-foreground">{name}</code> <span className={value === null ? "text-muted-foreground" : "min-w-0 break-words"}>{value ?? "not set"}</span>
+            </li>
+          ))}
+          {facts.notes.map((note) => (
+            <li key={note} className="text-muted-foreground">
+              {note}
+            </li>
+          ))}
+          {[...imports].map(([path, there]) => (
+            <li key={path} className={row}>
+              {there ? (
+                <button type="button" className="min-w-0 break-all text-left font-mono underline" title="Open this file" onClick={() => props.onOpen(path)}>
+                  @{path}
+                </button>
+              ) : (
+                <>
+                  {warning} <code className="min-w-0 break-all">@{path}</code> <span>There is no such file.</span>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      }
+    >
+      <strong className="flex-1">{facts.title}</strong>
+    </Panel>
   );
 }

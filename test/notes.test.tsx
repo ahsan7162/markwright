@@ -167,7 +167,7 @@ describe("notes in the app", () => {
 
     expect(await app.run("done", "2")).toMatchObject({ exitCode: 0, stdout: "Marked as done: 2.\n" });
     await act(async () => void s.signal());
-    await waitFor(() => expect(s.rows()[1]).toContain("✓ Done"));
+    await waitFor(() => expect(s.rows()[1]).toContain("Done"));
     expect(s.marked()).toEqual(["ship"]);
     // Only those that are new again.
     await s.click("Reopen", 1);
