@@ -113,7 +113,7 @@ export function styleOf(doc: Doc): Style {
   const known = styles.get(doc);
   if (known) return known;
   const { text, root } = doc;
-  const minified = !!root?.children?.length && !/[\r\n]/.test(text.trim());
+  const minified = !!doc.lines || !!root?.children?.length && !/[\r\n]/.test(text.trim());
   const style: Style = { unit: "  ", eol: /\r\n|\n/.exec(text)?.[0] ?? "\n", colon: minified ? ":" : ": ", minified };
   let [unit, colon] = [false, false];
   const queue = root ? [root] : [];
@@ -502,7 +502,7 @@ export const valueOf = (item: Node): Node => (item.type === "property" ? item.ch
 export const itemOf = (value: Node): Node => (value.parent?.type === "property" ? value.parent : value);
 export const keyOf = (item: Node): string | null => (item.type === "property" ? (item.children![0]!.value as string) : null);
 export const isBranch = ({ type }: Node) => type === "object" || type === "array";
-export const sourceOf = ({ text }: Doc, node: Node) => text.slice(node.offset, endOf(node));
+export const sourceOf = ({ text }: Doc, node: Node) => text.slice(Math.max(0, node.offset), endOf(node));
 
 /** `base` when no key has this name, else with a number. */
 export function freeKey(parent: Node, base: string): string {
@@ -514,6 +514,7 @@ export function freeKey(parent: Node, base: string): string {
 
 /** The value in lines that start at the left, to copy it or to put it in the chat. */
 export function copyOf(doc: Doc, value: Node): string {
+  if (doc.lines && value === doc.root) return doc.text;
   const out = new Out();
   existing(doc, value, "", true)(out, "", false);
   return out.text;
