@@ -209,6 +209,17 @@
   border-radius: 6px;
   padding: 1px 6px;
 }
+/* A long block shows its first 20 lines, but all while something in it is found or changed. */
+.bbmd-code-folded:not(.bbmd-found-in, .bbmd-new, .bbmd-mine, .bbmd-old) > pre {
+  max-height: calc(20 * 1.55em + 0.8em);
+  overflow-y: hidden;
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 4em), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 4em), transparent);
+}
+.bbmd-code-folded:is(.bbmd-found-in, .bbmd-new, .bbmd-mine, .bbmd-old) > .bbmd-code-fold { display: none; }
+.bbmd-code-fold { display: block; margin: 4px auto 0; padding: 2px 10px; font: 12px var(--font-sans); color: var(--muted-foreground); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
+.bbmd-code-fold:hover { color: var(--foreground); }
+
 /* A Mermaid diagram replaces its source until "Edit diagram"; a read-only editor always shows the source. */
 .bbmd-code.bbmd-code-diagram > pre { display: none; }
 .ProseMirror[contenteditable="false"] .bbmd-code.bbmd-code-diagram > pre { display: block; }
@@ -222,8 +233,15 @@
 .bbmd-prose .hljs-number, .bbmd-prose .hljs-literal { color: #d19a66; }
 .bbmd-prose .hljs-title, .bbmd-prose .hljs-section, .bbmd-prose .hljs-name { color: #4078f2; }
 .bbmd-prose .hljs-type, .bbmd-prose .hljs-class { color: #c18401; }
-.bbmd-prose .hljs-deletion { color: #e45649; }
-.bbmd-prose .hljs-addition { color: #50a14f; }
+.bbmd-prose .hljs-deletion { color: #e45649; --bbmd-row: color-mix(in srgb, #e45649 16%, var(--muted)); }
+.bbmd-prose .hljs-addition { color: #50a14f; --bbmd-row: color-mix(in srgb, #50a14f 16%, var(--muted)); }
+/* The whole row of a diff: the image goes on to the edge, where the block cuts it off. */
+.bbmd-prose :is(.hljs-deletion, .hljs-addition) {
+  border-image: conic-gradient(var(--bbmd-row) 0 0) fill 0 / 0 / 0 100vw 0 0;
+  padding-block: 0.22em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
 
 /* A folder tree in a code block (tree.ts). The lines are drawn in the place of their characters, over the whole
    height of the row, so they join. Every name has room for an icon, so what is lined up stays so. */

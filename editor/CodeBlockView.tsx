@@ -9,6 +9,8 @@ import type { Editor, NodeViewRenderer, NodeViewRendererProps } from "@tiptap/co
 import type { Node as PMNode } from "@tiptap/pm/model";
 import type { NodeView, ViewMutationRecord } from "@tiptap/pm/view";
 import { ReactRenderer } from "@tiptap/react";
+import { guessLanguage } from "./guess-language";
+import { treeOf } from "./tree";
 
 export const LANGUAGES = [
   "bash", "c", "cpp", "csharp", "css", "diff", "dockerfile", "go", "html", "ini", "java", "javascript", "json",
@@ -19,6 +21,8 @@ export const LANGUAGES = [
 /** How long typing in a Mermaid block waits before the diagram redraws. */
 export const PREVIEW_MS = 300;
 const COPIED_MS = 1200;
+/** A block with more lines is folded to its first ones (see editor.css). */
+const LONG_LINES = 30;
 
 /** A fence longer than any backtick run in the source keeps it one block. */
 export function mermaidFence(source: string): string {
@@ -49,6 +53,11 @@ class CodeBlockNodeView implements NodeView {
   private readonly pre = element("pre");
   private readonly diagramBox = element("div", { class: "bbmd-diagram", contenteditable: "false" });
   private diagram: ReactRenderer | null = null;
+  /** Sets the language that the code seems to be in. Made only for a block without one, when it is pointed at. */
+  private guess: HTMLButtonElement | null = null;
+  /** Only a long block has one. */
+  private fold: HTMLButtonElement | null = null;
+  private folded = true;
   private pickerFor: string | null = null;
   /** The picker holds just the current language until someone uses it. */
   private listed = false;
@@ -80,8 +89,61 @@ class CodeBlockNodeView implements NodeView {
       this.editing = true;
       this.render();
     });
+    for (const type of ["pointerenter", "focusin"]) this.dom.addEventListener(type, () => this.showGuess());
     this.render();
+    this.showFold();
   }
+
+  private showGuess() {
+    const code = this.node.textContent;
+    const language = this.language || treeOf(code) ? null : guessLanguage(code);
+    if (!language) {
+      this.guess?.remove();
+      this.guess = null;
+      return;
+    }
+    if (!this.guess) {
+      this.guess = element("button", { type: "button" });
+      this.guess.addEventListener("click", () => this.setLanguage(this.guess!.dataset.language!));
+      this.bar.prepend(this.guess);
+    }
+    if (this.guess.dataset.language === language) return;
+    this.guess.dataset.language = language;
+    this.guess.textContent = `${language}?`;
+    this.guess.title = `This looks like ${language}. Click to make it the language of this block.`;
+  }
+
+  private showFold() {
+    const lines = this.language === "mermaid" ? 0 : this.node.textContent.split("\n").length;
+    if (lines <= LONG_LINES) {
+      if (!this.fold) return;
+      this.fold.remove();
+      this.fold = null;
+      this.dom.classList.remove("bbmd-code-folded");
+      this.editor.off("selectionUpdate", this.unfoldAtCaret);
+      return;
+    }
+    if (!this.fold) {
+      this.fold = element("button", { type: "button", class: "bbmd-code-fold", contenteditable: "false" });
+      this.fold.addEventListener("click", () => {
+        this.folded = !this.folded;
+        this.showFold();
+        if (this.folded) this.dom.scrollIntoView({ block: "nearest" });
+      });
+      this.dom.append(this.fold);
+      this.editor.on("selectionUpdate", this.unfoldAtCaret);
+    }
+    this.dom.classList.toggle("bbmd-code-folded", this.folded);
+    this.fold.textContent = this.folded ? `Show all ${lines} lines` : "Show less";
+    this.fold.setAttribute("aria-expanded", String(!this.folded));
+  }
+
+  /** Nobody types where it can't be seen. */
+  private readonly unfoldAtCaret = () => {
+    if (!this.folded || this.editor.state.selection.$head.parent !== this.node) return;
+    this.folded = false;
+    this.showFold();
+  };
 
   private get language(): string {
     return this.node.attrs.language ?? "";
@@ -146,15 +208,17 @@ class CodeBlockNodeView implements NodeView {
 
   private copySource() {
     const source = this.node.textContent;
-    void navigator.clipboard?.writeText(source).then(() => {
+    const say = (words: string) => {
       if (this.destroyed) return;
-      this.copy.textContent = "Copied";
+      this.copy.textContent = words;
       if (this.copiedTimer) clearTimeout(this.copiedTimer);
       this.copiedTimer = setTimeout(() => {
         this.copiedTimer = null;
         this.copy.textContent = "Copy";
       }, COPIED_MS);
-    });
+    };
+    const written = navigator.clipboard?.writeText(source) ?? Promise.reject(new Error("no clipboard"));
+    written.then(() => say("Copied"), () => say("Couldn't copy"));
   }
 
   update(node: PMNode): boolean {
@@ -173,13 +237,17 @@ class CodeBlockNodeView implements NodeView {
       } else this.preview = node.textContent;
     }
     if (node.attrs.language !== before.attrs.language) this.render();
+    if (node !== before) {
+      if (this.guess) this.showGuess();
+      this.showFold();
+    }
     return true;
   }
 
   // The bar and the diagram are ours; only the code is ProseMirror's.
   stopEvent(event: Event): boolean {
     const target = event.target as globalThis.Node | null;
-    return !!target && (this.bar.contains(target) || this.diagramBox.contains(target));
+    return !!target && (this.bar.contains(target) || this.diagramBox.contains(target) || !!this.fold?.contains(target));
   }
 
   ignoreMutation(mutation: ViewMutationRecord): boolean {
@@ -192,6 +260,7 @@ class CodeBlockNodeView implements NodeView {
     this.destroyed = true;
     if (this.previewTimer) clearTimeout(this.previewTimer);
     if (this.copiedTimer) clearTimeout(this.copiedTimer);
+    this.editor.off("selectionUpdate", this.unfoldAtCaret);
     this.diagram?.destroy();
     this.diagram = null;
   }

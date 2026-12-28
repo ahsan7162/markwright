@@ -17,11 +17,11 @@ const SAMPLES = [
   'import { readFile } from "node:fs";\nawait readFile("a.txt", "utf8");',
 ];
 
-function documentWith(blocks: number): PMNode {
+function documentWith(blocks: number, unsaid: string | null = null): PMNode {
   const content: PMNode[] = [];
   for (let i = 0; i < blocks; i += 1) {
     content.push(para(`Paragraph ${i} before the code.`));
-    content.push(code(SAMPLES[i % SAMPLES.length]!, i % 7 === 3 ? null : "ts"));
+    content.push(code(SAMPLES[i % SAMPLES.length]!, i % 7 === 3 ? unsaid : "ts"));
   }
   return schema.nodes.doc!.create(null, content);
 }
@@ -95,11 +95,11 @@ describe("code highlighting", () => {
     }
   });
 
-  it("colours a document exactly as Tiptap's lowlight plugin did", () => {
+  it("colours a document exactly as Tiptap's lowlight plugin did, and those without a language as the one they are in", () => {
     const doc = documentWith(12);
     const state = EditorState.create({ doc, plugins: [codeHighlightPlugin()] });
     expect(shown(state).length).toBeGreaterThan(100);
-    expect(shown(state)).toEqual(tiptapLowlight(doc));
+    expect(shown(state)).toEqual(tiptapLowlight(documentWith(12, "ts")));
   });
 
   it("highlights only the code block a keystroke changed", () => {

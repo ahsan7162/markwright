@@ -92,6 +92,10 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
   the column with the caret: numbers by size, empty cells last, and the header stays. Selected cells are
   copied as cells, so they paste into Excel, Google Sheets or Numbers. A new alignment changes only the
   line below the header in the file.
+- **Code blocks:** point at one to choose its language or copy it. When it has no language and Markwright
+  recognizes one, a button such as `python?` sets it; until you press it, only the colors on screen use it. In a
+  `diff` block, added lines are green and removed ones red. A block of more than 30 lines shows the first
+  20, with **Show all** below, and opens by itself when the cursor goes in or Find finds something there.
 - **Mermaid:** diagrams render in place through bb's own renderer. **Edit diagram**
   shows the source, and the diagram updates as you type.
 - **Links:** ⌘-click opens a link. Relative `.md` links open in this editor, and

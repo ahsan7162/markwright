@@ -14,6 +14,7 @@ import { Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { createLowlight, type LanguageFn } from "lowlight";
 import { MANY_STEPS } from "./callouts";
+import { guessLanguage } from "./guess-language";
 import { treeOf } from "./tree";
 import { written } from "./written";
 
@@ -116,9 +117,10 @@ interface Hast {
  */
 export function highlightBlock(node: PMNode, pos: number): Decoration[] | null {
   const code = node.textContent;
-  const language = (node.attrs.language as string | null) || null;
-  const folders = !language || PLAIN.has(language) ? treeOf(code) : null;
+  const said = (node.attrs.language as string | null) || null;
+  const folders = !said || PLAIN.has(said) ? treeOf(code) : null;
   if (folders) return [Decoration.node(pos, pos + node.nodeSize, { class: "bbmd-tree" }), ...folders.map(({ from, to, ...attrs }) => Decoration.inline(pos + 1 + from, pos + 1 + to, attrs))];
+  const language = said || guessLanguage(code);
   let tree;
   if (language && lowlight.registered(language)) {
     tree = lowlight.highlight(language, code);

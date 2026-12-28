@@ -12,6 +12,7 @@
 - **Focus mode.** One button fades everything except the block you are writing in.
 - **Seventeen document templates.** An empty file offers README, meeting notes, ADR, PRD, RFC, changelog entry, bug report, runbook, PR description, incident postmortem and weekly status, and for agents `AGENTS.md`, a skill, a Cursor rule and a spec in three files (requirements, design, tasks). All but the skill and the Cursor rule can also be inserted at the cursor.
 - **Live Mermaid diagrams.** A `mermaid` block renders as a diagram through bb's own renderer. **Edit diagram** shows the source, and the diagram follows as you type.
+- **Code blocks that help.** Copy, a guess at the language, green and red lines in diffs, and long blocks folded.
 - **Tables you can type into.** Tab moves between cells, Tab in the last cell adds a row, and a table toolbar adds, removes, aligns and sorts. Copied cells paste into a spreadsheet.
 
 ## How saving works
