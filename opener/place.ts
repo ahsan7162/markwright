@@ -61,6 +61,14 @@ export function placeIn({ hostId, absPath }: Pick<ResolvedFile, "hostId" | "absP
   };
 }
 
+/** For tests. */
+export function forgetPlaces() {
+  clearTimeout(timer);
+  timer = undefined;
+  files.clear();
+  waiting.clear();
+}
+
 export const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 export const isText = (value: unknown): value is string => typeof value === "string";
 export const isFlag = (value: unknown): value is boolean => typeof value === "boolean";
