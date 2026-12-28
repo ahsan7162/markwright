@@ -46,6 +46,14 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
     goes on to the next place, and into the next list if that is of the same kind
   - ⌘D duplicates it, and the cursor goes to the copy (Alt+↑, Alt+↓ and Ctrl+D on Windows and Linux)
   - One block at a time: with text selected in more than one, these keys do nothing
+- **Paste:** what comes from a web page or Google Docs turns into clean Markdown. Headings, lists, checkboxes,
+  links, tables and code with its language stay; colors, fonts and tracking of links through Google go.
+  - Cells from a spreadsheet become a table, and the first row is its header. With the cursor in a table
+    they go over its cells. Merged cells are split, because Markdown has none
+  - A web address pasted over selected text links that text
+  - ⇧⌘V pastes only the text
+  - Pictures inside what you paste are kept only when they have an address on the web. Lists from Word come
+    in as lines of text
 - **Find and replace:** ⌘F while you are in the document, or **⌕ Find** in the toolbar. Enter goes to the next
   match, ⇧Enter to the one before, **Aa** minds upper and lower case. **▸** opens the replace field.
   Replaced words stay bold or linked, and one ⌘Z takes **Replace all** back. Raw HTML, reference

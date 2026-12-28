@@ -12,7 +12,7 @@ import { RawHtmlBlock, RawHtmlInline } from "./nodes/raw-html";
 import { RawTextBlock, RawTextInline } from "./nodes/raw-text";
 import { Callouts } from "./callouts";
 import { SoftBreaks } from "./soft-breaks";
-import { createMarked } from "./marked";
+import { createMarked, readAddress } from "./marked";
 import { MarkwrightMarkdown } from "./markdown-manager";
 import { FixedStarterKit } from "./starter-kit";
 
@@ -62,7 +62,8 @@ export function createExtensions(options: ExtensionOptions = {}): AnyExtension[]
       orderedList: false,
       listItem: false,
       // Tiptap's default scheme allowlist (blocks javascript:, keeps tel:, ftp: …) decides which hrefs render live.
-      link: { openOnClick: false, autolink: true, linkOnPaste: true },
+      // Only what Markdown itself takes for an address becomes a link by itself: README.md isn't one.
+      link: { openOnClick: false, autolink: true, linkOnPaste: false, shouldAutoLink: (url: string) => readAddress(url)?.text === url }, // pasting: see ./paste.ts
     }),
     codeBlock.configure({ defaultLanguage: null }),
     ...Lists, // see ./lists.ts

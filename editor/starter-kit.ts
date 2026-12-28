@@ -1,5 +1,5 @@
 // Tiptap's StarterKit, with the parts that lost Markdown content fixed.
-import type { AnyExtension, Attribute, JSONContent, MarkConfig, MarkdownToken, Node, NodeConfig } from "@tiptap/core";
+import { PasteRule, type AnyExtension, type Attribute, type JSONContent, type MarkConfig, type MarkdownToken, type Node, type NodeConfig } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { Plugin } from "@tiptap/pm/state";
 import { isUnderlined } from "./markdown-manager";
@@ -8,9 +8,20 @@ import { written } from "./written";
 
 type WithAttributes = { parent?: () => Record<string, Attribute> };
 
+/** What pasting turns into this mark by itself, except where `skip` says so. */
+const pasteExcept = (skip: (props: Parameters<PasteRule["handler"]>[0]) => boolean) =>
+  ({
+    addPasteRules() {
+      return (this.parent?.() ?? []).map(({ find, handler }) => new PasteRule({ find, handler: (props) => (skip(props) ? undefined : handler(props)) }));
+    },
+  }) satisfies Partial<MarkConfig>;
+/** `*x*` and the like are Markdown only in plain text. A web page has its marks already, and there `*args` is just that. */
+const onlyInText = pasteExcept(({ pasteEvent, dropEvent }) => [pasteEvent?.clipboardData, dropEvent?.dataTransfer].some((data) => data?.getData("text/html")));
+
 /** Bold, italic or strikethrough, written with the characters it was read with. `mark`: those of a new one. */
 const emphasis = (mark: string) =>
   ({
+    ...onlyInText,
     addAttributes() {
       return { ...(this as WithAttributes).parent?.(), ...written };
     },
@@ -65,6 +76,8 @@ const fixes: Record<string, Partial<NodeConfig> | Partial<MarkConfig>> = {
   italic: emphasis("*"),
   strike: emphasis("~~"),
   link: {
+    // Part of a line of code can't be a link.
+    ...pasteExcept(({ state, range }) => state.doc.rangeHasMark(range.from, range.to, state.schema.marks.code!)),
     addAttributes() {
       return { ...(this as WithAttributes).parent?.(), ...written };
     },
@@ -92,6 +105,7 @@ const fixes: Record<string, Partial<NodeConfig> | Partial<MarkConfig>> = {
     },
   } satisfies Partial<NodeConfig>,
   code: {
+    ...onlyInText,
     // The original allows no other mark on inline code. The page then can't show the link
     // of [`code`](url), and typing anywhere in its line dropped the link from the file.
     excludes: "code",

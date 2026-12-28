@@ -67,7 +67,8 @@ describe("an address being typed", () => {
   it("is written as it was typed after one, and like the file's others", () => {
     expect(typeKeys("See\n", "See", " https://a.dev now").text).toBe("See https://a.dev now\n");
     expect(typeKeys("<https://b.dev>\n\nSee\n", "See", " https://a.dev now").text).toBe("<https://b.dev>\n\nSee <https://a.dev> now\n");
-    expect(typeKeys("See\n", "See", " a.dev now").text).toBe("See [a.dev](http://a.dev) now\n");
+    // Only what Markdown takes for one. README.md would lead to a site in Moldova.
+    expect(typeKeys("See\n", "See", " README.md and a.dev now").text).toBe("See README.md and a.dev now\n");
   });
   it("goes where its text says when it's changed", () => {
     expect(typeKeys("See https://a.dev now.\n", "a.dev", "/b.html")).toMatchObject({ text: "See https://a.dev/b.html now.\n", hrefs: ["https://a.dev/b.html"], proven: true });
