@@ -55,7 +55,7 @@ export interface FindState {
 }
 
 /** Looks the same in every editor. The editor finds, and says what it found. `focus`: a new number puts the caret in it. */
-export function FindReplace(props: { open: boolean; focus: number; found: FindState; onFind(text: string, matchCase: boolean): void; onGo(by: 1 | -1): void; onReplace?(text: string): void; onReplaceAll?(text: string): void; onClose(): void }) {
+export function FindReplace(props: { open: boolean; focus: number; found: FindState; onFind(text: string, matchCase: boolean): void; onGo(by: 1 | -1): void; onReplace?(text: string): void; onReplaceAll?(text: string): void; onClose(): void; placeholder?: string; /** More beside the buttons. */ extra?: ReactNode; /** What is wrong with the text, in place of the number of matches. */ problem?: string | null }) {
   const { found, open } = props;
   const [text, setText] = useState("");
   const [other, setOther] = useState("");
@@ -89,11 +89,12 @@ export function FindReplace(props: { open: boolean; focus: number; found: FindSt
         {props.onReplace ? (
           <button type="button" className={`${square} bbmd-turns`} aria-expanded={replacing} title="Show or hide Replace" aria-label="Replace" onClick={() => setReplacing(!replacing)}><Icon name="chevron" /></button>
         ) : null}
-        <input ref={input} aria-label="Find" placeholder="Find" spellCheck={false} value={text} onChange={(event) => setText(event.target.value)} onKeyDown={onEnter((event) => props.onGo(event.shiftKey ? -1 : 1))} className="bbmd-field min-w-24 flex-1" />
+        <input ref={input} aria-label="Find" placeholder={props.placeholder ?? "Find"} spellCheck={false} value={text} onChange={(event) => setText(event.target.value)} onKeyDown={onEnter((event) => props.onGo(event.shiftKey ? -1 : 1))} className="bbmd-field min-w-24 flex-1" />
         <button type="button" className={square} aria-pressed={matchCase} title="Match case" aria-label="Match case" onClick={() => setMatchCase(!matchCase)}>Aa</button>
-        <span aria-live="polite" className="min-w-16 text-center text-xs text-muted-foreground">{!text ? "" : found.total ? `${found.at + 1} of ${found.total}` : "No results"}</span>
+        <span aria-live="polite" className="min-w-16 text-center text-xs text-muted-foreground">{!text ? "" : props.problem ? props.problem : found.total ? `${found.at + 1} of ${found.total}` : "No results"}</span>
         <button type="button" className={square} disabled={!found.total} title="Previous (⇧Enter)" aria-label="Previous match" onClick={() => props.onGo(-1)}><Icon name="up" /></button>
         <button type="button" className={square} disabled={!found.total} title="Next (Enter)" aria-label="Next match" onClick={() => props.onGo(1)}><Icon name="down" /></button>
+        {props.extra}
         <button type="button" className={square} title="Close (Esc)" aria-label="Close find" onClick={props.onClose}><Icon name="close" /></button>
       </div>
       {props.onReplace ? (
