@@ -486,6 +486,7 @@ export function Canvas({ s, zoom, onZoom, onScale, onMenu, openLink, onLink, chi
       if (key === "Delete" || key === "Backspace") return cells ? s.tools.empty() : s.remove(), true;
       if (key === "Escape") {
         if (s.drawing) s.setDrawing(null);
+        else if (s.painting) s.paint(false);
         else if (cells) s.setCells(null);
         else if (selected[0]?.parent) s.select([selected[0].parent.key]);
         else if (keys.length) s.select([]);
