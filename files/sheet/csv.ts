@@ -14,12 +14,12 @@ export interface CsvShape {
 
 export function delimiterOf(text: string, extension: string): string {
   if (extension === "tsv") return "\t";
-  // The one with the most in the first lines, when it is in each of them.
-  const lines = text.slice(0, 50_000).replace(/"(?:[^"]|"")*"/g, "").split(/\r\n|\n|\r/).filter(Boolean).slice(0, 20);
+  // The one with the most in the first lines, when it is in nearly all of them: a report can begin with its name.
+  const lines = text.slice(0, 50_000).replace(/"(?:[^"]|"")*"/g, "").split(/\r\n|\n|\r/).filter(Boolean).slice(0, 30);
   let [best, most] = [",", 0];
   for (const one of [",", ";", "\t", "|"]) {
-    const counts = lines.map((line) => line.split(one).length - 1);
-    const least = Math.min(...counts);
+    const counts = lines.map((line) => line.split(one).length - 1).sort((a, b) => a - b);
+    const least = counts[Math.floor(counts.length / 4)] ?? 0;
     const score = lines.length && least > 0 ? least * 1000 + counts.reduce((sum, count) => sum + count, 0) / lines.length : 0;
     if (score > most) [best, most] = [one, score];
   }
@@ -27,11 +27,24 @@ export function delimiterOf(text: string, extension: string): string {
 }
 
 const NUMBER = /^-?(?:0|[1-9]\d{0,14})(?:\.\d{1,15})?$/;
+/** Money, percent, and thousands set apart: `$1,200.50`, `12%`, `1,500`, `(80.00)`. `plain`: without commas, where they can stand for the point. */
+const WRITTEN = /^(\()?([-+])?\s?([$€£¥₹]|(?:USD|EUR|GBP|AED|SAR|PKR|INR)\s)?\s?([-])?(\d{1,3}(?:,\d{3})+|\d{1,15})(\.\d{1,10})?\s?(%|[€£₹]|\s(?:USD|EUR|GBP|AED|SAR|PKR|INR))?(\))?$/;
+function writtenNumber(text: string, plain: boolean): number | null {
+  if (text.length > 30 || !/[\d]/.test(text) || !/[$€£¥₹%,()A-Z]/.test(text)) return null;
+  const match = WRITTEN.exec(text);
+  if (!match) return null;
+  const [, open, sign, , inner, whole, part = "", after, close] = match;
+  if (!!open !== !!close || (plain && whole!.includes(",")) || /^0\d/.test(whole!)) return null;
+  // `(5)` alone is more often a note than minus five.
+  if (open && !part && !match[3] && !whole!.includes(",")) return null;
+  const value = Number(whole!.replaceAll(",", "") + part);
+  return (open || sign === "-" || inner ? -1 : 1) * (after === "%" ? Number((value / 100).toPrecision(15)) : value);
+}
 /** A value to calculate with. The text stays what it is. */
-export const csvCell = (text: string, raw?: string): Cell | undefined => {
+export const csvCell = (text: string, raw?: string, plain = false): Cell | undefined => {
   if (text === "") return raw === undefined || raw === "" ? undefined : { v: null, s: 0, t: "", raw };
   if (text[0] === "=" && text.length > 1) return { v: null, f: text.slice(1), s: 0, raw };
-  return { v: NUMBER.test(text) ? Number(text) : text, s: 0, t: text, raw };
+  return { v: NUMBER.test(text) ? Number(text) : (writtenNumber(text, plain) ?? text), s: 0, t: text, raw };
 };
 
 const unquote = (field: string) => {
@@ -63,13 +76,14 @@ function fieldsOf(line: string, delimiter: string): string[] {
   return fields;
 }
 
-export function readCsv(content: string, extension: string): { book: Book; shape: CsvShape } {
+/** `chosen`: how the user says its fields are separated. */
+export function readCsv(content: string, extension: string, chosen?: string): { book: Book; shape: CsvShape } {
   const bom = content.startsWith("\ufeff");
   const text = bom ? content.slice(1) : content;
-  const delimiter = delimiterOf(text, extension);
+  const delimiter = chosen ?? delimiterOf(text, extension);
   const read = (row: Row): Cells => {
     const line = row.end ? row.raw!.slice(0, row.raw!.length - row.end.length) : row.raw!;
-    return line === "" ? [] : fieldsOf(line, delimiter).map((field) => csvCell(unquote(field), field));
+    return line === "" ? [] : fieldsOf(line, delimiter).map((field) => csvCell(unquote(field), field, delimiter === ";"));
   };
   const rows: Row[] = [];
   let cols = 0;
