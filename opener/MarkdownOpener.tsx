@@ -80,6 +80,7 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
   const navigate = useBbNavigate();
   const [file, setFile] = useState<ResolvedFile | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const place = useMemo(() => file && placeIn(file), [file]);
   const [previewBase, setPreviewBase] = useState<string | null | undefined>(undefined);
   const [exporting, setExporting] = useState(false);
   /** The part of a file over 4 MB that is open. */
@@ -186,8 +187,7 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
   useLayoutEffect(() => {
     const scroller = page.current;
     const text = scroller?.querySelector<HTMLElement>(".ProseMirror");
-    if (!isWhole || !file || !scroller || !text) return;
-    const place = placeIn(file);
+    if (!isWhole || !place || !scroller || !text) return;
     const top = place.was("top", isTop);
     if (top) scrollToTop(scroller, text, top);
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -200,7 +200,7 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
       clearTimeout(timer);
       scroller.removeEventListener("scroll", onScroll);
     };
-  }, [isWhole, file, mountId]);
+  }, [isWhole, place, mountId]);
   useEffect(() => setSection((now) => (now?.mountId === mountId ? now : null)), [mountId]);
   const lastSave = useMemo(() => (history.beforeSave === null ? null : describeChange(history.beforeSave, history.now)), [history]);
 
@@ -392,7 +392,7 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
   if (!file || phase.kind === "loading" || previewBase === undefined) return card ? card.loading : <Loading />;
 
   const gated = section ? null : phase.gate;
-  /** The editor asks about each place both changed. The source view can only take a whole version. */
+  /** The editor asks about each place both changed. The source view merges other lines, and for the same lines takes a whole version. */
   const asks = mode === "rich" && conflict !== null && conflict.asks;
 
   return (
@@ -577,7 +577,7 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
             writer={session.writer}
             onDirty={session.markDirty}
             beside={beside && !card}
-            place={placeIn(file)}
+            place={place!}
             onChat={card ? undefined : (where, text, ask) => {
               const [first, last = first] = where.match(/\d+/g)!.map(Number);
               return toChat({ text, lines: [first!, last!] }, session.writer.current!.getText(), ask);
