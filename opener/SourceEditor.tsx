@@ -4,7 +4,7 @@ import { Markdown } from "@get-bb/plugin-sdk/app";
 import { memo, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { splitFile } from "../fidelity/text";
 import type { Writer } from "./document-session";
-import { SourceLines } from "./source-lines";
+import { SourceLines, type Syntax } from "./source-lines";
 
 /** Longer ones don't wrap, so that each line has a place of its own and only those on screen are drawn. */
 const WRAPS = 300_000;
@@ -30,16 +30,35 @@ function lineElement(lines: SourceLines, index: number): HTMLElement {
 
 const Preview = memo((props: { text: string }) => <Markdown content={splitFile(props.text).body} />);
 
-export function SourceEditor(props: { text: string; writer: MutableRefObject<Writer | null>; onDirty(): void; beside: boolean }) {
+/** What isn't Markdown (../files/kit/SourcePane.tsx) says how it looks. */
+export interface Plain {
+  label: string;
+  syntax: Syntax;
+  /** False: long lines go on to the right. */
+  wrap: boolean;
+  area: MutableRefObject<HTMLTextAreaElement | null>;
+  /** After each change, with the text as it is now. */
+  onText?(text: string): void;
+  /** The lines were drawn: their elements, and the number of the first one. */
+  onDrawn?(lines: HTMLElement, first: number): void;
+  /** Merges what another program wrote into the text. */
+  merge?: Writer["merge"];
+}
+
+export function SourceEditor(props: { text: string; writer: MutableRefObject<Writer | null>; onDirty(): void; beside: boolean; plain?: Plain }) {
+  const { plain } = props;
   const [value, setValue] = useState(props.text);
   const valueRef = useRef(value);
   valueRef.current = value;
-  const [wraps] = useState(() => canPreview(props.text));
+  const [short] = useState(() => canPreview(props.text));
+  const wraps = short && plain?.wrap !== false;
   const scroller = useRef<HTMLDivElement>(null);
   const drawn = useRef<HTMLDivElement>(null);
   const preview = useRef<HTMLDivElement>(null);
   const lines = useRef<SourceLines>(null as never);
-  lines.current ??= new SourceLines();
+  lines.current ??= new SourceLines(plain?.syntax);
+  const told = useRef(plain);
+  told.current = plain;
   const later = useDeferredValue(value);
   useEffect(() => {
     props.writer.current = {
@@ -50,9 +69,12 @@ export function SourceEditor(props: { text: string; writer: MutableRefObject<Wri
         return true;
       },
       saved: () => {},
+      merge: told.current?.merge,
     };
   }, [props.writer]);
 
+  /** How many lines are drawn when all are, else -1. */
+  const all = useRef(-1);
   /** Of a long text: the lines on screen, and some around them. */
   const drawWindow = () => {
     const [box, at] = [drawn.current, scroller.current];
@@ -62,17 +84,30 @@ export function SourceEditor(props: { text: string; writer: MutableRefObject<Wri
     box.replaceChildren(...Array.from({ length: Math.max(0, last - first) }, (_, i) => lineElement(lines.current, first + i)));
     box.style.top = `${PADDING + first * LINE}px`;
     box.style.counterReset = `bbmd-line ${first}`;
+    told.current?.onDrawn?.(box, first);
   };
 
   useLayoutEffect(() => {
     const { from, to, removed } = lines.current.update(value);
     const box = drawn.current!;
-    if (!wraps) return drawWindow();
-    if (!box.childElementCount) return void box.append(...lines.current.lines.map((_, i) => lineElement(lines.current, i)));
+    if (!wraps) {
+      all.current = -1;
+      return drawWindow();
+    }
+    if (all.current !== lines.current.lines.length - (to - from - removed) || !box.childElementCount) {
+      // The first time, or lines were drawn in part before.
+      box.removeAttribute("style");
+      box.replaceChildren(...lines.current.lines.map((_, i) => lineElement(lines.current, i)));
+      all.current = lines.current.lines.length;
+      return told.current?.onDrawn?.(box, 0);
+    }
     const after = box.children[from + removed] ?? null;
     for (let i = 0; i < removed; i += 1) box.children[from]!.remove();
     for (let i = from; i < to; i += 1) box.insertBefore(lineElement(lines.current, i), after);
+    all.current = lines.current.lines.length;
+    told.current?.onDrawn?.(box, 0);
   }, [value, wraps]);
+  useEffect(() => told.current?.onText?.(value), [value]);
 
   const written = useMemo(() => value.split("\n"), [value]);
   const count = written.length;
@@ -93,7 +128,8 @@ export function SourceEditor(props: { text: string; writer: MutableRefObject<Wri
         <div className="bbmd-source-text" style={wraps ? undefined : { height: count * LINE + PADDING * 2, minWidth: `calc(${written.reduce((most, line) => Math.max(most, line.length), 0) + 4}ch + ${gutter} + 36px)` }}>
           <div ref={drawn} aria-hidden className="bbmd-source-drawn" />
           <textarea
-            aria-label="Markdown source"
+            ref={plain?.area}
+            aria-label={plain?.label ?? "Markdown source"}
             spellCheck={false}
             wrap={wraps ? "soft" : "off"}
             value={value}
