@@ -41,7 +41,7 @@ export function SaveState({ session, autosave, readOnly = false, lastSave, open,
   return (
     <>
       {/* Always the same elements, for the same reason as Save below. */}
-      <span aria-live="polite" className="flex min-w-0">
+      <span aria-live="polite" className="flex min-w-7">
         <button
           type="button"
           disabled={history.beforeSave === null && history.opened === history.now}
