@@ -143,13 +143,19 @@ export function Menu({ at, items, label, onClose, beside }: { at: At; items: Ent
   );
 }
 
+const drops = new WeakMap<Element, Entry[]>();
+/** What the menu of this button has, without opening it. For the search of tools (finder.tsx). */
+export const itemsOf = (button: Element): Entry[] | undefined => drops.get(button);
+
 /** A button of a toolbar that opens something below it. `children` gets a way to close it. */
 export function Drop(props: { icon?: IconName; title: string; /** Shown beside or in place of the picture. */ text?: ReactNode; active?: boolean; disabled?: boolean; items?: Entry[]; className?: string; children?: (close: () => void) => ReactNode }) {
   const [at, setAt] = useState<Element | null>(null);
   const close = () => setAt(null);
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => void (props.items ? drops.set(button.current!, props.items) : drops.delete(button.current!)));
   return (
     <>
-      <button type="button" className={`bbmd-tool bbmd-opens ${props.className ?? ""}`} data-tip={props.title} aria-label={wordsAndKeys(props.title)[0]} aria-haspopup={props.items ? "menu" : "dialog"} aria-expanded={at !== null} aria-pressed={props.active} disabled={props.disabled} onMouseDown={(event) => event.preventDefault()} onClick={(event) => setAt(at ? null : event.currentTarget)}>
+      <button ref={button} type="button" className={`bbmd-tool bbmd-opens ${props.className ?? ""}`} data-tip={props.title} aria-label={wordsAndKeys(props.title)[0]} aria-haspopup={props.items ? "menu" : "dialog"} aria-expanded={at !== null} aria-pressed={props.active} disabled={props.disabled} onMouseDown={(event) => event.preventDefault()} onClick={(event) => setAt(at ? null : event.currentTarget)}>
         {props.icon ? <Icon name={props.icon} /> : null}
         {props.text}
         <Icon name="chevron" className="bbmd-opens-mark" />
