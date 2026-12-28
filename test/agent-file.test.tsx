@@ -65,7 +65,7 @@ describe("imports", () => {
       "---\nowner: @front.md\n---\n@AGENTS.md",
       "See @docs/my_guide.md, **@./a.ts** and (not this: me@b.md) @Design\\ Docs/api.md.",
       "- @~/.claude/me.md\n- @../up.txt\n- @/etc/rules.md\n- @/components/x.ts",
-      "@careem/team @gcs_oncall @types/node @./folder @Count(list), `@code.md`",
+      "@acme/team @gcs_oncall @types/node @./folder @Count(list), `@code.md`",
       "````\n```\n@fenced.md\n```\n````",
       "<!-- @comment.md -->",
       "| a |\n|---|\n| @cell.md |",
@@ -109,7 +109,7 @@ describe("a file for agents in the opener", () => {
   }
 
   it("shows what is wrong, opens what is there, and never writes", async () => {
-    const files: Record<string, string> = { "/repo/CLAUDE.md": `@AGENTS.md and @docs/gone.md, by @careem/team.\n\n@closed.md @/lib/x.ts\n\n${"A rule.\n\n".repeat(110)}`, "/repo/AGENTS.md": "Rules.\n" };
+    const files: Record<string, string> = { "/repo/CLAUDE.md": `@AGENTS.md and @docs/gone.md, by @acme/team.\n\n@closed.md @/lib/x.ts\n\n${"A rule.\n\n".repeat(110)}`, "/repo/AGENTS.md": "Rules.\n" };
     const { view, document, write, marks, button } = await open("CLAUDE.md", files);
     await waitFor(() => expect([marks(), marks(true)]).toEqual([["@AGENTS.md"], ["@docs/gone.md"]]));
     expect(button()!.textContent).toBe("Agent file ⚠ 2");
