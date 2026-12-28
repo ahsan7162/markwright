@@ -176,10 +176,18 @@ span + .bbmd-go { width: 12px; height: 12px; opacity: 0.6; }
 .bbmd-gutter.bbmd-plus[aria-expanded="true"] { rotate: calc(45deg * var(--bbmd-move)); }
 
 /* The bar above the text: one row. What is used less is under "More" until there is room for all of it. */
+.bbmd-head { container: bbmd-head / inline-size; }
+@container bbmd-head (max-width: 560px) { .bbmd-wide { display: none; } }
+/* The mark of being saved stays. What goes is found with "Find a tool". */
+@container bbmd-head (max-width: 430px) {
+  .bbmd-head-name { min-width: 44px; }
+  .bbmd-head-less { display: none; }
+  .bbmd-status-button { min-width: 28px; }
+}
 .bbmd-bar { container: bbmd-bar / inline-size; anchor-scope: --bbmd-more; }
 .bbmd-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 8px 12px; }
 .bbmd-tools-end { display: flex; gap: 2px; margin-left: auto; }
-.bbmd-block-type { width: 118px; }
+.bbmd-block-type { width: 118px; white-space: nowrap; }
 .bbmd-insert { color: color-mix(in srgb, var(--primary) 70%, var(--foreground)); }
 .bbmd-more-button { anchor-name: --bbmd-more; }
 .bbmd-more-button > .bbmd-icon, .bbmd-handle > .bbmd-icon { stroke-width: 2.25; }
