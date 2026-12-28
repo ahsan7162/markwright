@@ -1,8 +1,11 @@
 // Finding a tool by its name: from the toolbar, its menus and the right-click menu.
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { Suspense } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Tool } from "../editor/Tool";
-import { Finder, search, toolsIn, type MoreTools } from "../files/kit/finder";
+import type { MoreTools } from "../files/kit/finder";
+import { later } from "../files/kit/later";
+import { FinderList, search, toolsIn } from "../files/kit/FinderList";
 import { Drop } from "../files/kit/popup";
 
 const store = new Map<string, string>();
@@ -46,7 +49,7 @@ it("finds by any words, other names, and puts what can't be used last", () => {
 
 it("runs what is chosen with the keys, and has it first the next time", async () => {
   const { container, more, all } = bar();
-  const open = () => render(<Finder root={container} more={more} at={document.getElementById("at")!} onClose={() => {}} />);
+  const open = () => render(<FinderList root={container} more={more} at={document.getElementById("at")!} onClose={() => {}} />);
   const first = open();
   const input = screen.getByRole("combobox", { name: "Find a tool" });
   fireEvent.change(input, { target: { value: "merge" } });
@@ -55,4 +58,12 @@ it("runs what is chosen with the keys, and has it first the next time", async ()
   first.unmount();
   open();
   expect(screen.getAllByRole("option")[0]!.textContent).toContain("Merge all");
+});
+
+it("leaves the document as it is when a part of the plugin is gone after an update", async () => {
+  const closed = vi.fn();
+  const Part = later<{ onClose(): void }>(() => Promise.reject(new Error("Failed to fetch dynamically imported module")));
+  render(<><p>My text</p><Suspense><Part onClose={closed} /></Suspense></>);
+  await vi.waitFor(() => expect(closed).toHaveBeenCalledOnce());
+  expect(screen.getByText("My text")).toBeTruthy();
 });
