@@ -1,0 +1,51 @@
+/* What the editors in this folder share. The rest is in ../editor/editor.css: one look for all of Markwright. */
+.bbmd-file { display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+.bbmd-file > * { flex: 1; min-height: 0; min-width: 0; }
+
+/* Over everything: menus, pickers and dialogs. */
+.bbmd-popup { position: fixed; inset: auto; margin: 0; min-width: 0; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; padding: 6px; border: 1px solid var(--border); border-radius: 13px; background: var(--popover, var(--card)); color: var(--popover-foreground, var(--foreground)); box-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 10px 32px rgb(0 0 0 / 0.2); font: 13px var(--font-sans, system-ui, sans-serif); outline: none; animation: bbmd-open 150ms var(--bbmd-ease); transform-origin: 0 0; }
+.bbmd-popup-list { min-width: 190px; }
+.bbmd-popup-item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; padding: 2px 10px 2px 6px; border-radius: 7px; font-weight: 500; text-align: left; white-space: nowrap; cursor: pointer; outline: none; }
+.bbmd-popup-item:is(:hover, :focus):not(:disabled) { background: var(--state-hover, var(--muted)); }
+.bbmd-popup-item:disabled { opacity: 0.4; cursor: default; }
+.bbmd-popup-item.bbmd-danger:is(:hover, :focus) { background: color-mix(in srgb, var(--destructive, #f85149) 14%, transparent); color: var(--destructive, #f85149); }
+.bbmd-popup-item > small { margin-left: auto; padding-left: 20px; color: var(--muted-foreground); font-size: 12px; letter-spacing: 0.04em; }
+.bbmd-popup-icon { display: grid; place-items: center; width: 20px; color: var(--muted-foreground); }
+.bbmd-popup-more { margin-left: auto; rotate: -90deg; width: 12px; height: 12px; opacity: 0.6; }
+.bbmd-popup-line { height: 1px; margin: 5px 4px; background: var(--border); }
+.bbmd-drop { padding: 0 5px 0 8px; gap: 5px; }
+.bbmd-drop-mark { width: 10px; height: 10px; opacity: 0.6; }
+.bbmd-color-drop { position: relative; }
+.bbmd-color-bar { position: absolute; left: 8px; bottom: 3px; width: 16px; height: 3px; border-radius: 2px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 25%, transparent); }
+.bbmd-colors { width: 226px; }
+.bbmd-colors [role="group"] { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; padding: 5px; }
+.bbmd-colors [role="group"] > button { aspect-ratio: 1; border-radius: 50%; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 18%, transparent); }
+.bbmd-colors [role="group"] > button[aria-pressed="true"] { outline: 2px solid var(--primary); outline-offset: 1px; }
+.bbmd-colors input[type="color"] { width: 20px; height: 20px; padding: 0; border: 0; border-radius: 5px; background: none; }
+.bbmd-dialog { width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 48px); margin: auto; padding: 0; border: 1px solid var(--border); border-radius: 15px; background: var(--popover, var(--card)); color: var(--popover-foreground, var(--foreground)); box-shadow: 0 16px 48px rgb(0 0 0 / 0.3); font: 13px/1.5 var(--font-sans, system-ui, sans-serif); animation: bbmd-open var(--bbmd-normal) var(--bbmd-ease); }
+.bbmd-dialog-wide { width: min(760px, calc(100vw - 32px)); }
+.bbmd-dialog::backdrop { background: rgb(0 0 0 / 0.35); animation: bbmd-fade var(--bbmd-normal); }
+.bbmd-dialog header { display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 4px 18px; font-size: 14px; }
+.bbmd-dialog-body { display: flex; flex-direction: column; gap: 12px; padding: 10px 18px 16px; }
+.bbmd-dialog-body label:not(.bbmd-inline) { display: flex; flex-direction: column; gap: 4px; font-weight: 500; }
+.bbmd-dialog .bbmd-inline { display: flex; align-items: center; gap: 8px; }
+.bbmd-dialog footer { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--border); }
+.bbmd-dialog select.bbmd-field { height: 32px; }
+
+.bbmd-file-bar .bbmd-tools { padding: 6px 10px; }
+.bbmd-file-bar .bbmd-tools > .bbmd-picker { max-width: 150px; }
+.bbmd-number { display: inline-flex; align-items: center; height: 28px; border-radius: 7px; color: var(--muted-foreground); }
+.bbmd-number > button { display: grid; place-items: center; width: 22px; height: 28px; border-radius: 7px; }
+.bbmd-number > button:hover:enabled { background: var(--state-hover, var(--muted)); color: var(--foreground); }
+.bbmd-number > button .bbmd-icon { width: 12px; height: 12px; }
+.bbmd-number > input { width: 34px; height: 24px; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--foreground); text-align: center; font: 500 12.5px var(--font-sans, system-ui, sans-serif); outline: none; }
+.bbmd-number > input:focus { border-color: var(--primary); }
+
+/* A text and its tools. */
+.bbmd-pane { display: flex; flex-direction: column; height: 100%; }
+.bbmd-pane-body { flex: 1; min-height: 0; }
+.bbmd-pane-body > .bbmd-source { min-height: 0; }
+.bbmd-status-bar { flex: none; display: flex; align-items: center; gap: 14px; min-height: 28px; padding: 0 14px; border-top: 1px solid var(--border); color: var(--muted-foreground); font: 12px var(--font-sans, system-ui, sans-serif); white-space: nowrap; overflow: hidden; }
+.bbmd-status-bar button:hover { color: var(--foreground); }
+.bbmd-source-error { color: var(--destructive, #f85149); font-weight: 600; }
+::highlight(bbmd-found) { background: color-mix(in srgb, #facc15 45%, transparent); }
