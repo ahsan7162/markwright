@@ -97,10 +97,11 @@
     "category": "file-viewers-and-editors",
     "screenshots": [
       "./screenshots/1-overview.png",
-      "./screenshots/2-slash-menu.png",
-      "./screenshots/3-agent-changes.png",
-      "./screenshots/4-history.png",
-      "./screenshots/5-templates.png"
+      "./screenshots/6-sheets.png",
+      "./screenshots/7-word.png",
+      "./screenshots/8-slides.png",
+      "./screenshots/10-databases.png",
+      "./screenshots/12-ask-agent.png"
     ]
   }
 }
