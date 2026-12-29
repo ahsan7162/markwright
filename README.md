@@ -7,7 +7,7 @@ rewrites only the blocks you changed**, so git diffs stay small.
 It also opens [text, JSON, sheets, Word documents, presentations and SQLite databases](#other-files), each in an
 editor of its own.
 
-<img width="3200" height="2000" alt="1-overview" src="https://github.com/user-attachments/assets/039716ed-707b-4534-b02c-2ff3fd225d9d" />
+![A Markdown file open as a formatted page](screenshots/1-overview.png)
 
 ## Install
 
@@ -180,11 +180,9 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
   when it has dealt with it, and so can you. Notes are never written to the file.
 - **Rich | Source** toggle in the header switches to the raw text.
 
-<img width="3200" height="2000" alt="2-slash-menu" src="https://github.com/user-attachments/assets/3d32cbb8-e2bb-4108-a9bb-265fc9d54453" />
+![The menu of blocks that opens when you type a slash](screenshots/2-slash-menu.png)
 
-<img width="3200" height="2000" alt="3-mermaid" src="https://github.com/user-attachments/assets/8a036d62-4605-46d2-85cb-06255d210780" />
-
-<img width="3200" height="2000" alt="4-templates" src="https://github.com/user-attachments/assets/bc15b844-6191-47f8-b88f-b7aedd6d89e2" />
+![The templates on an empty page](screenshots/5-templates.png)
 
 ## Other files
 
@@ -197,6 +195,8 @@ Each kind has its own editor in the same window, with the same saving, **History
 - **A bar says when an agent or another program changed the open file.** See what changed, or undo all of it
 - **Find** (⌘F) takes what is selected, and finds whole words and patterns. ⌘G goes to the next match
 - **Find a tool** (⌘/) by its name
+
+![A question about three cells of a sheet, on its way to the chat](screenshots/12-ask-agent.png)
 
 | Kind | Files | |
 | --- | --- | --- |
@@ -217,6 +217,8 @@ are copied over as they are, so what Markwright doesn't show, such as macros or 
 
 ### Sheets
 
+![A sheet with a chart, colours that follow rules, and totals of the selected cells](screenshots/6-sheets.png)
+
 - **Formulas:** type `=` and Markwright offers functions, says what each part is for, and puts a cell's name in when you
   click it. Results change as you type
 - **Looks:** number formats, fonts, colours, borders, merged cells, alignment, and colours that follow rules
@@ -236,6 +238,8 @@ protected sheet opens to look at only.
 
 ### Word documents
 
+![A Word document with a comment and tracked changes beside it](screenshots/7-word.png)
+
 - **On its page:** the real page size and margins, headers and footers, breaks, zoom, and a white page in dark mode if you like
 - **Styles** such as Title and Heading 1, fonts, sizes, colours, highlights, spacing and alignment, and a brush that copies looks (⌘⌥C and ⌘⌥V)
 - **Lists** with levels, numbered lists that start again, and checklists. `- `, `1. ` or `[] ` begins one
@@ -251,6 +255,8 @@ aren't tracked. The document is one long page, so where pages end isn't shown.
 
 ### Presentations
 
+![A slide with a shape selected, and the speaker notes](screenshots/8-slides.png)
+
 - **Slides:** add one from a layout, duplicate, hide, delete, and drag to reorder
 - **Shapes, text boxes, lines, pictures and tables:** add, move, resize, turn, group, align, make the same size and stack them. They snap to
   each other, and connectors follow their shapes. The brush gives the look of one to another
@@ -263,6 +269,8 @@ animations don't play.
 
 ### JSON
 
+![A JSON file as a tree](screenshots/9-json.png)
+
 - **Tree:** change keys, values and types, add, duplicate, delete, sort and drag. Find by words or by a path
 - **Table:** a list of objects as rows and columns, to edit, sort and filter
 - **Source:** the text in colours, with **Format**, **Minify** and what is wrong in it
@@ -271,12 +279,16 @@ animations don't play.
 
 ### Text and logs
 
+![A log with marks for its errors and warnings](screenshots/11-logs.png)
+
 - **Tools for lines:** sort, move, duplicate, remove repeated or empty ones, and go to a line
 - **Logs:** errors and warnings are counted and coloured, F8 goes to the next one, and **Follow** stays at the end as the log grows.
   Marks at the right edge show where they are in the whole log: press one to go there
 - **Only these** in Find shows just the lines that match
 
 ### SQLite databases
+
+![A query and its result](screenshots/10-databases.png)
 
 - **Data:** sort, filter, find in any column, follow a link to another table, and see a long value, picture or JSON in full.
   Choose cells to see their sum and average, and press a number to copy it. The picture before a column's name says what it holds
@@ -392,7 +404,9 @@ Markwright can read databases on the machine that runs bb only.
 - If a save fails or is held back, or a conflict is open, your text is also kept in a local draft and
   offered back the next time you open the file.
 
-<img width="3200" height="2000" alt="5-conflict" src="https://github.com/user-attachments/assets/67fd5545-88e8-4cb3-ade5-7f0cd19dbbdf" />
+![An agent's changes in the open document, with Keep and Undo on each](screenshots/3-agent-changes.png)
+
+![Earlier versions of a file by day, and one compared with the file now](screenshots/4-history.png)
 
 ## What it can't edit visually
 
