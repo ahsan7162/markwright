@@ -1,27 +1,25 @@
 ## What you get
 
-- **A rich editor for every Markdown file.** `.md`, `.markdown`, `.mdx` and `.mdc` files open in the side panel as a formatted document, with a toolbar, a bubble over any selection, and a source view side by side.
-- **A `/` menu and a `+` button for every block.** Headings, lists, tables, code, images, callouts, Mermaid diagrams, formulas and footnotes. It understands typos and shows what you used last first.
-- **A handle beside every block.** Drag it to move a block, or click it to duplicate, delete or change it.
+- **A rich editor for every Markdown file.** `.md`, `.markdown`, `.mdx` and `.mdc` files open as a formatted document, with a toolbar and a source view side by side.
+- **A `/` menu and a `+` button for every block.** Headings, lists, tables, code, images, callouts, Mermaid diagrams, formulas and footnotes.
+- **A handle beside every block** to move, duplicate, delete or change it.
 - **Seventeen document templates**, from README, RFC and runbook to `AGENTS.md`, a skill and a Cursor rule.
-- **Tables you can type into**, with buttons to add, align and sort. Cells copy to and from a spreadsheet.
-- **Live Mermaid diagrams**, full screen with zoom, and code blocks with colours, a copy button and folding.
+- **Tables you can type into**, align and sort, and copy to and from a spreadsheet.
+- **Live Mermaid diagrams**, and code blocks with colours and folding.
 - **Front matter and MDX components as forms.** The code around them stays exactly as written.
-- **Less in the way.** An outline that moves sections, folding, focus mode, find and replace, word count, emoji and link suggestions.
+- **An outline that moves sections**, focus mode, find and replace, and link suggestions.
 - **Paste that cleans up**, images saved next to the document, and export as rich text, HTML, Word or PDF.
 
 ## More than Markdown
 
-Each kind of file has its own editor in the same window. Turn off the ones you don't want in the settings. An editor is only loaded when you open a file of its kind.
+Each kind of file has its own editor. It loads only when you open such a file, and you can turn it off in the settings. Ask an agent about an exact cell, paragraph or shape, and press ⌘/ to find any tool by its name.
 
-All of them open where you left off, tell you when an agent changed the open file and take that back, and send a question to the chat with the exact cell, paragraph or shape. Press ⌘/ to find any tool by its name.
-
-- **Sheets** (`.xlsx`, `.csv`): formulas, charts, filters, colour rules, frozen rows, comments, several sheets, and what is in a column at a glance.
-- **Word documents** (`.docx`): styles, lists, tables, pictures, footnotes, comments and tracked changes, on the document's own page.
+- **Sheets** (`.xlsx`, `.csv`): formulas, charts, filters, colour rules and what is in a column at a glance.
+- **Word documents** (`.docx`): styles, lists, tables, pictures, footnotes, comments and tracked changes, on the page.
 - **Presentations** (`.pptx`): slides, shapes, pictures, tables and speaker notes, and presenting full screen.
 - **JSON:** as a tree, a table or text. An edit changes only its own place. Files with JSON on each line (`.jsonl`) open as a table.
-- **SQLite databases:** look through rows and structure, run queries, and sort, filter and add up the results. Nothing in the database can be changed.
-- **Text files and logs**, with find and replace and tools for lines.
+- **SQLite databases:** browse rows and structure, and run queries. Read-only.
+- **Text files and logs**, with tools for lines.
 
 What an editor doesn't show, such as macros, stays in the file as it is.
 
@@ -30,7 +28,7 @@ What an editor doesn't show, such as macros, stays in the file as it is.
 - A save rewrites only the blocks you changed. The rest keeps its exact bytes, so git diffs stay small. Opening a file never writes to it.
 - Every save is read back first. A change Markdown can't hold exactly isn't written until you choose.
 - It saves by itself, or only when you press **Save** if you turn that off. **History** lists earlier versions, to compare and go back to.
-- In a Git project, a thin line marks what changed since the last commit. Press **±** to see what was there, and to put it back.
+- In a Git project, a thin line marks what changed since the last commit.
 
 ## Made for working with agents
 
@@ -39,7 +37,6 @@ What an editor doesn't show, such as macros, stays in the file as it is.
 - An agent can suggest changes instead. The file changes only when you accept.
 - Select text to quote it in the chat, or add notes and send them all as one message. The agent marks each one done.
 - Point at an open task and press the paper plane: the agent does that task and ticks its box.
-- A plan can show in the agent's reply as a small card, to tick and edit right there.
 - Type `@` in the chat box to attach a document.
 - **Agent file** checks `CLAUDE.md`, `AGENTS.md`, `SKILL.md` and Cursor rules for missing fields and imports that lead nowhere.
 
