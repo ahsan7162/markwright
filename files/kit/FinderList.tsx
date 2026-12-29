@@ -1,7 +1,8 @@
 // The list of finder.tsx, read when it is first opened. It reads the toolbars and the menus behind them, so an editor
 // doesn't list its tools a second time.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Icon, type IconName } from "../../editor/icons";
+import { useGlide } from "../../editor/glide";
+import { Icon, ICONS, type IconName } from "../../editor/icons";
 import { wordsAndKeys } from "../../editor/Tips";
 import type { MoreTools } from "./finder";
 import { itemsOf, Popup, type Entry } from "./popup";
@@ -17,11 +18,18 @@ export interface Found {
   run(): void;
 }
 
-function flat(entries: readonly Entry[], group: string): Found[] {
+const NAMES = new Map(Object.entries(ICONS).map(([name, path]) => [path as string, name as IconName]));
+/** The picture on a button. Those of the arrows beside it say nothing. */
+const pictureOf = (button: Element) => {
+  const name = NAMES.get(button.querySelector(".bbmd-icon:not(.bbmd-opens-mark) > path")?.getAttribute("d") ?? "");
+  return name === "chevron" ? undefined : name;
+};
+
+function flat(entries: readonly Entry[], group: string, icon?: IconName): Found[] {
   return entries.flatMap((entry): Found[] => {
     if (!entry || entry === "-") return [];
-    if (entry.items) return entry.disabled ? [] : flat(entry.items, group ? `${group} › ${entry.label}` : entry.label);
-    return [{ label: entry.label, group, keys: entry.keys ?? null, icon: entry.icon, on: entry.on, disabled: entry.disabled ?? false, run: () => entry.run?.() }];
+    if (entry.items) return entry.disabled ? [] : flat(entry.items, group ? `${group} › ${entry.label}` : entry.label, entry.icon ?? icon);
+    return [{ label: entry.label, group, keys: entry.keys ?? null, icon: entry.icon ?? icon, on: entry.on, disabled: entry.disabled ?? false, run: () => entry.run?.() }];
   });
 }
 
@@ -34,8 +42,8 @@ export function toolsIn(root: Element, more: MoreTools): Found[] {
     const field = element.matches("button") ? null : element.querySelector<HTMLElement>("input, select, button");
     const disabled = (field ?? element).matches(":disabled");
     const items = itemsOf(element);
-    if (items && !disabled) found.push(...flat(items, label));
-    else found.push({ label, group: "", keys, on: element.getAttribute("aria-pressed") === "true" || undefined, disabled, run: () => (field ? field.focus() : element.click()) });
+    if (items && !disabled) found.push(...flat(items, label, pictureOf(element)));
+    else found.push({ label, group: "", keys, icon: pictureOf(element), on: element.getAttribute("aria-pressed") === "true" || undefined, disabled, run: () => (field ? field.focus() : element.click()) });
   }
   for (const one of more) found.push(...flat(one.current(), ""));
   const seen = new Set<string>();
@@ -96,7 +104,8 @@ export function FinderList({ root, more, at, onClose }: { root: Element; more: M
   const shown = useMemo(() => search(tools, text).slice(0, 80), [tools, text]);
   const chosen = Math.min(at_, shown.length - 1);
   const list = useRef<HTMLDivElement>(null);
-  useEffect(() => void list.current?.children[chosen]?.scrollIntoView?.({ block: "nearest" }), [chosen, shown]); // it can return a promise
+  const mark = useGlide(list, '[aria-selected="true"]', [chosen, shown]);
+  useEffect(() => void list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: "nearest" }), [chosen, shown]); // it can return a promise
   const run = (tool: Found | undefined) => {
     if (!tool || tool.disabled) return;
     try {
@@ -130,7 +139,8 @@ export function FinderList({ root, more, at, onClose }: { root: Element; more: M
           event.preventDefault();
         }}
       />
-      <div ref={list} id="bbmd-finder-list" role="listbox" aria-label="Tools" className="bbmd-finder-list">
+      <div ref={list} id="bbmd-finder-list" role="listbox" aria-label="Tools" className="bbmd-finder-list bbmd-glides">
+        <span ref={mark} aria-hidden className="bbmd-mark" />
         {shown.map((tool, i) => (
           <div key={nameOf(tool)} id={`bbmd-tool-${i}`} role="option" aria-selected={i === chosen} aria-disabled={tool.disabled || undefined} className="bbmd-popup-item" onPointerMove={() => i !== chosen && setAt(i)} onClick={() => run(tool)}>
             <span aria-hidden className="bbmd-popup-icon">{tool.on ? <Icon name="tick" /> : tool.icon ? <Icon name={tool.icon} /> : null}</span>

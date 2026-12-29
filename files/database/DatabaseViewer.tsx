@@ -9,7 +9,7 @@ import { Banner } from "../../opener/Banner";
 import { useCommands } from "../../opener/commands";
 import { Segments } from "../../opener/Panel";
 import { resolveFile, shownPath, type ResolvedFile } from "../../opener/resolve-file";
-import { ChatBox, Loading, useTabVisible } from "../../opener/shell";
+import { ChatBox, KindTile, Loading, useTabVisible } from "../../opener/shell";
 import { useFileWatch } from "../../watch/use-file-watch";
 import { useFinder } from "../kit/finder";
 import { later } from "../kit/later";
@@ -52,7 +52,7 @@ export function DatabaseViewer({ path, source, Original }: PluginFileOpenerProps
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path]);
   if (problem) return <div className="flex h-full min-h-0 flex-col"><Banner tone="error">Markwright couldn't open this file: {problem}</Banner><div className="min-h-0 flex-1 overflow-auto"><Original /></div></div>;
-  return file ? <Viewer key={file.absPath} file={file} path={path} /> : <Loading />;
+  return file ? <Viewer key={file.absPath} file={file} path={path} /> : <Loading kind="database" />;
 }
 
 function Viewer({ file, path }: { file: ResolvedFile; path: string }) {
@@ -286,7 +286,7 @@ function Viewer({ file, path }: { file: ResolvedFile; path: string }) {
       <div data-tools className="bbmd-head flex items-center gap-1.5 border-b border-border py-2 pl-3 pr-3">
         <button type="button" className={square} aria-label="Tables" aria-expanded={side === true} title="Show or hide the list of tables" onClick={() => setSide(!side)}><Icon name="outline" /></button>
         <div className="bbmd-head-name flex min-w-20 flex-1 items-center gap-2">
-          <Icon name="database" className="text-muted-foreground" />
+          <KindTile kind="database" icon="database" />
           <FileLink target={file.target} className="truncate text-[13.5px] font-semibold hover:underline">{path.split("/").pop()}</FileLink>
           <span className="bbmd-db-label bbmd-head-less" title="Nothing here can change the database">Read-only</span>
         </div>
@@ -301,7 +301,7 @@ function Viewer({ file, path }: { file: ResolvedFile; path: string }) {
       {notice ? <Banner tone="info">{notice} <button type="button" className="bbmd-tool" onClick={() => setNotice(null)}>OK</button></Banner> : null}
       <ChatBox box={chatBox} />
       {asking.list}
-      {!overview ? (problem ? <div className="flex-1" /> : <Loading />) : (
+      {!overview ? (problem ? <div className="flex-1" /> : <Loading kind="database" />) : (
         <div className="bbmd-db-body">
           {side ? <Side entries={overview.entries} counts={counts} chosen={part?.name ?? table ?? null} onOpen={openEntry} foot={`${sizeText(overview.size)} · ${overview.encoding}${overview.log ? " · WAL" : ""}`} /> : null}
           {finder.around(<main className="bbmd-db-main">

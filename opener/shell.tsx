@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, type MutableRefObject, type ReactNode } from "react";
 import { experimental_Diff as Diff, experimental_useTabVisible, useComposer } from "@get-bb/plugin-sdk/app";
 import { toast } from "sonner";
+import { Icon, type IconName } from "../editor/icons";
 import { Banner } from "./Banner";
 import { patchOf, type describeChange } from "./changes";
 import type { SaveStatus, useDocumentSession } from "./document-session";
@@ -26,15 +27,24 @@ const STATUS_TEXT: Record<SaveStatus, string> = {
   held: "Not saved",
 };
 
-/** While the file is read. */
-export const Loading = () => (
-  <div className="bbmd-loading mx-auto max-w-3xl px-12 pt-16" role="status">
-    <span className="sr-only">Loading…</span>
-    {[40, 92, 86, 60, 90, 72].map((width, i) => (
-      <div key={i} aria-hidden style={{ width: `${width}%`, height: i ? 12 : 24 }} />
-    ))}
-  </div>
-);
+/** Beside the name of the file: what it is. Each kind has its colour (editor.css). */
+export const KindTile = ({ icon, kind }: { icon: IconName; kind: string }) => <span aria-hidden className="bbmd-tile bbmd-kind bbmd-popped" data-kind={kind}><Icon name={icon} /></span>;
+
+/** While the file is read: about what will be there. */
+export const Loading = ({ kind = "text" }: { kind?: string }) =>
+  kind === "sheet" || kind === "database" || kind === "slides" ? (
+    <div className="bbmd-loading bbmd-loading-all" data-kind={kind} role="status">
+      <span className="sr-only">Loading…</span>
+      <div aria-hidden /><div aria-hidden />
+    </div>
+  ) : (
+    <div className="bbmd-loading mx-auto max-w-3xl px-12 pt-16" role="status">
+      <span className="sr-only">Loading…</span>
+      {[40, 92, 86, 60, 90, 72].map((width, i) => (
+        <div key={i} aria-hidden style={{ width: `${width}%`, height: i ? 12 : 24 }} />
+      ))}
+    </div>
+  );
 
 export function SaveState({ session, autosave, readOnly = false, lastSave, open, onChanges }: { session: Session; autosave: boolean; readOnly?: boolean; lastSave: ReturnType<typeof describeChange>; open: boolean; onChanges(): void }) {
   const { status, conflict, history } = session;

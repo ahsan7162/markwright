@@ -5,6 +5,7 @@ import type { useComposer } from "@get-bb/plugin-sdk/app";
 import { Icon } from "../../editor/icons";
 import type { NoteState } from "../../notes/store";
 import { useNotes } from "../../notes/use-notes";
+import { useFoldAway } from "../../opener/Panel";
 import { fileNotesMessage, MAX_QUOTE, NoteList, quoted } from "../../opener/Notes";
 import { shownPath, type ResolvedFile } from "../../opener/resolve-file";
 
@@ -142,6 +143,7 @@ function AskBox({ asked, waiting, onClose, onKeep, onSend }: { asked: Asked; wai
   const keepIt = () => void run(onKeep, () => from.current instanceof HTMLElement && from.current.focus({ preventScroll: true }));
   return (
     <form
+      ref={useFoldAway<HTMLFormElement>()}
       aria-label="Ask about this"
       className="bbmd-ask"
       onSubmit={(event) => {
@@ -157,6 +159,7 @@ function AskBox({ asked, waiting, onClose, onKeep, onSend }: { asked: Asked; wai
       }}
     >
       <div className="bbmd-ask-place">
+        <Icon name="ask" />
         <strong>{asked.place || "This part"}</strong>
         <span>{asked.long ? "Too much to quote: only the place is sent." : asked.text.trim().slice(0, 200)}</span>
       </div>

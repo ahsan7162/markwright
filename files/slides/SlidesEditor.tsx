@@ -189,7 +189,7 @@ function slideItems(s: Slides, present: (from?: string) => void, strip: boolean)
   const many = s.chosen.length > 1;
   const hidden = s.slide !== null && s.deck.isHidden(s.slide.path);
   return [
-    !strip && s.canPaste ? { label: "Paste", icon: "copy", keys: "⌘V", run: s.pasteLast } : null,
+    !strip && s.canPaste ? { label: "Paste", icon: "paste", keys: "⌘V", run: s.pasteLast } : null,
     { label: "New slide", icon: "plus", keys: strip ? "Enter" : "⌃M", run: () => s.addSlide() },
     { label: many ? "Duplicate the slides" : "Duplicate the slide", icon: "duplicate", keys: strip ? "⌘D" : undefined, disabled: !s.slide, run: s.duplicateSlides },
     { label: hidden ? "Show when presenting" : "Hide when presenting", icon: "hidden", disabled: !s.slide, run: () => void s.hideSlides() },
@@ -210,9 +210,9 @@ function shapeItems(s: Slides, { stage, askLink, openLink }: { stage(): HTMLElem
     document.execCommand(what);
   };
   return [
-    { label: "Cut", keys: "⌘X", run: clipboard("cut") },
+    { label: "Cut", icon: "cut", keys: "⌘X", run: clipboard("cut") },
     { label: "Copy", icon: "copy", keys: "⌘C", run: clipboard("copy") },
-    s.canPaste ? { label: "Paste", keys: "⌘V", run: s.pasteLast } : null,
+    s.canPaste ? { label: "Paste", icon: "paste", keys: "⌘V", run: s.pasteLast } : null,
     { label: "Duplicate", icon: "duplicate", keys: "⌘D", run: () => void s.duplicate() },
     "-",
     ...(s.table ? [{ label: "Table", icon: "table" as const, items: tableItems(s) }] : []),

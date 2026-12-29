@@ -35,7 +35,7 @@ export function useFinder(root: RefObject<HTMLElement | null>) {
     button: (
       // The focus stays in the document, so the tool is for what is selected there.
       <button ref={button} type="button" data-no-search className="bbmd-tool bbmd-square" aria-label="Find a tool" aria-expanded={open} title="Find a tool by its name, and see its shortcut (⌘/)" onMouseDown={(event) => event.preventDefault()} onClick={() => setOpen(!open)}>
-        <Icon name="command" />
+        <Icon name="wrench" />
       </button>
     ),
     list: open ? <Suspense><FinderList root={root.current!} more={more} at={button.current!} onClose={() => setOpen(false)} /></Suspense> : null,

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, 
 import { experimental_copyToClipboard as copyToClipboard } from "@get-bb/plugin-sdk/app";
 import { useMoreTools } from "../kit/finder";
 import { boxOf, Grid, oneCell, type GridCell, type GridColumn, type Range } from "../kit/Grid";
+import { Figure } from "../kit/figure";
 import { Menu, type At, type Entry } from "../kit/popup";
 import { FORMATS, isCut, plural, shown, textOf, write, type Format } from "./values";
 import type { Answer, Cell } from "./contract";
@@ -199,8 +200,8 @@ export function Cells(props: CellsProps) {
       {totals ? (
         <span className="bbmd-totals" aria-live="polite">
           {totals.partly ? <span>Of the first {MOST_ADDED.toLocaleString("en")} rows</span> : null}
-          {totals.numbers ? <><span>Sum: {number(totals.sum)}</span><span>Average: {number(totals.sum / totals.numbers)}</span><span className="bbmd-wide">Smallest: {number(totals.min)}</span><span className="bbmd-wide">Largest: {number(totals.max)}</span></> : null}
-          <span>Count: {totals.count.toLocaleString("en")}</span>
+          {totals.numbers ? <><Figure name="Sum" value={number(totals.sum)} /><Figure name="Average" value={number(totals.sum / totals.numbers)} /><Figure wide name="Smallest" value={number(totals.min)} /><Figure wide name="Largest" value={number(totals.max)} /></> : null}
+          <Figure name="Count" value={totals.count.toLocaleString("en")} />
         </span>
       ) : at ? <span>Row {(at.row + 1).toLocaleString("en")} of {props.countText ?? count.toLocaleString("en")}</span> : null}
     </footer>

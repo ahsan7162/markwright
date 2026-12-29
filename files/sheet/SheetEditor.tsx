@@ -15,6 +15,7 @@ import { Bar, Divider, FindReplace, NumberTool } from "../kit/bar";
 import { mergeLines } from "../kit/merge";
 import { useMoreTools } from "../kit/finder";
 import { ColorDrop, Drop, Menu, Popup, type At, type Entry } from "../kit/popup";
+import { Figure } from "../kit/figure";
 import { SourcePane } from "../kit/SourcePane";
 import { ColumnStats } from "../kit/stats";
 import { Undo } from "../kit/undo";
@@ -870,9 +871,9 @@ function SheetWindow(props: EditorProps & { text: string; delimiter?: string; on
     ];
     const key = keyOf(now.row, now.col);
     return [
-      { label: "Cut", keys: "⌘X", disabled: locked, run: () => void copyByMenu(true) },
+      { label: "Cut", icon: "cut", keys: "⌘X", disabled: locked, run: () => void copyByMenu(true) },
       { label: "Copy", icon: "copy", keys: "⌘C", run: () => void copyByMenu(false) },
-      { label: "Paste", keys: "⌘V", disabled: locked, run: () => void pasteByMenu("all") },
+      { label: "Paste", icon: "paste", keys: "⌘V", disabled: locked, run: () => void pasteByMenu("all") },
       { label: "Paste only", disabled: locked, items: [
         { label: "Values", keys: "⌘⇧V", run: () => void pasteByMenu("values") },
         { label: "Formulas", run: () => void pasteByMenu("formulas") },
@@ -1449,8 +1450,8 @@ function Totals({ book, sheet, ranges, show }: { book: Book; sheet: Sheet; range
   if (!totals?.count) return null;
   return (
     <span className="bbmd-totals" aria-live="polite">
-      {totals.numbers ? <><span>Sum: {show(totals.sum)}</span><span>Average: {show(totals.sum / totals.numbers)}</span><span className="bbmd-wide">Smallest: {show(totals.min)}</span><span className="bbmd-wide">Largest: {show(totals.max)}</span></> : null}
-      <span>Count: {totals.count.toLocaleString()}</span>
+      {totals.numbers ? <><Figure name="Sum" value={show(totals.sum)} /><Figure name="Average" value={show(totals.sum / totals.numbers)} /><Figure wide name="Smallest" value={show(totals.min)} /><Figure wide name="Largest" value={show(totals.max)} /></> : null}
+      <Figure name="Count" value={totals.count.toLocaleString()} />
     </span>
   );
 }

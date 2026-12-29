@@ -28,15 +28,15 @@ export function Bar({ label, children, end }: { label: string; children: ReactNo
     <div ref={bar} className="bbmd-bar bbmd-file-bar relative border-b border-border">
       {dom ? <Tips bar={bar} dom={dom} /> : null}
       <div role="toolbar" aria-label={label} className="bbmd-tools">
-        <div className="bbmd-tools-room" data-closed={(long && !open) || undefined} onFocus={(event) => {
+        <div className="bbmd-tools-room" data-closed={!open || undefined} onFocus={(event) => {
           // The keyboard gets to those below, too.
-          if (long && !open && event.target.getBoundingClientRect().top > event.currentTarget.getBoundingClientRect().bottom - 4) setOpen(true);
+          if (long && !open && !event.target.closest("[popover]") && event.target.getBoundingClientRect().top > event.currentTarget.getBoundingClientRect().bottom - 4) setOpen(true);
         }}>
           <div ref={rows} className="bbmd-tools-rows">{children}</div>
         </div>
         {long ? (
-          <button type="button" className="bbmd-tool bbmd-square" aria-label="More tools" aria-expanded={open} data-tip={open ? "Fewer tools" : "More tools"} onMouseDown={(event) => event.preventDefault()} onClick={() => setOpen(!open)}>
-            <Icon name="more" />
+          <button type="button" className="bbmd-tool bbmd-square bbmd-unfolds" aria-label="More tools" aria-expanded={open} data-tip={open ? "Fewer tools" : "More tools"} onMouseDown={(event) => event.preventDefault()} onClick={() => setOpen(!open)}>
+            <Icon name="unfold" />
           </button>
         ) : null}
         {end ? <span className="bbmd-tools-end">{end}</span> : null}

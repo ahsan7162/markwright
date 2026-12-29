@@ -1,12 +1,22 @@
 // What opens over an editor: menus, pickers and dialogs. They are in the browser's top layer, so nothing cuts them off,
 // and stay inside the plugin's own elements, so they have its styles.
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { glideTo } from "../../editor/glide";
 import { Icon, type IconName } from "../../editor/icons";
+import { leaveCopy } from "../../editor/leave";
 import { wordsAndKeys } from "../../editor/Tips";
 
 /** An element to open below, or a place on the screen. */
 export type At = Element | { x: number; y: number };
 const EDGE = 8;
+
+/** What closes fades, while the page goes on. */
+function useSoftLeave(element: RefObject<HTMLElement | null>, off = false) {
+  useLayoutEffect(() => {
+    const own = element.current!;
+    return () => void (off || leaveCopy(own, (still) => [{ opacity: 1, scale: 1 }, { opacity: 0, scale: still ? 1 : 0.97 }]));
+  }, [element, off]);
+}
 
 /** Closes with Esc, and with a press anywhere else. The focus goes back to where it was. */
 export function Popup(props: { at: At; onClose(): void; children: ReactNode; className?: string; label?: string; role?: string; onKeyDown?(event: KeyboardEvent): void; /** The focus stays where it is, such as in a cell. */ quiet?: boolean; /** Beside `at`, for a menu in a menu. */ beside?: boolean }) {
@@ -14,6 +24,7 @@ export function Popup(props: { at: At; onClose(): void; children: ReactNode; cla
   const close = useRef(props.onClose);
   close.current = props.onClose;
   const { at, quiet = false, beside = false } = props;
+  useSoftLeave(ref, quiet || beside); // those come and go while the user types or points
   useLayoutEffect(() => {
     const element = ref.current!;
     element.showPopover?.();
@@ -24,8 +35,11 @@ export function Popup(props: { at: At; onClose(): void; children: ReactNode; cla
       const gap = at instanceof Element && !beside ? 6 : 0;
       const below = (beside ? from.top : from.bottom) + gap;
       const y = below + height + EDGE > innerHeight && !beside && from.top - gap - height > EDGE ? from.top - gap - height : below;
-      element.style.left = `${Math.max(EDGE, Math.min(x, innerWidth - width - EDGE))}px`;
+      const left = Math.max(EDGE, Math.min(x, innerWidth - width - EDGE));
+      element.style.left = `${left}px`;
       element.style.top = `${Math.max(EDGE, Math.min(y, innerHeight - height - EDGE))}px`;
+      // It grows out of what was pressed.
+      element.style.transformOrigin = `${beside ? (x < from.left ? "100%" : "0") : `${Math.max(0, Math.min((from.left + from.right) / 2 - left, width))}px`} ${y < from.top && !beside ? "100%" : "0"}`;
     };
     place();
     const seen = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
@@ -82,6 +96,7 @@ export type Entry = Item | "-" | null | false;
 /** Arrows, Enter, the first letters, and → for a menu in it. */
 export function Menu({ at, items, label, onClose, beside }: { at: At; items: Entry[]; label: string; onClose(): void; beside?: boolean }) {
   const list = useRef<HTMLDivElement>(null);
+  const mark = useRef<HTMLSpanElement>(null);
   const [open, setOpen] = useState<{ item: Item; at: Element } | null>(null);
   const move = (by: number, from = document.activeElement) => {
     const all = Array.from(list.current!.querySelectorAll<HTMLElement>(':scope > [role^="menuitem"]:not(:disabled)'));
@@ -109,7 +124,8 @@ export function Menu({ at, items, label, onClose, beside }: { at: At; items: Ent
       event.preventDefault();
       event.stopPropagation();
     }}>
-      <div ref={list} className="bbmd-popup-list">
+      <div ref={list} className="bbmd-popup-list bbmd-glides" onFocus={(event) => event.target.parentElement === list.current && glideTo(mark.current!, event.target)}>
+        <span ref={mark} aria-hidden className="bbmd-mark" />
         {items.map((item, index) => {
           if (!item) return null;
           if (item === "-") return <div key={index} role="separator" className="bbmd-popup-line" />;
@@ -204,6 +220,7 @@ export function ColorDrop(props: { icon: IconName; title: string; value: string 
 /** A window over all else, for what needs more than one answer. Esc closes it. */
 export function Dialog(props: { title: string; onClose(): void; children: ReactNode; /** The buttons at its end. */ actions?: ReactNode; wide?: boolean; onSubmit?(): void }) {
   const ref = useRef<HTMLDialogElement>(null);
+  useSoftLeave(ref);
   useEffect(() => {
     const element = ref.current!;
     if (element.showModal) element.showModal();

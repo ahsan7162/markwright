@@ -33,7 +33,7 @@ import type { Quote } from "../fidelity/quote";
 import { AgentPanel, useAgentFile } from "./AgentPanel";
 import { Banner } from "./Banner";
 import { Segments } from "./Panel";
-import { ChangesPanel, ChatBox, ConflictBanner, DraftBanner, keptIn, Loading, SaveProblem, SaveState, useTabVisible, type Changes } from "./shell";
+import { ChangesPanel, ChatBox, ConflictBanner, DraftBanner, keptIn, KindTile, Loading, SaveProblem, SaveState, useTabVisible, type Changes } from "./shell";
 import { importedFile } from "./agent-file";
 import { describeChange, patchOf } from "./changes";
 import type { HistoryContract } from "../history/store";
@@ -421,7 +421,7 @@ export function MarkdownOpener({ path, source, Original, card }: PluginFileOpene
     >
       <div data-tools className={`bbmd-head flex items-center gap-1.5 border-b border-border ${card ? "px-3 py-1.5" : "py-2 pl-4 pr-3"}`}>
         <div className="bbmd-head-name flex min-w-20 flex-1 items-center gap-2">
-          {card ? null : <Icon name={agentFile ? "template-agents" : "file"} className="text-muted-foreground" />}
+          {card ? null : <KindTile kind="markdown" icon={agentFile ? "template-agents" : "file"} />}
           {header}
         </div>
         <SaveState session={session} autosave={autosave} readOnly={gated !== null && mode === "rich"} lastSave={lastSave} open={changes !== null} onChanges={() => setChanges((shown) => (shown ? null : history.beforeSave === null ? "opened" : "save"))} />

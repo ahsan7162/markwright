@@ -1,5 +1,6 @@
 // Plain text and logs.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Icon } from "../../editor/icons";
 import { Tool } from "../../editor/Tool";
 import type { Syntax } from "../../opener/source-lines";
 import type { EditorProps } from "../editor";
@@ -31,8 +32,8 @@ export function Editor(props: EditorProps) {
     const end = value.indexOf("\n", at);
     goTo.current?.(at, Math.min(at + 200, end < 0 ? value.length : end));
   };
-  const count = (places: readonly number[], word: string) => places.length ? (
-    <button type="button" className={`bbmd-level-${word}`} title={`Go to the next one${word === "error" || !levels.errors.length ? " (F8, and ⇧F8 back)" : ""}`} onClick={() => next(places)}>{places.length.toLocaleString()} {word}{places.length === 1 ? "" : "s"}</button>
+  const count = (places: readonly number[], word: "error" | "warning") => places.length ? (
+    <button type="button" className={`bbmd-level-${word}`} title={`Go to the next one${word === "error" || !levels.errors.length ? " (F8, and ⇧F8 back)" : ""}`} onClick={() => next(places)}><Icon name={word === "error" ? "callout-caution" : "callout-warning"} />{places.length.toLocaleString()} {word}{places.length === 1 ? "" : "s"}</button>
   ) : null;
   return (
     <div className="bbmd-pane" onKeyDown={(event) => {

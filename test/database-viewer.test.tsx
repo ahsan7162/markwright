@@ -92,7 +92,7 @@ it("runs the statement with the caret, adds up what is chosen, and sorts the res
   await within(result).findByText("10");
   expect(view.getByText("Statement 2 of 2")).toBeTruthy();
   fireEvent.keyDown(result, { key: "ArrowDown", shiftKey: true });
-  await view.findByText("Sum: 30");
+  await view.findByRole("button", { name: "Sum: 30" });
   fireEvent.keyDown(result, { key: "ArrowUp" });
   fireEvent.contextMenu(result.querySelector("[data-at]") ?? result);
   fireEvent.click(await view.findByRole("menuitem", { name: /Only rows without it/ }));

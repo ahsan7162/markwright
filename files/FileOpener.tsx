@@ -13,7 +13,7 @@ import { useDocumentSession } from "../opener/document-session";
 import { isText, placeIn } from "../opener/place";
 import { Segments } from "../opener/Panel";
 import { resolveFile, type ResolvedFile } from "../opener/resolve-file";
-import { ChangesPanel, ChatBox, ConflictBanner, DraftBanner, Loading, OutsideBanner, SaveProblem, SaveState, useTabVisible, type Changes } from "../opener/shell";
+import { ChangesPanel, ChatBox, ConflictBanner, DraftBanner, KindTile, Loading, OutsideBanner, SaveProblem, SaveState, useTabVisible, type Changes } from "../opener/shell";
 import { useFileWatch } from "../watch/use-file-watch";
 import type { FileEditor } from "./editor";
 import { useAsk } from "./kit/ask";
@@ -40,10 +40,10 @@ export function FileOpener(props: PluginFileOpenerProps) {
   const visible = useTabVisible();
   const [seen, setSeen] = useState(visible);
   if (visible && !seen) setSeen(true);
-  if (settings.isLoading || !seen) return <Loading />;
+  if (settings.isLoading || !seen) return <Loading kind={kind?.id} />;
   if (!kind || settings.values?.[kind.setting] === false) return <props.Original />;
   const key = `${props.source.kind}:${props.source.environmentId ?? props.source.threadId ?? ""}:${props.path}`;
-  return kind.id === "database" ? <OpenDatabase key={key} {...props} /> : <OpenFile key={key} {...props} load={EDITORS[kind.id]} icon={KIND_ICON[kind.id]} autosave={settings.values?.autosave !== false} visible={visible} />;
+  return kind.id === "database" ? <OpenDatabase key={key} {...props} /> : <OpenFile key={key} {...props} load={EDITORS[kind.id]} kind={kind.id} autosave={settings.values?.autosave !== false} visible={visible} />;
 }
 
 /** What `load` brings, or why it can't. */
@@ -61,7 +61,7 @@ function useLoaded<T>(load: () => Promise<T>): { value: T | null; problem: strin
 function OpenDatabase(props: PluginFileOpenerProps) {
   const { value, problem } = useLoaded(() => import("./database/DatabaseViewer"));
   if (problem) return <Problem text={problem} Original={props.Original} />;
-  return value ? <value.DatabaseViewer {...props} /> : <Loading />;
+  return value ? <value.DatabaseViewer {...props} /> : <Loading kind="database" />;
 }
 
 export const Problem = ({ text, Original }: { text: string; Original: ComponentType }) => (
@@ -80,7 +80,7 @@ class Guard extends Component<{ children: ReactNode; failed(reason: string): Rea
   }
 }
 
-function OpenFile({ path, source, Original, load, icon, autosave, visible }: PluginFileOpenerProps & { load(): Promise<FileEditor>; icon: IconName; autosave: boolean; visible: boolean }) {
+function OpenFile({ path, source, Original, load, kind, autosave, visible }: PluginFileOpenerProps & { load(): Promise<FileEditor>; kind: KindId; autosave: boolean; visible: boolean }) {
   const sdk = useSdk();
   const navigate = useBbNavigate();
   const rpc = useRpc<HistoryContract>();
@@ -158,7 +158,7 @@ function OpenFile({ path, source, Original, load, icon, autosave, visible }: Plu
   const grew = session.outside !== null && (kindOf(path)?.id === "text" || /\.(jsonl|ndjson)$/i.test(path)) && session.outside.now.startsWith(session.outside.before);
   const problem = loaded.problem ?? (phase.kind === "error" ? phase.message : null);
   if (problem) return <Problem text={problem} Original={Original} />;
-  if (!file || !editor || !place || phase.kind !== "ready") return <Loading />;
+  if (!file || !editor || !place || phase.kind !== "ready") return <Loading kind={kind} />;
   const failed = (reason: string) => <Problem text={reason} Original={Original} />;
   return (
     <div
@@ -181,7 +181,7 @@ function OpenFile({ path, source, Original, load, icon, autosave, visible }: Plu
     >
       <div data-tools className="bbmd-head flex items-center gap-1.5 border-b border-border py-2 pl-4 pr-3">
         <div className="bbmd-head-name flex min-w-20 flex-1 items-center gap-2">
-          <Icon name={icon} className="text-muted-foreground" />
+          <KindTile kind={kind} icon={KIND_ICON[kind]} />
           <FileLink target={file.target} className="truncate text-[13.5px] font-semibold hover:underline">{path.split("/").pop()}</FileLink>
         </div>
         <SaveState session={session} autosave={autosave} lastSave={lastSave} open={changes !== null} onChanges={() => setChanges((shown) => (shown ? null : history.beforeSave === null ? "opened" : "save"))} />

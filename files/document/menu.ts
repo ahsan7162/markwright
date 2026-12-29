@@ -32,7 +32,7 @@ export function itemsFor(doc: Doc, on: On): Entry[] {
     document.execCommand(what);
   };
   return [
-    { label: "Cut", keys: "⌘X", disabled: empty, run: does("cut") },
+    { label: "Cut", icon: "cut", keys: "⌘X", disabled: empty, run: does("cut") },
     { label: "Copy", keys: "⌘C", icon: "copy", disabled: empty, run: does("copy") },
     "-",
     { label: "Quote in chat", icon: "chat", disabled: empty, run: () => on.chat(false) },

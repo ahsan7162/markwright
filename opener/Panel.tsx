@@ -4,8 +4,8 @@ import { Icon, type IconName } from "../editor/icons";
 import { leaveCopy } from "../editor/leave";
 
 /** React removes a panel at once, so what folds away is a copy. */
-export function useFoldAway() {
-  const ref = useRef<HTMLDivElement>(null);
+export function useFoldAway<Kind extends HTMLElement = HTMLDivElement>() {
+  const ref = useRef<Kind>(null);
   useLayoutEffect(() => {
     const element = ref.current!;
     return () => {

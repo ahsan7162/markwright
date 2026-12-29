@@ -428,7 +428,7 @@ export function SourcePane(props: SourcePaneProps) {
         {props.status}
         {leaving ? <span role="status">Tab now leaves the text</span> : null}
         <span className="flex-1" />
-        <button type="button" onClick={(event) => setGoingTo(event.currentTarget)}>Line {place.line}, column {place.column}{place.selected ? ` (${place.selected} selected)` : ""}</button>
+        <button type="button" title="Go to a line" onClick={(event) => setGoingTo(event.currentTarget)}>Line {place.line}, column {place.column}{place.selected ? ` (${place.selected} selected)` : ""}</button>
         <span>{count.lines.toLocaleString()} {count.lines === 1 ? "line" : "lines"}</span>
         {count.words ? <span>{count.words.toLocaleString()} {count.words === 1 ? "word" : "words"}</span> : null}
       </footer>

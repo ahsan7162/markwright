@@ -36,8 +36,8 @@
 .bbmd-slide-app[data-narrow] .bbmd-slide-body { flex-direction: column; }
 .bbmd-slide-size { opacity: 0.8; }
 .bbmd-slide-zoom { margin-left: auto; display: flex; align-items: center; gap: 2px; }
-.bbmd-slide-zoom > button { height: 22px; }
-.bbmd-status-bar .bbmd-icon { display: inline-block; width: 13px; height: 13px; vertical-align: -2px; }
+.bbmd-slide-zoom > button { height: 24px; }
+.bbmd-status-bar > .bbmd-slide-zoom { padding: 0; }
 .bbmd-slide-app .bbmd-status-bar > button[aria-pressed="false"] { opacity: 0.6; }
 
 /* The small slides. */
