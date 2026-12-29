@@ -117,6 +117,15 @@ function OpenFile({ path, source, Original, load, kind, autosave, visible }: Plu
   const frame = useRef<HTMLDivElement>(null);
   const finder = useFinder(frame);
 
+  // What comes in with a move does so once, not again when the file is read again.
+  const ready = phase.kind === "ready" && !!editor;
+  const [arriving, setArriving] = useState(true);
+  useEffect(() => {
+    if (!ready) return;
+    const timer = setTimeout(() => setArriving(false), 1200);
+    return () => clearTimeout(timer);
+  }, [ready]);
+
   // By hand, a draft is simply the text not saved yet: go on with it, or new typing would replace it.
   const goOn = !autosave && phase.kind === "ready" && status === "saved" && draft !== null && !draft.discarded;
   useEffect(() => {
@@ -163,6 +172,7 @@ function OpenFile({ path, source, Original, load, kind, autosave, visible }: Plu
   return (
     <div
       ref={frame}
+      data-arriving={arriving || undefined}
       onPointerDownCapture={isUsed}
       onFocusCapture={isUsed}
       className="bbmd-app flex h-full min-h-0 flex-col bg-background"

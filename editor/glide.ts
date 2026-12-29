@@ -19,3 +19,30 @@ export function useGlide(list: RefObject<HTMLElement | null>, chosen: string, wh
   useLayoutEffect(() => void (mark.current && glideTo(mark.current, list.current!.querySelector<HTMLElement>(chosen))), when);
   return mark;
 }
+
+export interface Frame { left: number; top: number; width: number; height: number }
+/** Two moves closer to each other than this are a key held down: the frame keeps up, and doesn't fly. */
+const QUICK_MS = 90;
+
+/**
+ * The frame of the chosen cell flies to the next one. The real frame is there at once, and only hidden meanwhile
+ * (`data-flying` on `box`), so nothing waits for it. `at`: where it is now, or null where it can't be followed.
+ */
+export function useFlyingFrame(box: RefObject<HTMLElement | null>, at: Frame | null, /** Something else than the cell changed, such as the sheet or its zoom. */ same: unknown) {
+  const frame = useRef<HTMLElement>(null);
+  const was = useRef<{ at: Frame | null; same: unknown; when: number }>({ at: null, same, when: 0 });
+  useLayoutEffect(() => {
+    const [old, now] = [was.current, performance.now()];
+    if (old.same === same && old.at && at && old.at.left === at.left && old.at.top === at.top && old.at.width === at.width && old.at.height === at.height) return;
+    was.current = { at, same, when: now };
+    const [own, element] = [frame.current, box.current];
+    if (!own?.animate || !element) return;
+    for (const flight of own.getAnimations()) flight.cancel();
+    if (!at || !old.at || old.same !== same || now - old.when < QUICK_MS || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const place = ({ left, top, width, height }: Frame) => ({ visibility: "visible", translate: `${left}px ${top}px`, width: `${width}px`, height: `${height}px` });
+    element.dataset.flying = "";
+    const landed = () => own.getAnimations().length || delete element.dataset.flying;
+    own.animate([place(old.at), place(at)], { duration: 130, easing: "cubic-bezier(0.23, 1, 0.32, 1)" }).finished.then(landed, landed);
+  });
+  return frame;
+}

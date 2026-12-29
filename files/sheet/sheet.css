@@ -4,8 +4,10 @@
 .bbmd-sheet-font { width: 104px; }
 .bbmd-formula-bar { flex: none; display: flex; align-items: flex-start; min-height: 30px; border-bottom: 1px solid var(--border); font: 13px/20px var(--font-sans, system-ui, sans-serif); }
 .bbmd-formula-bar > input { width: 104px; height: 29px; padding: 0 10px; border: 0; border-right: 1px solid var(--border); background: transparent; font-weight: 500; outline: none; }
+.bbmd-formula-bar > input { transition: background-color var(--bbmd-fast); }
+.bbmd-formula-bar > input:hover { background: var(--state-hover, var(--muted)); }
 .bbmd-formula-bar > input:focus { background: color-mix(in srgb, var(--primary) 9%, transparent); }
-.bbmd-formula-bar > span { padding: 5px 4px 0 10px; color: var(--muted-foreground); font: italic 12.5px/20px Georgia, serif; user-select: none; }
+.bbmd-formula-bar > span { padding: 5px 4px 0 10px; color: color-mix(in srgb, var(--primary) 60%, var(--muted-foreground)); font: italic 12.5px/20px Georgia, serif; user-select: none; }
 .bbmd-formula-bar > textarea { flex: 1; min-width: 0; min-height: 29px; max-height: 110px; padding: 5px 10px 4px 6px; border: 0; background: transparent; color: var(--foreground); resize: none; outline: none; field-sizing: content; }
 .bbmd-formula-bar > textarea[data-spilled] { opacity: 0.55; }
 .bbmd-sheet-box { position: relative; flex: 1; min-height: 0; overflow: hidden; }
@@ -24,6 +26,8 @@
 .bbmd-sheet-part { position: absolute; top: 0; }
 .bbmd-sheet-part[data-held] { background: var(--background); box-shadow: 1px 0 0 color-mix(in srgb, var(--foreground) 28%, transparent); }
 .bbmd-sheet-head { position: relative; display: grid; place-items: center; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--head); color: var(--muted-foreground); font-size: 11.5px; font-variant-numeric: tabular-nums; cursor: default; }
+.bbmd-sheet-head { transition: background-color var(--bbmd-fast), color var(--bbmd-fast); }
+.bbmd-sheet-head:hover { color: var(--foreground); }
 .bbmd-sheet-head[data-on] { background: color-mix(in srgb, var(--primary) 20%, var(--background)); color: var(--foreground); font-weight: 600; }
 .bbmd-sheet-head > i { position: absolute; touch-action: none; }
 .bbmd-sheet-head > i[data-size="col"] { top: 0; right: -4px; z-index: 1; width: 8px; height: 100%; cursor: col-resize; }
@@ -62,6 +66,12 @@
 .bbmd-sheet-mark[data-kind="active"]:not([data-top]) { border-top-width: 0; }
 .bbmd-sheet-mark[data-kind="active"]:not([data-bottom]) { border-bottom-width: 0; }
 .bbmd-sheet-handle { position: absolute; bottom: -4px; z-index: 3; width: 8px; height: 8px; border: 1px solid var(--background); border-radius: 50%; background: var(--primary); cursor: crosshair; touch-action: none; }
+/* The frame on its way to the next cell. */
+.bbmd-sheet-flying { position: absolute; z-index: 5; top: 0; left: 0; border: 2px solid var(--primary); visibility: hidden; pointer-events: none; }
+.bbmd-sheet[data-flying] :is(.bbmd-sheet-mark[data-kind="active"], .bbmd-sheet-handle) { visibility: hidden; }
+.bbmd-sheet-handle { transition: scale var(--bbmd-fast) var(--bbmd-spring); }
+.bbmd-sheet-handle::after { content: ""; position: absolute; inset: -5px; }
+.bbmd-sheet-handle:hover { scale: calc(1 + 0.5 * var(--bbmd-move)); }
 .bbmd-sheet-line { position: absolute; z-index: 6; background: var(--primary); pointer-events: none; }
 .bbmd-sheet-line[data-axis="col"] { top: 0; bottom: 0; width: 2px; }
 .bbmd-sheet-line[data-axis="row"] { left: 0; right: 0; height: 2px; }
@@ -87,6 +97,14 @@
 .bbmd-offers p > small { display: block; color: var(--muted-foreground); }
 
 .bbmd-object { position: absolute; z-index: 1; border: 1px solid var(--border); border-radius: 6px; background: var(--card, var(--background)); cursor: move; outline: none; }
+/* One that begins in the rows or columns held at the edge is whole until the sheet is scrolled. */
+.bbmd-sheet:not([data-scrolled]) .bbmd-object { z-index: 5; }
+.bbmd-object { transition: box-shadow var(--bbmd-fast), border-color var(--bbmd-fast); }
+.bbmd-object:hover:not([data-chosen]) { border-color: color-mix(in srgb, var(--primary) 50%, transparent); }
+[data-arriving] .bbmd-object[data-kind="chart"] > svg { animation: bbmd-write 700ms var(--bbmd-ease) 120ms backwards; }
+/* What the pointer is on stands out of the rest. */
+.bbmd-object > svg :is(rect, path, circle):has(> title) { transition: opacity var(--bbmd-fast); }
+@media (hover: hover) { .bbmd-object > svg:has(> * > title):has(:hover > title) :is(rect, path, circle):has(> title):not(:hover) { opacity: 0.35; } }
 .bbmd-object[data-kind="image"], .bbmd-object[data-kind="other"] { border-color: transparent; background: none; }
 .bbmd-object > :is(svg, img) { display: block; width: 100%; height: 100%; }
 .bbmd-object[data-chosen] { box-shadow: 0 0 0 2px var(--primary); }
@@ -98,11 +116,12 @@
 .bbmd-object > i:is([data-grip="e"], [data-grip="w"]) { top: calc(50% - 5px); cursor: ew-resize; }
 .bbmd-object > i:is([data-grip="nw"], [data-grip="se"]) { cursor: nwse-resize; } .bbmd-object > i:is([data-grip="ne"], [data-grip="sw"]) { cursor: nesw-resize; }
 
-.bbmd-sheet-foot { flex: none; display: flex; align-items: center; gap: 12px; min-height: 34px; padding: 0 10px; border-top: 1px solid var(--border); color: var(--muted-foreground); font: 12px var(--font-sans, system-ui, sans-serif); white-space: nowrap; overflow: hidden; }
+.bbmd-sheet-foot { flex: none; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px; border-top: 1px solid var(--border); color: var(--muted-foreground); font: 12px var(--font-sans, system-ui, sans-serif); white-space: nowrap; overflow: hidden; }
 .bbmd-sheet-tabs { display: flex; gap: 2px; min-width: 60px; overflow-x: auto; scrollbar-width: none; }
 .bbmd-sheet-tabs > button { flex: none; position: relative; height: 26px; padding: 0 11px; border-radius: 7px; font-weight: 500; font-size: 12.5px; touch-action: none; }
 .bbmd-sheet-tabs > button:hover { background: var(--state-hover, var(--muted)); color: var(--foreground); }
-.bbmd-sheet-tabs > button[aria-selected="true"] { background: color-mix(in srgb, var(--primary) 15%, transparent); color: var(--foreground); font-weight: 600; }
+.bbmd-sheet-tabs > .bbmd-mark { background: color-mix(in srgb, var(--primary) 17%, transparent); }
+.bbmd-sheet-tabs > button[aria-selected="true"] { background: none; color: var(--foreground); font-weight: 600; }
 .bbmd-sheet-tabs > button::after { content: ""; position: absolute; left: 9px; right: 9px; bottom: 2px; height: 2px; border-radius: 1px; background: var(--tab, transparent); }
 .bbmd-sheet-tabs > button[data-drop] { box-shadow: inset 2px 0 0 var(--primary); }
 .bbmd-sheet-tabs > input { height: 26px; padding: 0 9px; border: 1px solid var(--primary); border-radius: 7px; background: transparent; color: var(--foreground); font-size: 12.5px; outline: none; }

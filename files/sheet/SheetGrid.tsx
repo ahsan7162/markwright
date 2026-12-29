@@ -1,6 +1,7 @@
 // Draws the part of a sheet that is on the screen, and says what the pointer does on it. A row is drawn again only when
 // something in it is different, so typing in a large sheet costs as much as in a small one.
 import { forwardRef, memo, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useFlyingFrame, type Frame } from "../../editor/glide";
 import { Icon } from "../../editor/icons";
 import { cellsOf, heightOf, isEmpty, keyOf, mergeAt, rowAt, widthOf, type Book, type Cell, type Row, type Sheet } from "./model";
 import { general, generalIn } from "./format";
@@ -263,6 +264,7 @@ export const SheetGrid = forwardRef<GridHandle, GridProps>(function SheetGrid(pr
   const look = () => {
     const element = box.current;
     if (!element) return;
+    element.toggleAttribute("data-scrolled", element.scrollTop > 0 || element.scrollLeft > 0);
     const { geometry: g, sheet: s } = latest.current;
     const [top, left] = [element.scrollTop + g.top(s.frozen.rows), element.scrollLeft + g.left(s.frozen.cols)];
     // In steps, so that a little scrolling draws nothing.
@@ -423,6 +425,18 @@ export const SheetGrid = forwardRef<GridHandle, GridProps>(function SheetGrid(pr
     }, () => latest.current.onPress({ ...last, kind: start.kind }, event, "up"));
   };
 
+  // What is held at the edge isn't where it is in the sheet, once that is scrolled.
+  const active = marks.find(({ kind }) => kind === "active")?.range;
+  const isHeld = (range: Range) => (range.r1 < frozen.rows && (box.current?.scrollTop ?? 0) > 0) || (range.c1 < frozen.cols && (box.current?.scrollLeft ?? 0) > 0);
+  const frameAt: Frame | null = active && !isHeld(active) ? { left: geometry.headWidth + geometry.left(active.c1) - 1, top: geometry.headHeight + geometry.top(active.r1) - 1, width: geometry.left(active.c2 + 1) - geometry.left(active.c1) + 1, height: geometry.top(active.r2 + 1) - geometry.top(active.r1) + 1 } : null;
+  const flying = useFlyingFrame(box, frameAt, geometry);
+  const shownSheet = useRef(sheet.id);
+  useLayoutEffect(() => {
+    if (shownSheet.current === sheet.id) return;
+    shownSheet.current = sheet.id;
+    box.current!.firstElementChild!.animate?.([{ opacity: 0.2 }, { opacity: 1 }], { duration: 180, easing: "ease-out" });
+  }, [sheet.id]);
+
   const all = filling ? [...marks, { range: filling, kind: "fill" as const }] : marks;
   const main = chosen[chosen.length - 1];
   const rowsOn = (row: number) => chosen.some(({ r1, r2 }) => row >= r1 && row <= r2);
@@ -485,6 +499,7 @@ export const SheetGrid = forwardRef<GridHandle, GridProps>(function SheetGrid(pr
         </div>
         <div className="bbmd-sheet-rows" style={{ top: geometry.headHeight, width: geometry.headWidth + geometry.left(geometry.cols) }}>{shown}</div>
         {props.children}
+        <i ref={flying} aria-hidden className="bbmd-sheet-flying" />
         {line ? <i aria-hidden className="bbmd-sheet-line" data-axis={line.axis} style={line.axis === "col" ? { left: line.at } : { top: line.at }} /> : null}
       </div>
     </div>

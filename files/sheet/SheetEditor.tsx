@@ -5,6 +5,7 @@ import { ruleOf, type Query } from "../../editor/query";
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ClipboardEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { useBbNavigate } from "@get-bb/plugin-sdk/app";
 import { toast } from "sonner";
+import { useGlide } from "../../editor/glide";
 import { Icon } from "../../editor/icons";
 import { Tool } from "../../editor/Tool";
 import type { Writer } from "../../opener/document-session";
@@ -1467,6 +1468,8 @@ function SheetTabs(props: { book: Book; sheet: Sheet; visible: readonly Sheet[];
     return `${shown.toLocaleString()} of ${Math.max(0, last - first + 1).toLocaleString()} rows`;
   }, [sheet]);
   const drag = useRef<{ id: number; x: number; moved: boolean } | null>(null);
+  const tabs = useRef<HTMLDivElement>(null);
+  const mark = useGlide(tabs, '[aria-selected="true"]', [sheet.id, visible, naming]);
   const [drop, setDrop] = useState<number | null>(null);
   // Whether a sheet is protected says nothing about the book.
   const change = (work: (book: Book) => { book: Book; id: number } | Book) => {
@@ -1503,7 +1506,8 @@ function SheetTabs(props: { book: Book; sheet: Sheet; visible: readonly Sheet[];
       {props.isBook ? (
         <>
           <button type="button" className="bbmd-tool bbmd-square" title="Add a sheet" aria-label="Add a sheet" disabled={props.locked} onClick={() => change((old) => edits.addSheet(old, sheet.id))}><Icon name="plus" /></button>
-          <div role="tablist" aria-label="Sheets" className="bbmd-sheet-tabs">
+          <div ref={tabs} role="tablist" aria-label="Sheets" className="bbmd-sheet-tabs bbmd-glides">
+            <span ref={mark} aria-hidden className="bbmd-mark" />
             {visible.map((one) => naming === one.id ? (
               <input key={one.id} autoFocus aria-label="Name of the sheet" defaultValue={one.name} maxLength={31} spellCheck={false} size={Math.max(4, one.name.length)} onFocus={(event) => event.target.select()} onKeyDown={(event) => {
                 event.stopPropagation();
