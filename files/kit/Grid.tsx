@@ -269,7 +269,8 @@ export function Grid(props: GridProps) {
   };
 
   const [atRow, atColumn] = [range?.toRow ?? -1, range?.toColumn ?? -1];
-  const inSight = !editing && atRow >= first && atRow < last && atColumn >= 0 && atColumn < columns.length;
+  // Only one cell: while a range is drawn, the frame stays at the pointer.
+  const inSight = !editing && range?.row === atRow && range.column === atColumn && atRow >= first && atRow < last && atColumn >= 0 && atColumn < columns.length;
   const under = rows.top(0);
   // Another width of a column, or a very long list that is moved under its element, is no move of the frame.
   // eslint-disable-next-line react-hooks/exhaustive-deps

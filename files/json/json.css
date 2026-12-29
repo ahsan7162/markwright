@@ -16,7 +16,9 @@
 /* A line for each level, without an element for each. */
 .bbmd-json-row::before { content: ""; position: absolute; left: 34px; top: 0; bottom: 0; width: max(0px, calc(var(--bbmd-depth) - 9px)); background: repeating-linear-gradient(to right, color-mix(in srgb, var(--border) 85%, transparent) 0 1px, transparent 1px 18px); pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) {
-  .bbmd-json-tree[data-turning] .bbmd-json-row { transition: top var(--bbmd-normal) var(--bbmd-ease); animation: bbmd-fade var(--bbmd-normal) var(--bbmd-ease); }
+  .bbmd-json-tree[data-turning] .bbmd-json-row { transition: top var(--bbmd-normal) var(--bbmd-ease), opacity var(--bbmd-normal) var(--bbmd-ease); }
+  /* Only those that come: an animation would begin on every row there is. */
+  @starting-style { .bbmd-json-tree[data-turning] .bbmd-json-row { opacity: 0; } }
 }
 .bbmd-json-row:hover { background: color-mix(in srgb, var(--muted) 45%, transparent); }
 .bbmd-json-row[data-found] { background: color-mix(in srgb, #facc15 22%, transparent); }

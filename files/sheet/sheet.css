@@ -105,7 +105,7 @@
 /* What the pointer is on stands out of the rest. */
 /* Only its points feel the pointer, so the drawing is hovered when one of them is. `:has` would say it too, but slows down scrolling. */
 .bbmd-object > svg { pointer-events: none; }
-.bbmd-point { pointer-events: auto; transition: opacity var(--bbmd-fast); }
+.bbmd-object .bbmd-point { pointer-events: auto; transition: opacity var(--bbmd-fast); }
 @media (hover: hover) { .bbmd-object > svg:hover .bbmd-point:not(:hover) { opacity: 0.35; } }
 .bbmd-object[data-kind="image"], .bbmd-object[data-kind="other"] { border-color: transparent; background: none; }
 .bbmd-object > :is(svg, img) { display: block; width: 100%; height: 100%; }
