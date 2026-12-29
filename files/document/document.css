@@ -105,17 +105,26 @@
 .bbmd-doc-text.bbmd-doc-column, .bbmd-doc-text.bbmd-doc-column * { cursor: col-resize; }
 
 /* Beside the text. Over it in a narrow panel. */
-.bbmd-doc-side { flex: none; width: 260px; overflow: auto; padding: 6px 8px 16px; border-left: 1px solid var(--border); background: var(--background); font: 13px/1.45 var(--font-sans, system-ui, sans-serif); }
+.bbmd-doc-side { flex: none; width: 272px; overflow: auto; padding: 6px 10px 16px; animation: bbmd-from-right var(--bbmd-panel) var(--bbmd-ease); border-left: 1px solid var(--border); background: var(--background); font: 13px/1.45 var(--font-sans, system-ui, sans-serif); }
 .bbmd-doc-side > p { padding: 4px 8px; color: var(--muted-foreground); }
+.bbmd-doc-side > .bbmd-doc-none { display: grid; justify-items: center; gap: 10px; padding: 36px 20px; text-align: center; }
+.bbmd-doc-side > .bbmd-mark { background: color-mix(in srgb, var(--primary) 12%, transparent); box-shadow: inset 2px 0 color-mix(in srgb, var(--primary) 75%, var(--foreground)); }
+.bbmd-who { flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin-right: 9px; border-radius: 50%; background: color-mix(in srgb, var(--kind) 22%, var(--background)); color: color-mix(in srgb, var(--kind) 70%, var(--foreground)); font-size: 10px; font-weight: 650; letter-spacing: 0.02em; }
 .bbmd-doc-side-head { display: flex; align-items: center; justify-content: space-between; min-height: 34px; padding-left: 8px; }
 .bbmd-doc-side-head > span { display: flex; }
-.bbmd-doc-heading { display: block; width: 100%; padding: 4px 8px; border-radius: 6px; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; color: var(--muted-foreground); content-visibility: auto; contain-intrinsic-height: auto 27px; }
+.bbmd-doc-heading { display: block; width: 100%; padding: 5px 8px; border-radius: 7px; transition: color var(--bbmd-fast), background-color var(--bbmd-fast); overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; color: var(--muted-foreground); content-visibility: auto; contain-intrinsic-height: auto 27px; }
 .bbmd-doc-heading:hover { background: var(--state-hover, var(--muted)); color: var(--foreground); }
+.bbmd-doc-heading[data-top] { color: color-mix(in srgb, var(--foreground) 82%, transparent); font-weight: 550; }
+.bbmd-doc-heading[aria-current]:hover { background: none; }
 .bbmd-doc-heading[aria-current] { color: var(--foreground); font-weight: 600; }
-.bbmd-doc-said-by { display: flex; align-items: flex-start; margin: 4px 0; padding: 6px 4px 6px 8px; border: 1px solid var(--border); border-radius: 9px; }
-.bbmd-doc-said-by[data-on] { border-color: var(--primary); }
+.bbmd-doc-said-by { display: flex; align-items: flex-start; margin: 6px 0; padding: 9px 5px 9px 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--card, var(--background)); animation: bbmd-in var(--bbmd-panel) var(--bbmd-ease) backwards; animation-delay: calc(min(sibling-index(), 10) * 22ms); transition: border-color var(--bbmd-fast), box-shadow var(--bbmd-fast), translate var(--bbmd-normal) var(--bbmd-ease); }
+@media (hover: hover) { .bbmd-doc-said-by:hover { border-color: color-mix(in srgb, var(--foreground) 22%, var(--border)); box-shadow: 0 4px 14px rgb(0 0 0 / 0.12); translate: 0 calc(-1px * var(--bbmd-move)); } }
+.bbmd-doc-said-by[data-on] { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 16%, transparent); }
+.bbmd-doc-did { display: inline-flex; align-items: center; gap: 3px; }
+.bbmd-doc-did > .bbmd-icon { width: 11px; height: 11px; }
+.bbmd-tool.bbmd-doc-yes:hover { background: color-mix(in srgb, #1a7f37 18%, transparent); color: color-mix(in srgb, #1a7f37 60%, var(--foreground)); }
 .bbmd-doc-said-by[data-done] { opacity: 0.6; }
-.bbmd-doc-said-by > button:first-child { flex: 1; min-width: 0; text-align: left; }
+.bbmd-doc-said-by > .bbmd-who + button { flex: 1; min-width: 0; text-align: left; }
 .bbmd-doc-said-by time { color: var(--muted-foreground); font-size: 11.5px; }
 .bbmd-doc-said-by :is(q, button > span) { display: block; overflow-wrap: anywhere; white-space: pre-wrap; }
 .bbmd-doc-said-by q { margin: 2px 0; padding-left: 7px; border-left: 2px solid #d4a72c; color: var(--muted-foreground); font-size: 12px; quotes: none; }

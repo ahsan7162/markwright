@@ -1,7 +1,8 @@
 // Beside the text: its headings, or what people said about it and changed in it.
-import { useEffect, useMemo, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { TextSelection } from "@tiptap/pm/state";
-import { Icon } from "../../editor/icons";
+import { useGlide } from "../../editor/glide";
+import { Icon, type IconName } from "../../editor/icons";
 import { changesIn, deleteComment, settleChanges, type Doc } from "./commands";
 import { structureKey, structureOf, type Heading } from "./structure";
 
@@ -12,6 +13,14 @@ const Head = ({ title, onClose }: { title: string; onClose(): void }) => (
     <button type="button" className={square} aria-label="Close" title="Close" onClick={onClose}><Icon name="close" /></button>
   </div>
 );
+/** Nothing is here yet, and how to change that. */
+const None = ({ icon, words }: { icon: IconName; words: string }) => <p className="bbmd-doc-none"><span aria-hidden className="bbmd-tile"><Icon name={icon} /></span>{words}</p>;
+/** The first letters of a name, always in the same colour. */
+function Who({ name }: { name: string }) {
+  let hue = 7;
+  for (const letter of name) hue = (hue * 31 + letter.codePointAt(0)!) % 360;
+  return <span aria-hidden className="bbmd-who" style={{ "--kind": `hsl(${hue} 62% 52%)` } as CSSProperties}>{name.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => Array.from(word)[0]).join("").toUpperCase() || "?"}</span>;
+}
 const select = ({ view }: Doc, from: number, to = from) => {
   view.dispatch(view.state.tr.setSelection(TextSelection.between(view.state.doc.resolve(from), view.state.doc.resolve(to))));
   view.focus();
@@ -42,13 +51,16 @@ export function Outline({ doc, headings, desk, onClose, onGo }: { doc: Doc; head
       scroller.removeEventListener("scroll", soon);
     };
   }, [doc, headings, desk]);
+  const list = useRef<HTMLElement>(null);
+  const mark = useGlide(list, "[aria-current]", [here, headings]);
   const least = Math.min(...headings.map(({ level }) => level));
   return (
-    <nav aria-label="Outline" className="bbmd-doc-side">
+    <nav ref={list} aria-label="Outline" className="bbmd-doc-side bbmd-glides">
+      <span ref={mark} aria-hidden className="bbmd-mark" />
       <Head title="Outline" onClose={onClose} />
-      {headings.length ? null : <p>No headings yet. Give a line a style such as Heading 1.</p>}
+      {headings.length ? null : <None icon="outline" words="No headings yet. Give a line a style such as Heading 1." />}
       {headings.map(({ pos, level, text }, i) => (
-        <button key={i} type="button" className="bbmd-doc-heading" aria-current={i === here ? "location" : undefined} style={{ paddingLeft: 8 + (level - least) * 12 }} onClick={() => {
+        <button key={i} type="button" className="bbmd-doc-heading" aria-current={i === here ? "location" : undefined} data-top={level === least || undefined} style={{ paddingLeft: 10 + (level - least) * 14 }} onClick={() => {
           select(doc, pos + 1);
           onGo(pos);
         }}>{text}</button>
@@ -63,6 +75,7 @@ const day = (when: string) => {
 };
 /** More than this would only make the panel slow. */
 const MOST = 300;
+const DID = { ins: "plus", del: "minus", format: "paint" } as const;
 const WORDS = { ins: "Added", del: "Deleted", format: "Formatting changed" };
 
 export function Comments({ doc, version, onClose, onGo }: { doc: Doc; version: number; onClose(): void; onGo(pos: number): void }) {
@@ -75,9 +88,10 @@ export function Comments({ doc, version, onClose, onGo }: { doc: Doc; version: n
   return (
     <aside aria-label="Comments and changes" className="bbmd-doc-side">
       <Head title="Comments" onClose={onClose} />
-      {shown.length ? null : <p>No comments. Select text and press ⌘⌥M to add one.</p>}
+      {shown.length ? null : <None icon="comment" words="No comments. Select text and press ⌘⌥M to add one." />}
       {shown.map((one) => (
         <article key={one.id} className="bbmd-doc-said-by" data-on={one.id === active || undefined} data-done={one.done || undefined}>
+          <Who name={one.who} />
           <button type="button" onClick={() => {
             view.dispatch(view.state.tr.setMeta(structureKey, one.id));
             select(doc, one.from);
@@ -88,7 +102,7 @@ export function Comments({ doc, version, onClose, onGo }: { doc: Doc; version: n
             <span>{one.text}</span>
             {answers(one.id).map((answer) => <span key={answer.id} className="bbmd-doc-answer"><strong>{answer.who}</strong> {answer.text}</span>)}
           </button>
-          <button type="button" className={square} aria-label="Delete the comment" title="Delete the comment" onClick={() => deleteComment(doc, one.id)}><Icon name="delete" /></button>
+          <button type="button" className={`${square} bbmd-danger`} aria-label="Delete the comment" title="Delete the comment" onClick={() => deleteComment(doc, one.id)}><Icon name="delete" /></button>
         </article>
       ))}
       {changes.length ? (
@@ -102,12 +116,13 @@ export function Comments({ doc, version, onClose, onGo }: { doc: Doc; version: n
           </div>
           {changes.slice(0, MOST).map((one, i) => (
             <article key={i} className="bbmd-doc-said-by" data-kind={one.kind}>
+              <Who name={one.who} />
               <button type="button" onClick={() => { select(doc, one.from, one.to); onGo(one.from); }}>
-                <strong>{one.who}</strong> <time>{WORDS[one.kind]}</time>
+                <strong>{one.who}</strong> <time className="bbmd-doc-did"><Icon name={DID[one.kind]} />{WORDS[one.kind]}</time>
                 <span>{one.text.slice(0, 200) || "A paragraph"}</span>
               </button>
-              <button type="button" className={square} aria-label="Accept" title="Accept" onClick={() => settleChanges(doc, true, one)}><Icon name="tick" /></button>
-              <button type="button" className={square} aria-label="Reject" title="Reject" onClick={() => settleChanges(doc, false, one)}><Icon name="close" /></button>
+              <button type="button" className={`${square} bbmd-doc-yes`} aria-label="Accept" title="Accept" onClick={() => settleChanges(doc, true, one)}><Icon name="tick" /></button>
+              <button type="button" className={`${square} bbmd-danger`} aria-label="Reject" title="Reject" onClick={() => settleChanges(doc, false, one)}><Icon name="close" /></button>
             </article>
           ))}
           {changes.length > MOST ? <p>And {changes.length - MOST} more.</p> : null}

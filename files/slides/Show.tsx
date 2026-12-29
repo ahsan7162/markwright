@@ -101,6 +101,7 @@ export function Show({ deck, from, onClose, openLink }: { deck: Deck; from: stri
             <div style={{ transform: `scale(${scale})`, transformOrigin: "0 0" }}><SlideView deck={deck} path={path} revision={revisionOf(deck, path)} number={all.findIndex((one) => one.id === id) + 1} /></div>
           </div>
         ))}
+        <i aria-hidden className="bbmd-slide-progress" style={{ scale: `${Math.min(1, (at + 1) / slides.length)} 1` }} />
         {notes ? <div data-part className="bbmd-slide-said"><Clock /><p>{words || "No notes for this slide."}</p></div> : null}
         <div data-part role="toolbar" aria-label="Presentation" className="bbmd-slide-controls">
           <Tool icon="left-arrow" title="Back (←)" disabled={at === 0} run={() => go(at - 1)} />

@@ -108,6 +108,15 @@ export function Canvas({ s, zoom, onZoom, onScale, onMenu, openLink, onLink, chi
 
   const live = view.places ?? (typed ? new Map([[typed.key, typed.world]]) : undefined);
   const places = placesOf(nodes, live);
+  // The next slide comes in from the side it is on. Not while a key is held down.
+  const was = useRef({ id: slide?.id, index: s.index, when: 0 });
+  useLayoutEffect(() => {
+    const old = was.current;
+    was.current = { id: slide?.id, index: s.index, when: old.id === slide?.id ? old.when : performance.now() };
+    if (old.id === slide?.id || !paper.current?.animate || was.current.when - old.when < 120 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const by = s.index < old.index ? -26 : 26;
+    paper.current.animate([{ opacity: 0.1, translate: paper.current.closest("[data-narrow]") ? `${by}px 0` : `0 ${by}px` }, { opacity: 1, translate: "0 0" }], { duration: 200, easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
+  });
   const toSlide = ({ clientX, clientY }: { clientX: number; clientY: number }): [number, number] => {
     const box = paper.current!.getBoundingClientRect();
     return [(clientX - box.left) / scale, (clientY - box.top) / scale];
@@ -551,7 +560,7 @@ export function Canvas({ s, zoom, onZoom, onScale, onMenu, openLink, onLink, chi
   const said = editing ? "Editing text" : drawingText(s) ?? (selected.length === 1 ? `${selected[0]!.name || selected[0]!.kind} selected` : selected.length ? `${selected.length} shapes selected` : "");
 
   return (
-    <div ref={stage} tabIndex={0} role="group" aria-roledescription="slide" aria-label={slide ? `Slide ${s.index + 1}` : "No slides"} className="bbmd-slide-stage" data-draws={s.drawing ? "" : undefined} onPointerDown={onPointerDown} onDoubleClick={onDoubleClick} onKeyDown={onKeyDown} onCopy={(event) => onCopy(event, false)} onCut={(event) => onCopy(event, true)} onPaste={onPaste}
+    <div ref={stage} tabIndex={0} role="group" aria-roledescription="slide" aria-label={slide ? `Slide ${s.index + 1}` : "No slides"} className="bbmd-slide-stage" data-draws={s.drawing ? "" : undefined} onPointerDownCapture={() => paper.current?.getAnimations?.().forEach((one) => one.finish())} onPointerDown={onPointerDown} onDoubleClick={onDoubleClick} onKeyDown={onKeyDown} onCopy={(event) => onCopy(event, false)} onCut={(event) => onCopy(event, true)} onPaste={onPaste}
       onContextMenu={(event) => {
         const target = event.target as Element;
         if (target.closest(".ProseMirror") && !editing?.cell) return; // the browser's own has the spelling

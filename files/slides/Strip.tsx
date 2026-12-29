@@ -1,5 +1,6 @@
 // The small slides, to go to one, and to add, copy, hide, move and delete them. Only those on the screen are drawn.
 import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as Press } from "react";
+import { useGlide } from "../../editor/glide";
 import { Icon } from "../../editor/icons";
 import { Drop } from "../kit/popup";
 import type { Deck } from "./deck";
@@ -41,6 +42,7 @@ export function Strip({ s, flat, onMenu }: { s: Slides; flat: boolean; onMenu(at
 
   const first = Math.max(0, Math.floor(view.at / step) - 1);
   const last = Math.min(slides.length, Math.ceil((view.at + view.length) / step) + 1);
+  const mark = useGlide(list, "[aria-current]", [flat, slides, s.index, step, first, last]);
   const place = (i: number): CSSProperties => (flat ? { left: i * step + GAP, top: 8, width: width + NUMBER } : { top: i * step + GAP, left: 0, right: 0 });
 
   const choose = (id: string, event: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }) => {
@@ -136,7 +138,7 @@ export function Strip({ s, flat, onMenu }: { s: Slides; flat: boolean; onMenu(at
 
   return (
     <div className="bbmd-slide-strip" data-flat={flat || undefined}>
-      <div ref={list} tabIndex={0} role="listbox" aria-multiselectable aria-label="Slides" aria-orientation={flat ? "horizontal" : "vertical"} aria-activedescendant={slide && s.index >= first && s.index < last ? `slide-${slide.id}` : undefined} className="bbmd-slide-list" onKeyDown={onKeyDown}
+      <div ref={list} tabIndex={0} role="listbox" aria-multiselectable aria-label="Slides" aria-orientation={flat ? "horizontal" : "vertical"} aria-activedescendant={slide && s.index >= first && s.index < last ? `slide-${slide.id}` : undefined} className="bbmd-slide-list bbmd-glides" onKeyDown={onKeyDown}
         onScroll={(event) => {
           const at = event.currentTarget[flat ? "scrollLeft" : "scrollTop"];
           setView((old) => ({ ...old, at }));
@@ -149,6 +151,7 @@ export function Strip({ s, flat, onMenu }: { s: Slides; flat: boolean; onMenu(at
           onMenu(event.clientX || event.clientY ? { x: event.clientX, y: event.clientY } : { x: box.left + 30, y: box.top + 30 });
         }}
       >
+        <span ref={mark} aria-hidden className="bbmd-mark" />
         <div style={flat ? { width: slides.length * step + GAP, height: 1 } : { height: slides.length * step + GAP }} />
         {slides.slice(first, last).map(({ id, path }, i) => {
           const hidden = deck.isHidden(path);

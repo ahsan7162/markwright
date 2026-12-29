@@ -28,6 +28,7 @@
 /* Two rows of one height each: what is chosen changes often, and the slide should not jump. */
 .bbmd-slide-bars .bbmd-tools { min-height: 40px; }
 .bbmd-slide-bars .bbmd-bar + .bbmd-bar .bbmd-tools { background: color-mix(in srgb, var(--muted) 35%, transparent); }
+.bbmd-slide-show > .bbmd-icon { fill: currentColor; }
 .bbmd-slide-show { gap: 6px; padding: 0 11px 0 9px; font-weight: 600; background: color-mix(in srgb, var(--primary) 14%, transparent); }
 .bbmd-slide-fonts { width: 132px; }
 .bbmd-slide-hint { padding: 0 8px; color: var(--muted-foreground); font: 12.5px var(--font-sans, system-ui, sans-serif); }
@@ -48,7 +49,12 @@
 .bbmd-slide-item { position: absolute; display: flex; cursor: default; touch-action: pan-x pan-y; }
 .bbmd-slide-number { flex: none; width: 26px; padding: 1px 6px 0 0; color: var(--muted-foreground); font: 500 11px var(--font-sans, system-ui, sans-serif); font-variant-numeric: tabular-nums; text-align: right; }
 .bbmd-slide-number .bbmd-icon { display: block; width: 11px; height: 11px; margin: 3px 0 0 auto; }
-.bbmd-slide-thumb { display: block; overflow: hidden; border-radius: 5px; box-shadow: 0 0 0 1px var(--border); background: #fff; }
+.bbmd-slide-thumb { display: block; overflow: hidden; border-radius: 6px; box-shadow: 0 0 0 1px var(--border); background: #fff; transition: box-shadow var(--bbmd-fast), scale var(--bbmd-normal) var(--bbmd-ease); }
+.bbmd-slide-list > .bbmd-mark { border-radius: 4px; background: color-mix(in srgb, var(--primary) 12%, transparent); box-shadow: 0 0 0 5px color-mix(in srgb, var(--primary) 12%, transparent); }
+/* A slide that is moved, added or gone: the others make room. */
+@media (prefers-reduced-motion: no-preference) { .bbmd-app:not([data-arriving]) .bbmd-slide-item { transition: top var(--bbmd-panel) var(--bbmd-ease), left var(--bbmd-panel) var(--bbmd-ease); } }
+[data-arriving] .bbmd-slide-item { animation: bbmd-in var(--bbmd-panel) var(--bbmd-ease) backwards; animation-delay: calc(sibling-index() * 28ms); }
+@media (hover: hover) { .bbmd-slide-item:hover .bbmd-slide-thumb { scale: calc(1 + 0.025 * var(--bbmd-move)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 45%, var(--border)), 0 4px 12px rgb(0 0 0 / 0.2); } }
 .bbmd-slide-item[aria-selected="true"] .bbmd-slide-thumb { box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 55%, transparent); }
 .bbmd-slide-item[aria-current] .bbmd-slide-thumb { box-shadow: 0 0 0 2px var(--primary); }
 .bbmd-slide-item[aria-current] .bbmd-slide-number { color: var(--foreground); }
@@ -89,6 +95,8 @@
 .bbmd-slide-side[data-side="w"] { left: -6px; }
 .bbmd-slide-side[data-side="e"] { right: -6px; }
 .bbmd-slide-handle { position: absolute; z-index: 1; width: 10px; height: 10px; margin: -5px 0 0 -5px; border: 1.5px solid var(--primary); border-radius: 3px; background: #fff; }
+.bbmd-slide-handle, .bbmd-slide-turn { transition: scale var(--bbmd-fast) var(--bbmd-spring); }
+@media (hover: hover) { :is(.bbmd-slide-handle, .bbmd-slide-turn):hover { scale: calc(1 + 0.35 * var(--bbmd-move)); } }
 .bbmd-slide-handle::after { content: ""; position: absolute; inset: -5px; }
 .bbmd-slide-end { border-radius: 50%; cursor: crosshair; }
 .bbmd-slide-turn { position: absolute; z-index: 1; top: -27px; width: 12px; height: 12px; margin-left: -6px; border: 1.5px solid var(--primary); border-radius: 50%; background: #fff; cursor: grab; }
@@ -121,6 +129,8 @@
 .bbmd-slide-shapes small { display: block; padding: 6px 4px 2px; color: var(--muted-foreground); font-weight: 600; }
 .bbmd-slide-shapes [role="group"] { display: grid; grid-template-columns: repeat(9, 1fr); }
 .bbmd-slide-shapes button { display: grid; place-items: center; height: 30px; border-radius: 6px; }
+.bbmd-slide-shapes button > svg { transition: scale var(--bbmd-fast) var(--bbmd-spring); }
+.bbmd-slide-shapes button:is(:hover, :focus-visible) > svg { scale: calc(1 + 0.15 * var(--bbmd-move)); fill: color-mix(in srgb, var(--primary) 30%, transparent); stroke: color-mix(in srgb, var(--primary) 75%, var(--foreground)); }
 .bbmd-slide-shapes button:hover { background: var(--state-hover, var(--muted)); }
 .bbmd-slide-shapes svg { overflow: visible; width: 24px; height: 20px; fill: color-mix(in srgb, var(--foreground) 12%, transparent); stroke: var(--foreground); stroke-width: 1.1; stroke-linejoin: round; }
 .bbmd-slide-sizes { padding: 4px; text-align: center; }
@@ -146,7 +156,12 @@
 .bbmd-slide-one { grid-area: 1 / 1; overflow: hidden; }
 .bbmd-slide-screen [data-to] { cursor: pointer; }
 .bbmd-slide-over-text { grid-area: 1 / 1; color: rgb(255 255 255 / 0.6); font: 15px var(--font-sans, system-ui, sans-serif); }
-.bbmd-slide-controls { position: absolute; left: 50%; bottom: 14px; display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 11px; background: rgb(30 30 30 / 0.85); color: #fff; font: 500 12.5px var(--font-sans, system-ui, sans-serif); translate: -50% 0; opacity: 0; transition: opacity 200ms; }
+/* How far it is, while the pointer moves. */
+.bbmd-slide-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--primary); transform-origin: 0 0; opacity: 0; transition: opacity 200ms, scale var(--bbmd-panel) var(--bbmd-ease); }
+@media (prefers-reduced-motion: reduce) { .bbmd-slide-progress { transition: opacity 200ms; } }
+.bbmd-slide-screen[data-near] .bbmd-slide-progress { opacity: 0.9; }
+.bbmd-slide-full { animation: bbmd-fade var(--bbmd-panel) ease-out; }
+.bbmd-slide-controls { position: absolute; left: 50%; bottom: 14px; display: flex; align-items: center; gap: 4px; padding: 5px 9px; border-radius: 13px; background: rgb(30 30 30 / 0.85); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.1), 0 6px 24px rgb(0 0 0 / 0.4); color: #fff; font: 500 12.5px var(--font-sans, system-ui, sans-serif); translate: -50% 0; opacity: 0; transition: opacity 200ms; }
 .bbmd-slide-screen[data-near] .bbmd-slide-controls, .bbmd-slide-controls:focus-within { opacity: 1; }
 .bbmd-slide-controls .bbmd-tool { color: #fff; }
 .bbmd-slide-controls .bbmd-tool:hover:enabled, .bbmd-slide-controls .bbmd-tool[aria-pressed="true"] { background: rgb(255 255 255 / 0.18); }
