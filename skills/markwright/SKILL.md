@@ -92,8 +92,11 @@ A message names the place in brackets, with what is there quoted below it:
 
 - Go by the quote when the place doesn't fit it: the file may have changed since.
 - Notes (**Note 12**) work as for Markdown: `bb markwright done 12`. Their quotes are from when each was written.
-- Change only the part they mean, with a library that keeps the rest of the file (openpyxl, python-docx,
-  python-pptx). Don't make the file anew.
+- Change only the part they mean, with a library that keeps the rest of the file: python-docx, python-pptx, or
+  openpyxl for Excel. Don't make the file anew.
+- **openpyxl removes text boxes, shapes and sparklines** (small charts in a cell) when it saves, without an error.
+  Look for them first: `unzip -p file.xlsx 'xl/drawings/*.xml' 'xl/worksheets/*.xml' | grep -cE '<xdr:(sp|cxnSp)[ >]|sparklineGroup'`.
+  If there are any, tell the user what would be lost, and ask before you save.
 - When the user asks for suggestions in a Word document, write tracked changes (`w:ins`, `w:del` with an author
   and a date). They accept or reject each one in Markwright. `bb markwright propose` is only for Markdown.
 

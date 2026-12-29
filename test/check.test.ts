@@ -89,7 +89,7 @@ describe("bb markwright check", () => {
     const { check } = await start({}, ["host_1", "host_2"]);
     for (const [args, message, context] of [
       ["none.md", /Can't read \/repo\/docs\/none\.md: no such file/],
-      ["a.txt", /only \.md, \.markdown, \.mdc and \.mdx/],
+      ["a.txt", /for Markdown only: \.md, \.markdown, \.mdc and \.mdx/],
       ["a.md", /Pass the full path/, {}],
       ["/repo/a.md", /Which machine[\s\S]*--host/, {}],
     ] as const) {
