@@ -1,5 +1,6 @@
 // SQL to ask the database something: what it gives is shown below in the same table as the rows of a table.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Icon } from "../../editor/icons";
 import { Tool } from "../../editor/Tool";
 import type { Writer } from "../../opener/document-session";
 import { SourceEditor } from "../../opener/SourceEditor";
@@ -13,7 +14,7 @@ import { Cells } from "./Cells";
 import { plural, textOf } from "./values";
 import type { Answer, Cell, Result as ResultOf, TableInfo } from "./contract";
 import type { AskFor } from "./rows";
-import { completionsAt, placeOfError, sql, statementsOf, type Completion } from "./sql";
+import { completionsAt, placeOfError, sql, startersFor, statementsOf, type Completion } from "./sql";
 
 const KEPT = 30;
 const LONGEST_KEPT = 4000;
@@ -290,7 +291,16 @@ export function Query({ ask, stop, storage, text, onText: onKeep, tables, detail
             </>
           ) : <p className="bbmd-grid-empty">That gave no rows.</p>
         ) : (
-          <p className="bbmd-grid-empty">Write a query and press ⌘Enter. Nothing in the database can be changed here.</p>
+          <div className="bbmd-db-begin">
+            <p><strong>Write a query and press ⌘Enter</strong>Nothing in the database can be changed here.</p>
+            {startersFor(tables).map(({ label, icon, sql: query }) => (
+              <button key={label} type="button" title={query} disabled={busy} onClick={() => { put(query); void run("run"); }}>
+                <span className="bbmd-tile"><Icon name={icon} /></span>
+                <span><strong>{label}</strong><code>{query.replace(/\s+/g, " ")}</code></span>
+                <Icon name="play" />
+              </button>
+            ))}
+          </div>
         )}
       </div>
       {ran?.columns.length && result?.kind === "rows" ? null : <footer className="bbmd-status-bar" role="status">{status}</footer>}

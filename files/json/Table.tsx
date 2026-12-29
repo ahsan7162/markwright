@@ -4,6 +4,7 @@ import { ruleOf, type Query } from "../../editor/query";
 import { useCallback, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Node } from "jsonc-parser";
 import { experimental_copyToClipboard as copyToClipboard } from "@get-bb/plugin-sdk/app";
+import type { IconName } from "../../editor/icons";
 import { Tool } from "../../editor/Tool";
 import { MAX_QUOTE } from "../../opener/Notes";
 import type { EditorProps } from "../editor";
@@ -56,12 +57,20 @@ function shown(doc: Doc, value: Node | undefined): GridCell {
 
 /** How wide a column is, from its name and its first rows. */
 function widthOf(name: string, rows: readonly Node[]): number {
-  let most = name.length + 4;
+  let most = name.length + 6;
   for (const row of rows.slice(0, 40)) {
     const value = fieldOf(row, name);
     if (value) most = Math.max(most, isBranch(value) ? 24 : value.type === "string" ? value.value.length : value.length);
   }
   return Math.round(Math.min(320, Math.max(70, most * 7.2 + 24)));
+}
+
+const HOLDS: Partial<Record<Node["type"], IconName>> = { string: "letters", number: "number", boolean: "boolean", object: "json", array: "bullet" };
+/** Only where all of the first rows hold the same. */
+function iconOf(name: string, rows: readonly Node[]): IconName | undefined {
+  const types = new Set(rows.slice(0, 40).map((row) => fieldOf(row, name)?.type));
+  for (const nothing of [undefined, "null"] as const) types.delete(nothing);
+  return types.size === 1 ? HOLDS[[...types][0]!] : undefined;
 }
 
 /** Text from a spreadsheet, or from a CSV file with tabs. */
@@ -108,7 +117,7 @@ function Rows({ json, doc, list, all, readOnly, onChat, onNotice, onTree, findin
     return [...seen];
   }, [items]);
   const guessed = useRef<Record<string, number>>({});
-  const columns = useMemo(() => names.map((name): GridColumn => ({ name, width: (guessed.current[name] ??= widthOf(name, items)) })), [names, items]);
+  const columns = useMemo(() => names.map((name): GridColumn => ({ name, icon: iconOf(name, items), width: (guessed.current[name] ??= widthOf(name, items)) })), [names, items]);
   const [widths, setWidths] = useState<Record<string, number>>({});
   const [sort, setSort] = useState<{ name: string; down: boolean } | null>(null);
   const [filters, setFilters] = useState<Filter[]>([]);

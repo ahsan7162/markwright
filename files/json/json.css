@@ -15,6 +15,10 @@
 .bbmd-json-row { position: absolute; left: 0; min-width: 100%; height: 26px; display: flex; align-items: center; gap: 5px; padding-right: 40px; white-space: pre; cursor: default; user-select: none; -webkit-user-select: none; }
 /* A line for each level, without an element for each. */
 .bbmd-json-row::before { content: ""; position: absolute; left: 34px; top: 0; bottom: 0; width: max(0px, calc(var(--bbmd-depth) - 9px)); background: repeating-linear-gradient(to right, color-mix(in srgb, var(--border) 85%, transparent) 0 1px, transparent 1px 18px); pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .bbmd-json-row { transition: background-color var(--bbmd-fast); }
+  .bbmd-json-tree[data-turning] .bbmd-json-row { transition: top var(--bbmd-normal) var(--bbmd-ease), background-color var(--bbmd-fast); animation: bbmd-fade var(--bbmd-normal) var(--bbmd-ease); }
+}
 .bbmd-json-row:hover { background: color-mix(in srgb, var(--muted) 45%, transparent); }
 .bbmd-json-row[data-found] { background: color-mix(in srgb, #facc15 22%, transparent); }
 .bbmd-json-row[aria-selected="true"] { background: color-mix(in srgb, var(--primary) 14%, transparent); }
@@ -38,11 +42,15 @@
 .bbmd-json-value[data-type="boolean"] { color: color-mix(in srgb, #8957e5 82%, var(--foreground)); }
 .bbmd-json-value[data-type="null"] { color: var(--muted-foreground); font-style: italic; }
 .bbmd-json-value[data-link] { text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 3px; }
-.bbmd-json-count { display: inline-flex; align-items: center; gap: 5px; color: var(--muted-foreground); font: 12px var(--font-sans, system-ui, sans-serif); }
-.bbmd-json-count .bbmd-icon { width: 13px; height: 13px; }
+.bbmd-json-count { display: inline-flex; align-items: center; gap: 5px; padding: 0 8px 0 6px; border-radius: 99px; background: color-mix(in srgb, var(--muted) 60%, transparent); color: var(--muted-foreground); font: 11.5px/19px var(--font-sans, system-ui, sans-serif); }
+.bbmd-json-count .bbmd-icon { width: 12px; height: 12px; }
 .bbmd-json-hint { padding: 0 7px; border-radius: 6px; background: color-mix(in srgb, var(--muted) 75%, transparent); color: var(--muted-foreground); font: 11px/18px var(--font-sans, system-ui, sans-serif); }
 .bbmd-json-color { flex: none; width: 13px; height: 13px; border-radius: 4px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 25%, transparent); }
-.bbmd-json-check { width: 14px; height: 14px; margin: 0; accent-color: var(--primary); }
+.bbmd-json-check { appearance: none; flex: none; position: relative; width: 25px; height: 15px; margin: 0; border-radius: 99px; background: color-mix(in srgb, var(--muted-foreground) 45%, transparent); cursor: pointer; transition: background-color var(--bbmd-normal); }
+.bbmd-json-check::before { content: ""; position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 99px; background: var(--background); box-shadow: 0 1px 2px rgb(0 0 0 / 0.3); transition: translate calc(var(--bbmd-normal) * var(--bbmd-move)) var(--bbmd-spring); }
+.bbmd-json-check:checked { background: var(--primary); }
+.bbmd-json-check:checked::before { translate: 10px; background: var(--primary-foreground, var(--background)); }
+.bbmd-json-check:disabled { opacity: 0.6; cursor: default; }
 .bbmd-json-more { position: sticky; right: 8px; margin-left: auto; display: grid; place-items: center; width: 24px; height: 22px; border-radius: 6px; color: var(--muted-foreground); background: var(--background); opacity: 0; }
 .bbmd-json-row:is(:hover, [aria-selected="true"]) > .bbmd-json-more { opacity: 1; }
 .bbmd-json-field { height: 22px; max-width: 70vw; padding: 0 5px; border: 1.5px solid var(--primary); border-radius: 5px; background: var(--background); color: var(--foreground); font: inherit; line-height: 1; outline: none; user-select: text; -webkit-user-select: text; }

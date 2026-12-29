@@ -85,6 +85,8 @@ export interface SourcePaneProps {
   onChat?(place: string, text: string, ask: boolean): boolean;
   /** Tools of this kind of file, at the start of the bar. */
   tools?: ReactNode;
+  /** Beside the scroll bar. */
+  map?: ReactNode;
   /** At the bottom, beside the number of lines. */
   status?: ReactNode;
   /** More for the menu of the lines. */
@@ -422,6 +424,7 @@ export function SourcePane(props: SourcePaneProps) {
           },
           merge: merging(() => writer.current!.getText(), (merged) => void writer.current?.applyExternal(merged)),
         }} />
+        {props.map}
         {follow && paused !== null ? <button type="button" className="bbmd-new-lines" onClick={toEnd}>{waits > 0 ? `${waits.toLocaleString()} new ${waits === 1 ? "line" : "lines"} ↓` : "Go on following ↓"}</button> : null}
       </div>
       <footer className="bbmd-status-bar">

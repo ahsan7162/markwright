@@ -1,7 +1,9 @@
 // The tables and their foreign keys as a picture: tables that others point to are at the left.
 import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { ICONS } from "../../editor/icons";
 import { Tool } from "../../editor/Tool";
 import { Bar } from "../kit/bar";
+import { iconOfColumn } from "../kit/column-icon";
 import type { TableInfo } from "./contract";
 
 const WIDE = 210;
@@ -95,20 +97,23 @@ export function layoutOf(tables: Readonly<Record<string, TableInfo>>): { boxes: 
 export function Diagram({ tables, chosen, onTable }: { tables: Readonly<Record<string, TableInfo>>; chosen: string | null; onTable(name: string): void }) {
   const { boxes, lines, width, height } = useMemo(() => layoutOf(tables), [tables]);
   const frame = useRef<HTMLDivElement>(null);
-  const [at, setAt] = useState({ x: 20, y: 20, scale: 1 });
+  const [at, setAt] = useState<{ x: number; y: number; scale: number; /** A tool did it, not the pointer. */ glides?: boolean }>({ x: 20, y: 20, scale: 1 });
   const [near, setNear] = useState<string | null>(null);
+  /** The one under the pointer, and those it has a line to. */
+  const together = new Set(lines.flatMap(({ from, to }) => (from === near || to === near ? [from, to] : [])).concat(near ?? []));
   const moved = useRef(false);
-  const fit = () => {
+  const fit = (glides = false) => {
     const { clientWidth: w, clientHeight: h } = frame.current!;
     const scale = Math.max(0.12, Math.min(1, (w - 40) / Math.max(1, width), (h - 40) / Math.max(1, height)));
-    setAt({ scale, x: Math.max(20, (w - width * scale) / 2), y: 20 });
+    setAt({ scale, x: Math.max(20, (w - width * scale) / 2), y: 20, glides });
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useLayoutEffect(fit, [boxes]);
-  const zoom = (by: number, x = frame.current!.clientWidth / 2, y = frame.current!.clientHeight / 2) =>
+  useLayoutEffect(() => fit(), [boxes]);
+  const zoom = (by: number, at?: { x: number; y: number }) =>
     setAt((old) => {
+      const { x, y } = at ?? { x: frame.current!.clientWidth / 2, y: frame.current!.clientHeight / 2 };
       const scale = Math.min(2.5, Math.max(0.1, old.scale * by));
-      return { scale, x: x - ((x - old.x) * scale) / old.scale, y: y - ((y - old.y) * scale) / old.scale };
+      return { scale, x: x - ((x - old.x) * scale) / old.scale, y: y - ((y - old.y) * scale) / old.scale, glides: !at };
     });
   // React's own wheel events can't stop the page from zooming.
   useLayoutEffect(() => {
@@ -116,8 +121,8 @@ export function Diagram({ tables, chosen, onTable }: { tables: Readonly<Record<s
     const wheel = (event: WheelEvent) => {
       event.preventDefault();
       const box = element.getBoundingClientRect();
-      if (event.ctrlKey || event.metaKey) zoom(Math.exp(-event.deltaY / 200), event.clientX - box.left, event.clientY - box.top);
-      else setAt((old) => ({ ...old, x: old.x - event.deltaX, y: old.y - event.deltaY }));
+      if (event.ctrlKey || event.metaKey) zoom(Math.exp(-event.deltaY / 200), { x: event.clientX - box.left, y: event.clientY - box.top });
+      else setAt((old) => ({ ...old, x: old.x - event.deltaX, y: old.y - event.deltaY, glides: false }));
     };
     element.addEventListener("wheel", wheel, { passive: false });
     return () => element.removeEventListener("wheel", wheel);
@@ -132,7 +137,7 @@ export function Diagram({ tables, chosen, onTable }: { tables: Readonly<Record<s
       if (!moved.current && Math.hypot(next.clientX - x, next.clientY - y) < 4) return;
       if (!moved.current) element.setPointerCapture(event.pointerId);
       moved.current = true;
-      setAt({ ...start, x: start.x + next.clientX - x, y: start.y + next.clientY - y });
+      setAt({ ...start, glides: false, x: start.x + next.clientX - x, y: start.y + next.clientY - y });
     };
     const end = () => {
       element.removeEventListener("pointermove", move);
@@ -147,7 +152,7 @@ export function Diagram({ tables, chosen, onTable }: { tables: Readonly<Record<s
       <Bar label="Diagram">
         <Tool icon="minus" title="Smaller" run={() => zoom(1 / 1.25)} />
         <Tool icon="plus" title="Larger" run={() => zoom(1.25)} />
-        <Tool icon="full" title="Show all" run={fit} />
+        <Tool icon="full" title="Show all" run={() => fit(true)} />
         <span className="bbmd-db-count">{Math.round(at.scale * 100)}%{left > 0 ? `, ${left} more tables aren't shown` : ""}</span>
       </Bar>
       <div ref={frame} className="bbmd-pane-body bbmd-db-diagram" tabIndex={0} role="group" aria-label="Diagram of the tables. Arrows move it, plus and minus zoom" onPointerDown={drag} onKeyDown={(event) => {
@@ -159,16 +164,17 @@ export function Diagram({ tables, chosen, onTable }: { tables: Readonly<Record<s
         event.preventDefault();
       }}>
         <svg width="100%" height="100%" aria-hidden={boxes.length === 0}>
-          <g transform={`translate(${at.x} ${at.y}) scale(${at.scale})`}>
-            {lines.map(({ from, to, path }, i) => <path key={i} d={path} className="bbmd-db-line" data-near={near === from || near === to || undefined} />)}
+          <g className="bbmd-db-plane" data-glides={at.glides} style={{ transform: `translate(${at.x}px, ${at.y}px) scale(${at.scale})` }}>
+            {lines.map(({ from, to, path }, i) => <path key={i} d={path} className="bbmd-db-line" pathLength={1} data-near={near === from || near === to || undefined} />)}
             {boxes.map((box) => (
-              <g key={box.name} role="button" tabIndex={0} aria-label={`Table ${box.name}`} transform={`translate(${box.x} ${box.y})`} className="bbmd-db-box" data-chosen={box.name === chosen || undefined} onPointerEnter={() => setNear(box.name)} onPointerLeave={() => setNear(null)} onFocus={() => setNear(box.name)} onBlur={() => setNear(null)} onClick={() => moved.current || onTable(box.name)} onKeyDown={(event) => event.key === "Enter" && onTable(box.name)}>
+              <g key={box.name} role="button" tabIndex={0} aria-label={`Table ${box.name}`} transform={`translate(${box.x} ${box.y})`} className="bbmd-db-box" data-chosen={box.name === chosen || undefined} data-far={(near !== null && !together.has(box.name)) || undefined} onPointerEnter={() => setNear(box.name)} onPointerLeave={() => setNear(null)} onFocus={() => setNear(box.name)} onBlur={() => setNear(null)} onClick={() => moved.current || onTable(box.name)} onKeyDown={(event) => event.key === "Enter" && onTable(box.name)}>
                 <rect width={WIDE} height={box.height} rx={8} />
                 <text x={10} y={19} className="bbmd-db-box-name">{cut(box.name, 27)}</text>
                 <line x1={0} x2={WIDE} y1={HEAD} y2={HEAD} />
                 {box.columns.map((column, i) => (
                   <g key={column.name}>
-                    <text x={10} y={HEAD + i * LINE + 14} data-key={column.key || undefined} data-link={column.link || undefined}>{cut(column.name, 20)}</text>
+                    {((icon) => icon && <path d={ICONS[icon]} transform={`translate(9 ${HEAD + i * LINE + 4}) scale(0.75)`} />)(iconOfColumn(column))}
+                    <text x={27} y={HEAD + i * LINE + 14} data-key={column.key || undefined} data-link={column.link || undefined}>{cut(column.name, 18)}</text>
                     <text x={WIDE - 10} y={HEAD + i * LINE + 14} textAnchor="end" className="bbmd-db-box-type">{cut(column.type, 11)}</text>
                   </g>
                 ))}

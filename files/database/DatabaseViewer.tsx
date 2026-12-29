@@ -4,6 +4,7 @@ import { useAsk } from "../kit/ask";
 import { isFlag, isText, placeIn } from "../../opener/place";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { experimental_FileLink as FileLink, experimental_saveFile as saveFile, useBbNavigate, useComposer, useRpc, useSdk, type PluginFileOpenerProps } from "@get-bb/plugin-sdk/app";
+import { useGlide } from "../../editor/glide";
 import { Icon, type IconName } from "../../editor/icons";
 import { Banner } from "../../opener/Banner";
 import { useCommands } from "../../opener/commands";
@@ -340,6 +341,10 @@ function Side({ entries, counts, chosen, onOpen, foot }: { entries: readonly Ent
     ...(Object.keys(KIND) as Entry["type"][]).map((type) => ({ id: type as string, label: KIND[type].label, all: fits.filter((entry) => entry.type === type && !entry.inner) })),
     { id: "inner", label: "Made by SQLite", all: fits.filter(({ inner, type }) => inner && (type === "table" || type === "view")) },
   ].filter(({ all }) => all.length);
+  const list = useRef<HTMLDivElement>(null);
+  /** Where the rows themselves moved, the mark is new, and doesn't slide after them. */
+  const room = `${[...closed].join()} ${words} ${entries.length}`;
+  const mark = useGlide(list, "[aria-current]", [chosen, room]);
   return (
     <nav aria-label="Tables" className="bbmd-db-side">
       <input type="search" className="bbmd-field" aria-label="Filter the names" placeholder="Filter" spellCheck={false} value={words} onChange={(event) => setWords(event.target.value)} onKeyDown={(event) => {
@@ -347,12 +352,13 @@ function Side({ entries, counts, chosen, onOpen, foot }: { entries: readonly Ent
         if (event.key === "Escape") setWords("");
         else if (event.key === "Enter" && groups[0]) onOpen(groups[0].all[0]!);
       }} />
-      <div className="bbmd-db-list" onKeyDown={(event) => {
+      <div ref={list} className="bbmd-db-list bbmd-glides" onKeyDown={(event) => {
         if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
         event.preventDefault();
         const all = Array.from(event.currentTarget.querySelectorAll("button"));
         all[all.indexOf(event.target as HTMLButtonElement) + (event.key === "ArrowDown" ? 1 : -1)]?.focus();
       }}>
+        <span key={room} ref={mark} aria-hidden className="bbmd-mark" />
         {groups.map(({ id, label, all }) => {
           const open = words.trim() !== "" || !closed.has(id);
           return (

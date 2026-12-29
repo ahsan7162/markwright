@@ -1,14 +1,15 @@
 // A table of any length and width: only the cells on screen are drawn. The table of a JSON file is this, and so are
 // the rows of a database. What is in it, and what a change does, is up to the one who uses it.
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
-import { Icon } from "../../editor/icons";
+import { useFlyingFrame } from "../../editor/glide";
+import { Icon, type IconName } from "../../editor/icons";
 import type { At } from "./popup";
 import { useRows } from "./rows";
 
 export interface GridColumn {
   name: string;
-  /** Small, beside the name, such as its type. */
-  note?: string;
+  /** Before the name, for what it holds. `tip` says it in words. */
+  icon?: IconName | undefined;
   tip?: string;
   /** The user's own width goes before this. */
   width: number;
@@ -259,13 +260,21 @@ export function Grid(props: GridProps) {
   };
   /** As wide as what is on screen needs. */
   const fit = (column: number) => {
-    const texts = [columns[column]!.name + (columns[column]!.note ? `  ${columns[column]!.note}` : "    ")];
+    const texts = [`${columns[column]!.name}${columns[column]!.icon ? "          " : "    "}`];
     for (let row = first; row < last; row += 1) texts.push(props.cell(row, column)?.text ?? "");
     const pen = document.createElement("canvas").getContext?.("2d");
     if (!pen) return;
     pen.font = getComputedStyle(scroller.current!).font;
     props.onWidth(columns[column]!.name, Math.ceil(Math.min(600, Math.max(NARROWEST, ...texts.map((text) => pen.measureText(text.slice(0, 200)).width + 34)))));
   };
+
+  const [atRow, atColumn] = [range?.toRow ?? -1, range?.toColumn ?? -1];
+  const inSight = !editing && atRow >= first && atRow < last && atColumn >= 0 && atColumn < columns.length;
+  const under = rows.top(0);
+  // Another width of a column, or a very long list that is moved under its element, is no move of the frame.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const same = useMemo(() => ({}), [lefts, under]);
+  const flying = useFlyingFrame(scroller, inSight ? { left: lefts[atColumn]!, top: rows.top(atRow), width: lefts[atColumn + 1]! - lefts[atColumn]!, height: ROW - 1 } : null, same);
 
   const drawn: ReactNode[] = [];
   for (let row = first; row < last; row += 1) {
@@ -334,7 +343,7 @@ export function Grid(props: GridProps) {
     >
       <div role="row" aria-rowindex={1} className="bbmd-grid-head" style={{ width: lefts[lefts.length - 1] }}>
         <div className="bbmd-grid-number" />
-        {columns.slice(from, to).map(({ name, note, tip }, i) => {
+        {columns.slice(from, to).map(({ name, icon, tip }, i) => {
           const column = from + i;
           const sorted = props.sort?.column === column ? props.sort : null;
           return (
@@ -344,8 +353,8 @@ export function Grid(props: GridProps) {
               props.onHead(column, { x: event.clientX, y: event.clientY });
             }}>
               <button type="button" title={tip ?? name} disabled={!props.onSort} onClick={() => props.onSort?.(column)}>
+                {icon ? <Icon name={icon} /> : null}
                 <strong>{name}</strong>
-                {note ? <small>{note}</small> : null}
                 {sorted ? <Icon name={sorted.down ? "down" : "up"} /> : null}
               </button>
               {props.onHead ? <button type="button" className="bbmd-grid-more" aria-label={`More for ${name}`} aria-haspopup="menu" onClick={(event) => props.onHead!(column, event.currentTarget)}><Icon name="chevron" /></button> : null}
@@ -356,6 +365,7 @@ export function Grid(props: GridProps) {
       </div>
       <div role="rowgroup" className="bbmd-grid-body" style={{ height: rows.height, width: lefts[lefts.length - 1] }}>
         {drawn}
+        <i ref={flying} aria-hidden className="bbmd-grid-flying" />
         {editing && editing.row >= first && editing.row < last ? (
           <input
             autoFocus

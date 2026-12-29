@@ -17,7 +17,11 @@
 .bbmd-db-group .bbmd-icon { width: 10px; height: 10px; rotate: -90deg; transition: rotate 120ms; }
 .bbmd-db-group[aria-expanded="true"] .bbmd-icon { rotate: 0deg; }
 .bbmd-db-entry > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bbmd-db-list .bbmd-db-entry[aria-current] { background: color-mix(in srgb, var(--primary) 14%, transparent); font-weight: 600; }
+.bbmd-db-list > .bbmd-mark { background: color-mix(in srgb, var(--primary) 14%, transparent); }
+.bbmd-db-list .bbmd-db-entry[aria-current] { font-weight: 600; }
+.bbmd-db-list .bbmd-db-entry .bbmd-icon { transition: color var(--bbmd-fast), scale var(--bbmd-normal) var(--bbmd-spring); }
+.bbmd-db-list .bbmd-db-entry:hover .bbmd-icon { scale: calc(1 + 0.15 * var(--bbmd-move)); }
+.bbmd-db-list .bbmd-db-entry[aria-current] .bbmd-icon { color: color-mix(in srgb, var(--primary) 75%, var(--foreground)); }
 .bbmd-db-side > footer { flex: none; padding: 7px 14px; border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: 11.5px; }
 /* Over the table where there is no room beside it. */
 @container bbmd-db (max-width: 700px) {
@@ -55,7 +59,7 @@
   .bbmd-db-detail { width: auto; height: 46%; border-left: 0; border-top: 1px solid var(--border); }
 }
 
-.bbmd-db-structure { flex: 1; min-height: 0; overflow: auto; padding: 4px 18px 28px; outline-offset: -2px; user-select: text; -webkit-user-select: text; }
+.bbmd-db-structure { flex: 1; min-height: 0; overflow: auto; padding: 4px 18px 28px; outline-offset: -2px; user-select: text; -webkit-user-select: text; animation: bbmd-in var(--bbmd-panel) var(--bbmd-ease); }
 .bbmd-db-structure h3 { display: flex; align-items: center; gap: 4px; margin: 16px 0 6px; font-size: 12.5px; font-weight: 600; }
 .bbmd-db-structure small { padding-left: 8px; color: var(--muted-foreground); font-size: 11.5px; }
 .bbmd-db-scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
@@ -64,14 +68,29 @@
 .bbmd-db-structure tbody tr:last-child > * { border-bottom: 0; }
 .bbmd-db-structure thead th { background: color-mix(in srgb, var(--muted) 45%, transparent); color: var(--muted-foreground); font-size: 11.5px; font-weight: 500; }
 .bbmd-db-structure tbody th { font-weight: 600; }
+.bbmd-db-structure tbody tr { transition: background-color var(--bbmd-fast); }
+.bbmd-db-structure tbody tr:hover { background: color-mix(in srgb, var(--muted) 45%, transparent); }
+.bbmd-db-name { display: flex; align-items: center; gap: 8px; }
+.bbmd-db-name > :is(.bbmd-icon, i) { flex: none; width: 14px; height: 14px; color: var(--muted-foreground); }
+.bbmd-db-key { padding: 1px 8px; border-radius: 99px; background: color-mix(in srgb, #d29922 16%, transparent); color: color-mix(in srgb, #d29922 70%, var(--foreground)); font-size: 11.5px; }
 .bbmd-db-type { font-family: var(--font-mono, ui-monospace, monospace); font-size: 12px; }
 .bbmd-db-structure ul { margin: 0; padding: 0; list-style: none; line-height: 1.9; }
-.bbmd-db-link { color: color-mix(in srgb, var(--primary) 80%, var(--foreground)); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); }
+.bbmd-db-link { display: inline-flex; align-items: center; gap: 5px; margin-right: 2px; padding: 0 7px; border-radius: 6px; background: color-mix(in srgb, var(--primary) 11%, transparent); color: color-mix(in srgb, var(--primary) 75%, var(--foreground)); line-height: 20px; transition: background-color var(--bbmd-fast); }
+.bbmd-db-link:hover { background: color-mix(in srgb, var(--primary) 22%, transparent); }
+.bbmd-db-link .bbmd-icon { width: 12px; height: 12px; }
 .bbmd-db-code { margin: 0; padding: 12px 14px; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--border); border-radius: 10px; background: color-mix(in srgb, var(--muted) 28%, transparent); font: 12.5px/1.6 var(--font-mono, ui-monospace, monospace); }
 
 .bbmd-db-diagram { overflow: hidden; cursor: grab; touch-action: none; background: radial-gradient(color-mix(in srgb, var(--border) 90%, transparent) 1px, transparent 1px) 0 0 / 22px 22px; user-select: none; -webkit-user-select: none; outline-offset: -2px; }
 .bbmd-db-diagram:active { cursor: grabbing; }
-.bbmd-db-box { cursor: pointer; outline: none; }
+.bbmd-db-box { cursor: pointer; outline: none; transition: opacity var(--bbmd-normal); }
+.bbmd-db-box[data-far] { opacity: 0.4; }
+.bbmd-db-box path { fill: none; stroke: var(--muted-foreground); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.bbmd-db-box > :is(rect, line) { transition: stroke var(--bbmd-fast); }
+@media (prefers-reduced-motion: no-preference) {
+  .bbmd-db-plane[data-glides="true"] { transition: transform var(--bbmd-panel) var(--bbmd-ease); }
+  .bbmd-db-line { stroke-dasharray: 1; animation: bbmd-draw 600ms var(--bbmd-ease) 120ms backwards; }
+}
+@keyframes bbmd-draw { from { stroke-dashoffset: 1; } }
 .bbmd-db-box > rect { fill: var(--popover, var(--card, var(--background))); stroke: var(--border); }
 .bbmd-db-box > line { stroke: var(--border); }
 .bbmd-db-box:is(:hover, :focus-visible) > rect { stroke: var(--primary); stroke-width: 1.5; }
@@ -81,7 +100,7 @@
 .bbmd-db-box .bbmd-db-box-type { fill: var(--muted-foreground); font-size: 11px; }
 .bbmd-db-box text[data-key] { font-weight: 600; }
 .bbmd-db-box text[data-link] { fill: color-mix(in srgb, var(--primary) 80%, var(--foreground)); }
-.bbmd-db-line { fill: none; stroke: color-mix(in srgb, var(--muted-foreground) 55%, transparent); stroke-width: 1.3; }
+.bbmd-db-line { fill: none; stroke: color-mix(in srgb, var(--muted-foreground) 55%, transparent); stroke-width: 1.3; transition: stroke var(--bbmd-fast); }
 .bbmd-db-line[data-near] { stroke: var(--primary); stroke-width: 2; }
 
 .bbmd-db-editor { flex: none; min-height: 0; }
@@ -91,6 +110,18 @@
 .bbmd-db-pull { flex: none; height: 7px; border-block: 1px solid var(--border); background: color-mix(in srgb, var(--muted) 40%, transparent); cursor: row-resize; touch-action: none; }
 .bbmd-db-pull:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--primary) 35%, transparent); outline: none; }
 .bbmd-db-result { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* Before the first query: a few to begin with. */
+.bbmd-db-begin { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 32px 20px; }
+.bbmd-db-begin > p { padding-bottom: 10px; color: var(--muted-foreground); font-size: 12.5px; text-align: center; }
+.bbmd-db-begin > p > strong { display: block; padding-bottom: 3px; color: var(--foreground); font-size: 14px; }
+.bbmd-db-begin > button { flex: none; display: flex; align-items: center; gap: 11px; width: min(440px, 100%); padding: 9px 13px 9px 10px; border: 1px solid var(--border); border-radius: 11px; background: var(--card, var(--background)); text-align: left; transition: border-color var(--bbmd-fast), background-color var(--bbmd-fast), scale var(--bbmd-fast) var(--bbmd-ease); animation: bbmd-up var(--bbmd-panel) var(--bbmd-ease) backwards; animation-delay: calc((sibling-index() - 1) * 45ms); }
+.bbmd-db-begin > button > span:not(.bbmd-tile) { flex: 1; min-width: 0; }
+.bbmd-db-begin :is(button strong, code) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bbmd-db-begin button strong { font-weight: 550; }
+.bbmd-db-begin code { padding-top: 2px; color: var(--muted-foreground); font: 11.5px var(--font-mono, ui-monospace, monospace); }
+.bbmd-db-begin > button > .bbmd-icon { flex: none; width: 14px; height: 14px; color: var(--muted-foreground); opacity: 0; translate: calc(-5px * var(--bbmd-move)); transition: opacity var(--bbmd-fast), translate var(--bbmd-normal) var(--bbmd-spring); }
+.bbmd-db-begin > button:is(:hover, :focus-visible) { border-color: color-mix(in srgb, var(--primary) 50%, var(--border)); background: color-mix(in srgb, var(--primary) 5%, var(--card, var(--background))); }
+.bbmd-db-begin > button:is(:hover, :focus-visible) > .bbmd-icon { opacity: 1; translate: 0; }
 .bbmd-db-offers { min-width: 200px; max-height: 236px; padding: 4px; border-radius: 10px; }
 .bbmd-db-offers > div { display: flex; align-items: baseline; gap: 14px; padding: 3px 8px; border-radius: 6px; cursor: pointer; font: 12.5px var(--font-mono, ui-monospace, monospace); }
 .bbmd-db-offers > div[aria-selected="true"] { background: color-mix(in srgb, var(--primary) 16%, transparent); }

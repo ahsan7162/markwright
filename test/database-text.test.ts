@@ -1,8 +1,10 @@
 // What the database viewer works out in the page: statements, completion, and values as text.
+import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 import type { TableInfo } from "../files/database/contract";
-import { completionsAt, nameInSql, placeOfError, statementsOf } from "../files/database/sql";
+import { completionsAt, nameInSql, placeOfError, startersFor, statementsOf } from "../files/database/sql";
 import { shown, write } from "../files/database/values";
+import { iconOfColumn, iconOfType } from "../files/kit/column-icon";
 import { passes } from "../files/kit/filter";
 
 const tables = {
@@ -16,6 +18,14 @@ describe("SQL", () => {
     const found = statementsOf(text);
     expect(found.map((one) => one.text)).toEqual(["select ';'", "-- a; b\n select \"x;y\" /* ; */"]);
     for (const one of found) expect(text.startsWith(one.text, one.at)).toBe(true);
+  });
+  it("begins with queries that run on the tables there are", () => {
+    const db = new Database(":memory:");
+    db.exec(`CREATE TABLE "order" (id INTEGER PRIMARY KEY, "who's" INTEGER); CREATE TABLE people (id INTEGER PRIMARY KEY); INSERT INTO people VALUES (7); INSERT INTO "order" VALUES (1, 7)`);
+    const link = { columns: ["who's"], table: "people", to: ["id"], onUpdate: "", onDelete: "" };
+    const starters = startersFor({ order: { columns: [], indexes: [], links: [link] }, people: { columns: [], indexes: [], links: [] } });
+    expect(starters.map(({ label, sql }) => [label, db.prepare(sql).all().length])).toEqual([["Look at people", 1], ["Join order and people", 1], ["Count the rows of each table", 2]]);
+    expect(startersFor({})).toEqual([]);
   });
   it("shows where it is wrong", () => {
     expect(placeOfError("select a, nope from t", "no such column: nope")).toEqual([10, 14]);
@@ -48,4 +58,10 @@ describe("values", () => {
     expect(passes({ column: "a", test: "is null", value: "" }, null)).toBe(true);
     expect(passes({ column: "a", test: "is null", value: "" }, "")).toBe(false);
   });
+});
+
+it("has a picture for what a column holds", () => {
+  expect(["INTEGER", "bigint", "VARCHAR(20)", "TEXT", "double precision", "DECIMAL(10,2)", "BLOB", "datetime", "BOOLEAN", "jsonb", ""].map(iconOfType)).toEqual(["number", "number", "letters", "letters", "number", "number", "bytes", "date", "boolean", "json", undefined]);
+  expect(iconOfColumn({ type: "INTEGER", key: 1 })).toBe("primary-key");
+  expect(iconOfColumn({ type: "INTEGER", key: 0, link: {} })).toBe("link");
 });

@@ -1,6 +1,7 @@
 // The rows of one table or view. Sorting, filtering and counting are the database's work.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Tool } from "../../editor/Tool";
+import { iconOfColumn } from "../kit/column-icon";
 import { Bar, Divider } from "../kit/bar";
 import { isSet } from "../kit/filter";
 import { Filters } from "../kit/Filters";
@@ -43,7 +44,7 @@ export function Data({ ask, view, onView, info, tables, version, detail, onDetai
   const columns = useMemo(() => names.map((name): ColumnOf => {
     const column = info?.columns.find((one) => one.name === name);
     const facts = [column?.type, column?.key ? "primary key" : "", column?.notNull ? "not null" : "", column?.link ? `from ${column.link.table}.${column.link.column}` : ""].filter(Boolean).join(", ");
-    return { name, type: `${column?.key ? "key " : ""}${column?.type ?? ""}`, tip: `${name}${facts ? `: ${facts}` : ""}`, link: column?.link && `Go to the row in ${column.link.table}` };
+    return { name, type: `${column?.key ? "key " : ""}${column?.type ?? ""}`, icon: column && iconOfColumn(column), tip: `${name}${facts ? `: ${facts}` : ""}`, link: column?.link && `Go to the row in ${column.link.table}` };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [names.join("\n"), info]);
 

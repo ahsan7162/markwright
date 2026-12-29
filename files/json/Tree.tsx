@@ -156,10 +156,16 @@ export function Tree({ json, readOnly, onChat, onNotice, onTable, finding, step 
 
   // Opening
 
+  const turning = useRef<ReturnType<typeof setTimeout>>(undefined);
   const toggle = (value: Node, to = !open.has(value.offset)) => {
     const next = new Set(open);
     if (to) next.add(value.offset);
     else next.delete(value.offset);
+    // For a moment the rows below slide to their new place, and those that come fade in.
+    const tree = scroller.current!;
+    tree.dataset.turning = "";
+    clearTimeout(turning.current);
+    turning.current = setTimeout(() => delete tree.dataset.turning, 220);
     set({ open: next });
   };
   /** Opens lists and objects in `value` down to `depth`, and closes those below. */

@@ -1,6 +1,7 @@
 // The rows of a table or of a query, and all that can be done with those that are selected.
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { experimental_copyToClipboard as copyToClipboard } from "@get-bb/plugin-sdk/app";
+import type { IconName } from "../../editor/icons";
 import { useMoreTools } from "../kit/finder";
 import { boxOf, Grid, oneCell, type GridCell, type GridColumn, type Range } from "../kit/Grid";
 import { Figure } from "../kit/figure";
@@ -17,6 +18,7 @@ const MOST_COPIED = 50_000;
 export interface ColumnOf {
   name: string;
   type: string;
+  icon?: IconName | undefined;
   tip?: string;
   /** What its arrow says. */
   link?: string;
@@ -54,8 +56,8 @@ export interface CellsProps {
   status?: ReactNode;
 }
 
-function widthOf(name: string, note: string, rows: Iterable<Cell[]>, column: number): number {
-  let most = name.length + (note ? note.length * 0.8 + 1 : 0) + 4;
+function widthOf(name: string, icon: unknown, rows: Iterable<Cell[]>, column: number): number {
+  let most = name.length + (icon ? 6 : 4);
   let left = 40;
   for (const row of rows) {
     if (!left--) break;
@@ -71,8 +73,8 @@ export function Cells(props: CellsProps) {
   const names = columns.map(({ name, type }) => `${name} ${type}`).join("\n");
   const first = useRef<{ names: string; widths: number[] }>({ names: "", widths: [] });
   // From the first rows there are, so that a column doesn't change while the user scrolls.
-  if (first.current.names !== names || (!first.current.widths.length && rows.size)) first.current = { names, widths: rows.size ? columns.map(({ name, type }, i) => widthOf(name, type, rows.values(), i)) : [] };
-  const drawn = useMemo(() => columns.map(({ name, type, tip }, i): GridColumn => ({ name, note: type.toLowerCase(), tip, width: first.current.widths[i] ?? 120 })), [columns, first.current.widths]);
+  if (first.current.names !== names || (!first.current.widths.length && rows.size)) first.current = { names, widths: rows.size ? columns.map(({ name, icon }, i) => widthOf(name, icon, rows.values(), i)) : [] };
+  const drawn = useMemo(() => columns.map(({ name, icon, tip }, i): GridColumn => ({ name, icon, tip, width: first.current.widths[i] ?? 120 })), [columns, first.current.widths]);
   const links = columns.map(({ link }) => link);
   const cell = useCallback((row: number, column: number): GridCell | null => {
     const value = rows.get(row)?.[column];

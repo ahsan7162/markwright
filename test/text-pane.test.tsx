@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { insteadOf, ruleOf } from "../editor/query";
 import { linesWith } from "../files/kit/Matching";
 import { matchesOf } from "../files/kit/SourcePane";
-import { levelsIn, log } from "../files/text/log";
+import { levelsIn, log, ticksOf } from "../files/text/log";
 
 const found = (text: string, query: Partial<Parameters<typeof ruleOf>[0]> & { text: string }) => {
   const { from, to } = matchesOf(text, { matchCase: false, ...query });
@@ -49,4 +49,11 @@ it("knows errors and warnings however a log writes them", () => {
   expect(at(levelsIn(text).warnings)).toEqual([7, 8]);
   for (const line of lines) expect(log.partsOf(line, "", "").map(([part]) => part).join("")).toBe(line);
   expect(log.partsOf("12:00:01 INFO hi", "", "")).toEqual([["12:00:01", "sign"], [" ", ""], ["INFO", "link"], [" hi", ""]]);
+});
+
+it("marks where errors and warnings are, one mark for those that are close together", () => {
+  const text = ["ok", "ERROR a", "ok", "WARN b", "ok", "ok", "WARN c", "ERROR d", "ok", "ok"].join("\n");
+  expect(ticksOf(text, levelsIn(text), 10)).toEqual([{ top: 0.1, error: true }, { top: 0.3, error: false }, { top: 0.6, error: false }, { top: 0.7, error: true }]);
+  expect(ticksOf(text, levelsIn(text), 2)).toEqual([{ top: 0, error: true }, { top: 0.5, error: true }]);
+  expect(ticksOf("fine", levelsIn("fine"))).toEqual([]);
 });

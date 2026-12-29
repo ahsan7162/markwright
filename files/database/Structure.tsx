@@ -2,6 +2,7 @@
 import { Fragment } from "react";
 import { experimental_copyToClipboard as copyToClipboard } from "@get-bb/plugin-sdk/app";
 import { Icon } from "../../editor/icons";
+import { iconOfColumn } from "../kit/column-icon";
 import type { Entry, TableInfo } from "./contract";
 import { sql } from "./sql";
 
@@ -20,24 +21,25 @@ export function Code({ text }: { text: string }) {
 
 export function Structure({ entry, info, entries, problem, onTable }: { /** Null: the table SQLite keeps for itself. */ entry: Entry; info: TableInfo | undefined; entries: readonly Entry[]; problem: string | null; onTable(name: string): void }) {
   const made = entries.filter(({ type, table }) => type === "trigger" && table === entry.name);
-  const to = (name: string) => (entries.some((one) => one.name === name) ? <button type="button" className="bbmd-db-link" onClick={() => onTable(name)}>{name}</button> : name);
+  const to = (name: string) => (entries.some((one) => one.name === name) ? <button type="button" className="bbmd-db-link" onClick={() => onTable(name)}><Icon name="table" />{name}</button> : name);
+  const has = (which: "key" | "notNull" | "default" | "link") => info?.columns.some((column) => column[which]);
   return (
-    <div className="bbmd-db-structure" tabIndex={0} role="region" aria-label={`Structure of ${entry.name}`}>
+    <div key={entry.name} className="bbmd-db-structure" tabIndex={0} role="region" aria-label={`Structure of ${entry.name}`}>
       {problem ? <p role="alert" className="bbmd-db-problem">{problem}</p> : null}
       {info ? (
         <>
-          <h3>{info.columns.length} columns</h3>
+          <h3>{info.columns.length} {info.columns.length === 1 ? "column" : "columns"}</h3>
           <div className="bbmd-db-scroll"><table>
-            <thead><tr><th>Name</th><th>Type</th><th>Key</th><th>Null</th><th>Default</th><th>From</th></tr></thead>
+            <thead><tr><th>Name</th><th>Type</th>{has("key") ? <th>Key</th> : null}{has("notNull") ? <th>Null</th> : null}{has("default") ? <th>Default</th> : null}{has("link") ? <th>From</th> : null}</tr></thead>
             <tbody>
               {info.columns.map((column) => (
                 <tr key={column.name}>
-                  <th scope="row">{column.name}</th>
+                  <th scope="row"><span className="bbmd-db-name">{((icon) => (icon ? <Icon name={icon} /> : <i />))(iconOfColumn(column))}{column.name}</span></th>
                   <td className="bbmd-db-type">{column.type.toLowerCase() || <em>any</em>}{column.generated ? <small> generated, {column.generated}</small> : null}</td>
-                  <td>{column.key ? `primary${info.columns.filter(({ key }) => key).length > 1 ? `, ${column.key}` : ""}` : ""}</td>
-                  <td>{column.notNull ? "no" : ""}</td>
-                  <td className="bbmd-db-type">{column.default}</td>
-                  <td>{column.link ? <>{to(column.link.table)}.{column.link.column}</> : ""}</td>
+                  {has("key") ? <td>{column.key ? <span className="bbmd-db-key">primary{info.columns.filter(({ key }) => key).length > 1 ? `, ${column.key}` : ""}</span> : ""}</td> : null}
+                  {has("notNull") ? <td>{column.notNull ? "no" : ""}</td> : null}
+                  {has("default") ? <td className="bbmd-db-type">{column.default}</td> : null}
+                  {has("link") ? <td>{column.link ? <>{to(column.link.table)}.{column.link.column}</> : ""}</td> : null}
                 </tr>
               ))}
             </tbody>

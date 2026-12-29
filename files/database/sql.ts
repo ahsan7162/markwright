@@ -125,3 +125,18 @@ export function completionsAt(text: string, at: number, tables: Readonly<Record<
   const items = like(wantsTable ? tableNames : [...used.flatMap(columnsOf), ...tableNames, ...(begins ? WORDS.map((label): Completion => ({ label, insert: label, note: "" })) : []), ...(begins ? FUNCTIONS.map((label): Completion => ({ label, insert: `${label}(`, note: "function" })) : [])]);
   return items.length ? { from: start, items } : null;
 }
+
+/** Queries to begin with, from the tables there are: one that looks, one that joins, and one that counts. */
+export function startersFor(tables: Readonly<Record<string, TableInfo>>): { label: string; icon: "table" | "link" | "sum"; sql: string }[] {
+  const names = Object.keys(tables).filter((name) => !name.startsWith("sqlite_"));
+  const linked = names.flatMap((name) => tables[name]!.links.filter(({ table, columns, to }) => table !== name && tables[table] && to.length === columns.length && to.every(Boolean)).map((link) => ({ name, ...link })))[0];
+  const first = linked?.table ?? names[0];
+  if (!first) return [];
+  const at = (table: string, column: string) => `${nameInSql(table)}.${nameInSql(column)}`;
+  return [
+    { label: `Look at ${first}`, icon: "table", sql: `SELECT *\nFROM ${nameInSql(first)}\nLIMIT 100;` },
+    ...(linked ? [{ label: `Join ${linked.name} and ${linked.table}`, icon: "link" as const, sql: `SELECT *\nFROM ${nameInSql(linked.name)}\nJOIN ${nameInSql(linked.table)} ON ${linked.columns.map((column, i) => `${at(linked.table, linked.to[i]!)} = ${at(linked.name, column)}`).join(" AND ")}\nLIMIT 100;` }] : []),
+    // Counting many tables could take long.
+    ...(names.length <= 12 ? [{ label: "Count the rows of each table", icon: "sum" as const, sql: `${names.map((name) => `SELECT '${name.replace(/'/g, "''")}' AS name, count(*) AS rows FROM ${nameInSql(name)}`).join("\nUNION ALL ")};` }] : []),
+  ];
+}
