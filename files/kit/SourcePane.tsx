@@ -158,10 +158,17 @@ export function SourcePane(props: SourcePaneProps) {
     return () => void marksOf()?.delete("bbmd-found");
   }, [paint]);
 
+  const selected = () => {
+    const { value, selectionStart: at, selectionEnd } = area.current!;
+    kept.keep({ caret: at });
+    setPlace({ line: lineOf(value, at) + 1, column: at - value.lastIndexOf("\n", at - 1), selected: selectionEnd - at });
+  };
   const reveal = (from: number, to: number, focus = true) => {
     const field = area.current!;
     if (focus) field.focus({ preventScroll: true });
     field.setSelectionRange(from, to);
+    // React doesn't tell of a selection that a script made.
+    selected();
     const scroller = field.closest<HTMLElement>(".bbmd-source-scroll")!;
     const line = lineOf(field.value, from);
     const row = scroller.dataset.wraps ? (drawn.current?.box.children[line] as HTMLElement | undefined)?.offsetTop : undefined;
@@ -406,12 +413,7 @@ export function SourcePane(props: SourcePaneProps) {
           }} />
         </div>
       ) : null}
-      <div className="bbmd-pane-body" hidden={listed} onSelect={() => {
-        const { value, selectionStart, selectionEnd } = area.current!;
-        const at = selectionStart;
-        kept.keep({ caret: at });
-        setPlace({ line: lineOf(value, at) + 1, column: at - value.lastIndexOf("\n", at - 1), selected: selectionEnd - selectionStart });
-      }}>
+      <div className="bbmd-pane-body" hidden={listed} onSelect={selected}>
         <SourceEditor text={props.text} writer={writer} onDirty={props.onDirty} beside={props.beside ?? false} plain={{
           label: props.label,
           syntax: props.syntax,
