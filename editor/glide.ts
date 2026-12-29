@@ -6,6 +6,7 @@ import { useLayoutEffect, useRef, type RefObject } from "react";
 export function glideTo(mark: HTMLElement, to: HTMLElement | null) {
   const { style } = mark;
   if (!to) return void (style.opacity = "0");
+  mark.toggleAttribute("data-danger", to.classList.contains("bbmd-danger"));
   const first = style.opacity !== "1";
   if (first) style.transition = "none";
   Object.assign(style, { translate: `${to.offsetLeft}px ${to.offsetTop}px`, width: `${to.offsetWidth}px`, height: `${to.offsetHeight}px`, opacity: "1" });

@@ -258,7 +258,7 @@ export function Chart({ data, width, height, palette, textColor = "#595959" }: {
         const middle = r0 ? (r0 + r1) / 2 : r1 * 0.66;
         drawn.push(
           <g key={`${ring}-${i}`}>
-            <path d={path} fill={pointColor(series, i)} stroke="#fff" strokeWidth={whole ? 0 : 1}><title>{`${series.categories[i] || i + 1}: ${shownNumber(series.values[i]!, data.format)} (${Math.round(share * 1000) / 10}%)`}</title></path>
+            <path className="bbmd-point" d={path} fill={pointColor(series, i)} stroke="#fff" strokeWidth={whole ? 0 : 1}><title>{`${series.categories[i] || i + 1}: ${shownNumber(series.values[i]!, data.format)} (${Math.round(share * 1000) / 10}%)`}</title></path>
             {data.labels && share > 0.03 ? text(cx + middle * Math.sin(half), cy - middle * Math.cos(half) + size * 0.35, data.labels === "percent" ? `${Math.round(share * 100)}%` : shownNumber(series.values[i]!, data.format), { textAnchor: "middle", fill: "#fff", fontWeight: 600, pointerEvents: "none" }) : null}
           </g>,
         );
@@ -373,7 +373,7 @@ export function Chart({ data, width, height, palette, textColor = "#595959" }: {
         const [a, b] = [y(point[0]), y(point[1])];
         const across = middleOf(i) + (lying ? -1 : 1) * ((row - (side - 1) / 2) * thick) - thick / 2;
         const [low, length] = [Math.min(a, b), Math.abs(a - b)];
-        drawn.push(<rect key={`${index}-${i}`} x={lying ? low : across} y={lying ? across : low} width={lying ? length : thick * 0.94} height={lying ? thick * 0.94 : length} fill={series.pointColors?.[i] ?? color}>{tip(i)}</rect>);
+        drawn.push(<rect className="bbmd-point" key={`${index}-${i}`} x={lying ? low : across} y={lying ? across : low} width={lying ? length : thick * 0.94} height={lying ? thick * 0.94 : length} fill={series.pointColors?.[i] ?? color}>{tip(i)}</rect>);
         drawn.push(lying ? beside(i, b + size * 1.4, across + thick / 2 + size * 0.35, `l${index}-${i}`) : beside(i, across + thick / 2, stacked ? (a + b) / 2 + size * 0.35 : b - size * 0.4, `l${index}-${i}`));
       });
       return;
@@ -392,14 +392,14 @@ export function Chart({ data, width, height, palette, textColor = "#595959" }: {
       const [px, py] = [place(i), y(point[1])];
       line += `${open ? "L" : "M"}${px.toFixed(1)} ${py.toFixed(1)}`;
       open = true;
-      if (kind !== "area" && points.length / step <= 200) dots.push(<circle key={`${index}-${i}`} cx={px} cy={py} r={size * 0.28} fill={series.pointColors?.[i] ?? color}>{tip(i)}</circle>, beside(i, px, py - size * 0.6, `l${index}-${i}`));
+      if (kind !== "area" && points.length / step <= 200) dots.push(<circle className="bbmd-point" key={`${index}-${i}`} cx={px} cy={py} r={size * 0.28} fill={series.pointColors?.[i] ?? color}>{tip(i)}</circle>, beside(i, px, py - size * 0.6, `l${index}-${i}`));
     }
     if (kind === "area") {
       const shown = points.map((point, i) => ({ point: point ?? ([0, 0] as [number, number]), i })).filter(({ i }) => i % step === 0);
       const edge = (from: 0 | 1) => shown.map(({ point, i }) => `${place(i).toFixed(1)} ${y(point[from]).toFixed(1)}`);
-      drawn.push(<path key={index} d={`M${[...edge(1), ...edge(0).reverse()].join("L")}Z`} fill={color} fillOpacity={stacked ? 1 : 0.8}><title>{series.name}</title></path>);
+      drawn.push(<path className="bbmd-point" key={index} d={`M${[...edge(1), ...edge(0).reverse()].join("L")}Z`} fill={color} fillOpacity={stacked ? 1 : 0.8}><title>{series.name}</title></path>);
     } else {
-      if (!series.noLine) drawn.push(<path key={`line${index}`} d={line} fill="none" stroke={color} strokeWidth={Math.max(1.5, size * 0.2)} strokeLinejoin="round" strokeLinecap="round"><title>{series.name}</title></path>);
+      if (!series.noLine) drawn.push(<path className="bbmd-point" key={`line${index}`} d={line} fill="none" stroke={color} strokeWidth={Math.max(1.5, size * 0.2)} strokeLinejoin="round" strokeLinecap="round"><title>{series.name}</title></path>);
       drawn.push(...dots);
     }
   });

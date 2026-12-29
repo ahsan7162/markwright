@@ -103,8 +103,10 @@
 .bbmd-object:hover:not([data-chosen]) { border-color: color-mix(in srgb, var(--primary) 50%, transparent); }
 [data-arriving] .bbmd-object[data-kind="chart"] > svg { animation: bbmd-write 700ms var(--bbmd-ease) 120ms backwards; }
 /* What the pointer is on stands out of the rest. */
-.bbmd-object > svg :is(rect, path, circle):has(> title) { transition: opacity var(--bbmd-fast); }
-@media (hover: hover) { .bbmd-object > svg:has(> * > title):has(:hover > title) :is(rect, path, circle):has(> title):not(:hover) { opacity: 0.35; } }
+/* Only its points feel the pointer, so the drawing is hovered when one of them is. `:has` would say it too, but slows down scrolling. */
+.bbmd-object > svg { pointer-events: none; }
+.bbmd-point { pointer-events: auto; transition: opacity var(--bbmd-fast); }
+@media (hover: hover) { .bbmd-object > svg:hover .bbmd-point:not(:hover) { opacity: 0.35; } }
 .bbmd-object[data-kind="image"], .bbmd-object[data-kind="other"] { border-color: transparent; background: none; }
 .bbmd-object > :is(svg, img) { display: block; width: 100%; height: 100%; }
 .bbmd-object[data-chosen] { box-shadow: 0 0 0 2px var(--primary); }
