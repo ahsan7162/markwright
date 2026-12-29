@@ -78,7 +78,7 @@ Markwright the default for Markdown, see [Choosing the default opener](#choosing
   address behind `[text](address)` is not searched. A bare address such as `https://a.dev` is, and
   the link follows it.
   Outside the document and in chat cards, ⌘F opens bb's own find.
-- **Find a tool:** ⌘/ or the magnifier in the header. Type what you want to do, such as "table" or "heading 2", and
+- **Find a tool:** ⌘/ or the wrench in the header. Type what you want to do, such as "table" or "heading 2", and
   press Enter. It shows the shortcut of each tool, too, and works in the editors for other files as well.
 - **Word count:** the toolbar (under **⋯** in a narrow panel) shows how many words the document has and how long it takes to read, at 200
   words a minute. Select text to see the same for that part. Code counts; diagrams, HTML tags, the
@@ -272,15 +272,16 @@ animations don't play.
 ### Text and logs
 
 - **Tools for lines:** sort, move, duplicate, remove repeated or empty ones, and go to a line
-- **Logs:** errors and warnings are counted and coloured, F8 goes to the next one, and **Follow** stays at the end as the log grows
+- **Logs:** errors and warnings are counted and coloured, F8 goes to the next one, and **Follow** stays at the end as the log grows.
+  Marks at the right edge show where they are in the whole log: press one to go there
 - **Only these** in Find shows just the lines that match
 
 ### SQLite databases
 
 - **Data:** sort, filter, find in any column, follow a link to another table, and see a long value, picture or JSON in full.
-  Choose cells to see their sum and average
-- **Structure:** columns, indexes, links between tables, triggers, and a diagram
-- **SQL:** colours, names completed as you type, the query plan, and a **Stop** button. ⌘Enter runs the statement you are in,
+  Choose cells to see their sum and average, and press a number to copy it. The picture before a column's name says what it holds
+- **Structure:** columns, indexes, links between tables, triggers, and a diagram. Point at a table there to see only what it is linked to
+- **SQL:** a few queries for your own tables to begin with, colours, names completed as you type, the query plan, and a **Stop** button. ⌘Enter runs the statement you are in,
   ⌘⇧Enter all. Sort and filter the result, and export it to CSV or JSON
 
 A database is only ever read: a query can't change it or reach another file. A table with millions of rows opens at once.
