@@ -75,7 +75,7 @@ export function registerCheck(bb: BbPluginApi) {
         const more = lines.length > MAX_LINES ? ` and ${lines.length - MAX_LINES} more` : "";
         return `- ${name}: line${lines.length > 1 ? "s" : ""} ${lines.slice(0, MAX_LINES).join(", ")}${more}\n`;
       });
-      const rest = parts.length ? "These parts show as source, and a save keeps them as they are. Fine to leave, unless the user has to edit them:\n" : "";
+      const rest = parts.length ? "These parts can't be edited visually, and a save keeps them as they are. Fine to leave, unless the user has to edit them:\n" : "";
       return { exitCode: 0, stdout: `${path} opens for visual editing.\n${rest}${parts.join("")}` };
     },
   });

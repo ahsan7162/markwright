@@ -3,7 +3,7 @@ import { Fragment, type Node as PMNode } from "@tiptap/pm/model";
 import { describe, expect, it } from "vitest";
 import { contentNodes, MAX_RICH_BYTES, openDocument, saveDocument, sharedCodec, type Baseline } from "../fidelity/document";
 import { splitFile } from "../fidelity/text";
-import { typeAtEnd } from "./edit";
+import { after, edit, typeAfter, typeAtEnd } from "./edit";
 
 const dir = `${process.cwd()}/test/corpus/`;
 const files = readdirSync(dir).filter((name) => name.endsWith(".md")).sort();
@@ -200,6 +200,27 @@ describe("constructs", () => {
     list[heading] = list[heading]!.type.create(list[heading]!.attrs, codec.schema.text("Renamed project"));
     const out = saveDocument(withChildren(doc, list), baseline);
     expect(out).toBe(read("synth-html.md").replace("# Project", "# Renamed project"));
+  });
+
+  it.each([
+    ["a picture with a > in its text", '<a href="https://a.dev"><img src="a.svg" alt="A > B"></a>', "paragraph"],
+    ["a linked picture", '<a href="https://a.dev"><img src="a.svg" alt="A"></a>', "rawHtmlBlock"],
+    ["pictures on lines of their own", '<a href="x"><img src="a.svg"></a>\n<img src="b.svg">&nbsp;<IMG src="c.svg" />', "rawHtmlBlock"],
+    ["a picture in a quote", '> <b><img src="a.svg"></b>', "blockquote"],
+    ["a picture with words", '<a href="x"><img src="a.svg"></a> Docs', "paragraph"],
+    ["words in tags", "<b>Docs</b>", "paragraph"],
+    ["addresses", "<https://a.dev> <me@a.dev>", "paragraph"],
+  ])("reads %s, %s, as a %s, and an edit below keeps it", (_, block, type) => {
+    const opened = openDocument(`${block}\n\nEnd\n`);
+    if (!opened.ok) throw new Error(opened.reason);
+    expect(opened.doc.child(0).type.name).toBe(type);
+    expect(typeAfter(`${block}\n\nEnd\n`, "End", "!")).toBe(`${block}\n\nEnd!\n`);
+  });
+
+  it("saves a linked picture whose words are deleted", () => {
+    const picture = '<a href="x"><img src="a.svg"></a>';
+    expect(edit(`${picture} Docs\n\nEnd\n`, (tr, doc) => tr.delete(after(doc, "Docs") - 5, after(doc, "Docs")))).toBe(`${picture}\n\nEnd\n`);
+    expect(edit("Docs\n", (tr, doc) => tr.insert(after(doc, "Docs"), codec.schema.text(picture)).delete(1, 5))).toBe('\\<a href="x">\\<img src="a.svg">\\</a>\n');
   });
 
   it.each([

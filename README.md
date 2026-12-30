@@ -59,7 +59,7 @@ More in [Saving and history](docs/saving.md).
 
 ## Good to know
 
-- Raw HTML in Markdown shows as source.
+- Raw HTML in Markdown is shown as it looks, without images from the internet. You edit it in the source.
 - Pivot tables, macros, SmartArt and equations stay in Office files, but can't be edited.
 - The older `.doc`, `.xls` and `.ppt` aren't opened, and neither is a file with a password.
 

@@ -57,7 +57,7 @@ describe("bb markwright check", () => {
       0,
       [
         "/repo/docs/a.md opens for visual editing.",
-        "These parts show as source, and a save keeps them as they are. Fine to leave, unless the user has to edit them:",
+        "These parts can't be edited visually, and a save keeps them as they are. Fine to leave, unless the user has to edit them:",
         "- raw HTML: lines 5, 9",
         "",
       ].join("\n"),

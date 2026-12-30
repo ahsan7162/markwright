@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent } from "@testing-library/react";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import type { Editor } from "@tiptap/core";
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanHtml, sealedPage, showsSomething } from "../editor/html";
+import { cleanHtml, sealedPage } from "../editor/html";
 import { embedImages, pageOf, toHtml, wordFile } from "../opener/export-file";
 
 Element.prototype.scrollIntoView = () => {};
@@ -20,14 +20,23 @@ describe("HTML of a file", () => {
   });
 
   it("is sealed: only the project's own images load, by their full address, and no link leads out", () => {
-    const page = sealedPage(BAD, (src) => (src === "logo.png" ? "http://127.0.0.1/p/a;b/logo.png" : src));
+    const page = sealedPage(BAD, (src) => (src === "logo.png" ? "http://127.0.0.1/p/a;b/logo.png" : src))!;
     expect(page).not.toMatch(/spy\.dev|a\.dev|<script|<iframe|refresh|onerror|href=/);
     const policy = new DOMParser().parseFromString(page, "text/html").querySelector("meta")!.content;
     expect(policy).toBe("default-src 'none'; style-src 'unsafe-inline'; img-src data: http://127.0.0.1/p/a%3bb/logo.png");
   });
 
-  it("shows nothing for a comment", () => {
-    expect(["<!-- x -->", "<script>x</script>", "<br>", "<p>a</p>", '<img src="a.png">'].map(showsSomething)).toEqual([false, false, false, true, true]);
+  it("has the project's picture for each size and theme, opens what is folded, and says which images are missing", () => {
+    const html = '<picture><source media="(prefers-color-scheme: dark)" srcset="d.svg 1x, https://spy.dev/d.svg 2x"><source srcset="https://spy.dev/e.svg"><img src="l.svg" alt="L"></picture><details><img src="https://spy.dev/a.png"></details>';
+    const page = sealedPage(html, (src) => (src.startsWith("https:") ? src : `http://127.0.0.1/p/${src}`))!;
+    expect(page).toContain('srcset="http://127.0.0.1/p/d.svg 1x"><source><img src="http://127.0.0.1/p/l.svg" alt="L">');
+    expect(page).toContain('<details open=""><img alt="Image not loaded"></details>');
+    expect(page).toContain("img-src data: http://127.0.0.1/p/d.svg http://127.0.0.1/p/l.svg");
+    expect(page).not.toContain("spy.dev");
+  });
+
+  it("is nothing without words or an image that can load", () => {
+    expect(["<!-- x -->", "<script>x</script>", "<br>", "<table>", '<a href="x"><img src="https://spy.dev/a.png"></a>', "<p>a</p>", '<img src="a.png">', '<img src="https://spy.dev/a.png" alt="Build">'].map((html) => sealedPage(html, (src) => (src === "a.png" ? "http://127.0.0.1/a.png" : src)) !== null)).toEqual([false, false, false, false, false, true, true, true]);
   });
 });
 
@@ -66,7 +75,7 @@ describe("the document as HTML", () => {
   });
 });
 
-it("previews an HTML block when asked, and exports from the panel", async () => {
+it("shows an HTML block as it looks, its code when asked, and exports from the panel", async () => {
   const content = '# Two T\n\n<p align="center">Hi</p>\n\n<!-- no -->\n\nEnd\n';
   const app = await loadPluginApp(() => import("../app"));
   const copied: object[] = [];
@@ -78,15 +87,16 @@ it("previews an HTML block when asked, and exports from the panel", async () => 
   const view = renderSlot(app.fileOpeners[0]!, { path: "a.md", source: { kind: "workspace", environmentId: "env_1", threadId: null, projectId: null }, Original: () => <p>BB PREVIEW</p>, experimental_lineRange: null }, { sdk: sdk as never, experimental_copyToClipboard: async (content: object) => (copied.push(content), true) } as never);
   const dom = (await view.findByLabelText("Document")) as HTMLElement & { editor: Editor };
   await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
-  expect(dom.querySelector("iframe")).toBeNull();
-  const buttons = view.getAllByRole("button", { name: "Preview" });
-  expect(buttons.length).toBe(1);
-  fireEvent.click(buttons[0]!);
-  const frame = dom.querySelector("iframe")!;
-  expect([frame.getAttribute("sandbox"), frame.srcdoc.includes("Hi")]).toEqual(["", true]);
+  const frames = dom.querySelectorAll("iframe");
+  expect(frames.length).toBe(1);
+  expect([frames[0]!.getAttribute("sandbox"), frames[0]!.srcdoc.includes("Hi")]).toEqual(["allow-same-origin", true]); // never "allow-scripts"
+  const codes = () => Array.from(dom.querySelectorAll("pre")).filter((pre) => !pre.hidden).map((pre) => pre.textContent);
+  expect(codes()).toEqual(["<!-- no -->"]);
+  fireEvent.click(view.getByRole("button", { name: "Show code", expanded: false }));
+  expect(codes()).toEqual(['<p align="center">Hi</p>', "<!-- no -->"]);
   expect(dom.editor.state.doc.childCount).toBe(4);
-  fireEvent.click(view.getByRole("button", { name: "Hide preview" }));
-  expect(dom.querySelector("iframe")).toBeNull();
+  fireEvent.click(view.getByRole("button", { name: "Hide code", expanded: true }));
+  expect(codes()).toEqual(["<!-- no -->"]);
 
   fireEvent.click(view.getByRole("button", { name: "Export" }));
   act(() => void dom.editor.commands.setTextSelection({ from: 1, to: 3 }));

@@ -42,7 +42,7 @@ What an editor doesn't show, such as macros, stays in the file as it is.
 
 ## What it can't edit visually
 
-Raw HTML, and code in MDX, show as source and are saved exactly as they are. In a file over 4 MB you edit one section at a time. A file the editor can't save back exactly opens in bb's normal preview, with the reason.
+Blocks of raw HTML are shown as they look, without images from the internet. HTML inside a line, and code in MDX, show as source. All of it is saved exactly as it is. In a file over 4 MB you edit one section at a time. A file the editor can't save back exactly opens in bb's normal preview, with the reason.
 
 In Office files, pivot tables, SmartArt, equations and the numbers of charts in slides are kept, but can't be edited. The older `.doc`, `.xls` and `.ppt` aren't opened.
 

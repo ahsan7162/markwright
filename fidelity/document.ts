@@ -21,7 +21,7 @@ import { contextOf } from "./context";
 import { continuesList, mayContinue, mergeBlock, type LexToken, type MergeTools } from "./merge";
 import { inFileStyle, plain, withoutStyle } from "./style";
 import { joinFile, splitFile, type FileParts } from "./text";
-import { writable } from "./writable";
+import { asHtmlBlock, writable } from "./writable";
 
 export const MAX_RICH_BYTES = 4 * 1024 * 1024;
 
@@ -231,7 +231,7 @@ export function contentNodes(doc: PMNode): PMNode[] {
       emptyLine = true;
       return;
     }
-    const next = writable(node);
+    const next = asHtmlBlock(writable(node));
     const above = nodes[nodes.length - 1];
     if (joins(above, next, emptyLine)) nodes[nodes.length - 1] = above!.copy(above!.content.append(next.content));
     else nodes.push(next);

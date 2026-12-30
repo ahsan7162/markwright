@@ -12,34 +12,55 @@ export function cleanHtml(html: string): HTMLElement {
   return body;
 }
 
-/** There is something to see. */
-export const showsSomething = (html: string) => {
-  const body = cleanHtml(html);
-  return !!body.textContent?.trim() || body.querySelector("img, svg, hr, table, video, picture") !== null;
-};
+// Like the document around it, in dark and in light, and like GitHub where that has a look of its own.
+const LOOK =
+  ":root{color-scheme:light dark}body{margin:0;display:flow-root;font:15px/1.7 system-ui,sans-serif;overflow-wrap:anywhere}body>:first-child{margin-top:0}body>:last-child{margin-bottom:0}" +
+  "img{max-width:100%}a{color:LinkText}pre{white-space:pre-wrap}table{border-collapse:collapse}th,td{padding:6px 13px;border:1px solid #8886}";
+
+const NOT_LOADED = "Image not loaded";
 
 /**
- * A page for a frame that may do nothing (`sandbox=""`). It loads only the images of this project: whoever wrote
- * the file must not see that it was opened. A link would open in the frame, so there are none.
+ * A page for a frame that runs no scripts. It loads only the images of this project: whoever wrote
+ * the file must not see that it was opened. A link would open in the frame, so there are none. Null: there is nothing to see in it.
  */
-export function sealedPage(html: string, imageSrc: (src: string) => string): string {
+export function sealedPage(html: string, imageSrc: (src: string) => string): string | null {
   const body = cleanHtml(html);
   const images: string[] = [];
+  /** The full address of an image of this project. */
+  const own = (src: string): string | null => {
+    const shown = imageSrc(src);
+    if (shown === src) return null;
+    const { href } = new URL(shown, document.baseURI);
+    images.push(href.replace(/[;,\s']/g, (sign) => `%${sign.charCodeAt(0).toString(16)}`));
+    return href;
+  };
   for (const element of Array.from(body.querySelectorAll("*"))) {
-    for (const name of ["href", "xlink:href", "action", "background", "poster", "srcset", "target"]) element.removeAttribute(name);
+    for (const name of ["href", "xlink:href", "action", "background", "poster", "target"]) element.removeAttribute(name);
+    if (element.localName === "details") element.setAttribute("open", ""); // the frame takes no clicks
+    const srcset = element.getAttribute("srcset");
+    if (srcset !== null) {
+      // `a.png 2x, b.png 600w`: a picture for each size, or for dark and light
+      const sizes = srcset.split(/,\s+/).flatMap((entry) => {
+        const [src = "", ...size] = entry.trim().split(/\s+/);
+        const href = src && own(src);
+        return href ? [[href, ...size].join(" ")] : [];
+      });
+      if (sizes.length) element.setAttribute("srcset", sizes.join(", "));
+      else element.removeAttribute("srcset");
+    }
     const src = element.getAttribute("src");
     if (src === null || /^data:image\//i.test(src)) continue;
-    const shown = element.localName === "img" ? imageSrc(src) : src;
-    if (shown === src) element.removeAttribute("src");
+    const href = element.localName === "img" ? own(src) : null;
+    if (href) element.setAttribute("src", href);
     else {
-      const { href } = new URL(shown, document.baseURI);
-      element.setAttribute("src", href);
-      images.push(href.replace(/[;,\s']/g, (sign) => `%${sign.charCodeAt(0).toString(16)}`));
+      element.removeAttribute("src");
+      if (!element.getAttribute("alt")) element.setAttribute("alt", NOT_LOADED);
     }
   }
+  if (!body.textContent?.trim() && !body.querySelector(`svg, hr, img:not([alt="${NOT_LOADED}"])`)) return null;
   const allowed = `default-src 'none'; style-src 'unsafe-inline'; img-src data: ${[...new Set(images)].join(" ")}`;
   const head = document.createElement("meta");
   head.httpEquiv = "Content-Security-Policy";
   head.content = allowed;
-  return `<!doctype html><html><head>${head.outerHTML}<style>:root{color-scheme:light;background:#fff}body{margin:8px;font:14px/1.6 system-ui,sans-serif;overflow-wrap:anywhere}img{max-width:100%}</style></head>${body.outerHTML}</html>`;
+  return `<!doctype html><html><head>${head.outerHTML}<style>${LOOK}</style></head>${body.outerHTML}</html>`;
 }

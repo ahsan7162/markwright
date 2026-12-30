@@ -1,6 +1,7 @@
 // Line breaks and bold spaces the editor can hold but Markdown can't, changed to ones it can. Shift+Enter
 // at the end of a paragraph, twice in a row, or in a table cell has no Markdown form of its
 // own: the save then failed its read-back check, and the whole file was rewritten.
+import { isHtmlPicture } from "../editor/marked";
 import { mdxSchemas } from "../editor/mdx";
 import { Fragment, type Mark, type Node as PMNode } from "@tiptap/pm/model";
 import { sameMarks } from "./style";
@@ -103,6 +104,14 @@ function convert(node: PMNode): PMNode {
   }
   const content = Fragment.from(next);
   return content.eq(node.content) ? node : node.copy(content);
+}
+
+/** A paragraph left with only the tags of a picture, once the words beside them are deleted, reads back as a block of HTML. */
+export function asHtmlBlock(node: PMNode): PMNode {
+  if (node.type.name !== "paragraph" || mdxSchemas.has(node.type.schema)) return node;
+  const pieces = childrenOf(node).map((child) => (child.marks.length ? null : child.isText ? (child.text!.trim() ? null : child.text!) : (child.attrs.raw as string | undefined) ?? null));
+  const raw = pieces.includes(null) ? "" : pieces.join("").trim();
+  return isHtmlPicture(raw) ? node.type.schema.nodes.rawHtmlBlock!.create({ raw }) : node;
 }
 
 // Nodes never change, so what they become never does either.

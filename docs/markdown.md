@@ -109,8 +109,8 @@ line below the header in the file.
   one: joined lines, icons, bold folders. You edit its text as before, and the file keeps it as it is. Diagrams
   and trees of decisions, which have the same lines, stay plain code, and so does a tree with a line that is
   no file or folder.
-- **HTML preview:** a block of raw HTML has a **Preview** button. It shows the HTML in a sealed frame: no scripts, no links,
-  and nothing from the internet, only images of the project.
+- **HTML** such as `<p align="center">`, `<table>`, `<picture>` or a linked `<img>` on a line of its own is shown as it looks. It is in
+  a sealed frame: no scripts, no links, and nothing from the internet, only images of the project. **Show code** shows its source.
 
 ## Checklists and status
 
@@ -216,8 +216,8 @@ and formulas come as their source.
 ## What it can't edit visually
 
 Some Markdown has no visual form here, or would change if the editor wrote it back.
-Those pieces are shown as source and saved byte-for-byte, and you can edit everything
-around them. To change one, switch to **Source**:
+Those pieces are saved byte-for-byte, and you can edit everything
+around them. Except for blocks of HTML, they are shown as source. To change one, switch to **Source**:
 
 - raw HTML (`<p align>`, `<img width>`, comments), and capitalised tags such as `<Note>`. Of `<kbd>`, `<sup>`,
   `<sub>` and `<mark>` only what can't be shown exactly, such as two keys side by side

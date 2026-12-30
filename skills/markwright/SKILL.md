@@ -27,8 +27,9 @@ file on disk stays plain Markdown, and a save rewrites only the blocks they chan
 - YAML front matter at the top is shown as a form.
 - Footnotes (`[^1]` and `[^1]: …`), reference-style links (`[text][ref]` and `[ref]: url`), and math as `$x_1$` or
   `$$ … $$`.
-- Raw HTML is kept byte-for-byte but shown as source, not rendered.
-- In MDX, so are tags on lines of their own, `import` and `export` lines and `{code}`.
+- Raw HTML is kept byte-for-byte. A block of it (`<p align>`, `<table>`, `<picture>`), and a line of only tags with an
+  `<img>` in them, is shown as it looks, with images of the project only. The user edits it in the source.
+- Tags inside a line of text are shown as source. In MDX, so are tags on lines of their own, `import` and `export` lines and `{code}`.
 
 ## Syntax that turns rich editing off for the whole file
 

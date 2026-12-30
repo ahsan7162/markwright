@@ -135,6 +135,19 @@ class MarkwrightTokenizer extends Tokenizer {
   }
 }
 
+const HTML_PICTURE = /^(?=[^]*<img[\s/])(?:\s|&\w+;|<\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?\/?>)+$/i;
+/** Text that is only tags with a picture in them, such as `<a href="…"><img …></a>`. */
+export const isHtmlPicture = (text: string) => HTML_PICTURE.test(text);
+
+/** To Markdown a line of only tags can be a paragraph. With a picture in it, it is read as a block of HTML, which is shown as it looks. */
+class HtmlTokenizer extends MarkwrightTokenizer {
+  override paragraph(src: string) {
+    const token = super.paragraph(src);
+    if (!token || !isHtmlPicture(token.raw)) return token;
+    return { type: "html", block: true, pre: false, raw: token.raw, text: token.raw } satisfies Tokens.HTML as unknown as Tokens.Paragraph;
+  }
+}
+
 /** Markdown as MDX reads it: tags and code on lines of their own end any block, and there is no HTML and no code by indentation. */
 class MdxTokenizer extends MarkwrightTokenizer {
   private toCode<T extends Token>(src: string, read: (src: string) => T | undefined, maxIndent?: number): T | undefined {
@@ -217,7 +230,7 @@ export function createMarked({ mdx = false } = {}): Marked {
     constructor(options?: MarkedOptions) {
       // A tokenizer works for the lexer made last, so with a shared one the lexers that only
       // try something out would take over the one that reads.
-      super({ ...(options ?? marked.defaults), tokenizer: mdx ? new MdxTokenizer() : new MarkwrightTokenizer() });
+      super({ ...(options ?? marked.defaults), tokenizer: mdx ? new MdxTokenizer() : new HtmlTokenizer() });
       const scope = scopes.get(marked);
       if (!scope || scope.taken) return;
       scope.taken = true;
