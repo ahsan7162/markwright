@@ -9,7 +9,7 @@
   },
   "bb": {
     "name": "Markwright",
-    "description": "Open .md files as a rich document, with no Markdown syntax: type / for tables, checklists, Mermaid diagrams and templates. Also edits sheets, Word documents, presentations, JSON and text, and shows SQLite databases. Saves change only what you edited and never overwrite an agent's change.",
+    "description": "Edit Markdown, sheets, Word documents and slides beside your agent, and see or undo what it changed. Opens Excel files, PowerPoint presentations, CSV, JSON, logs and SQLite databases, too. Review an agent's suggestions, insert tables and Mermaid diagrams, and check AGENTS.md. A save changes only what you edited.",
     "branding": {
       "icon": "FileText"
     },
@@ -73,7 +73,7 @@
     "vaul": "^1.1.2",
     "vitest": "3.2.7"
   },
-  "description": "Edit Markdown files like a Word or Notion document, with a / menu, tables, Mermaid diagrams, callouts and templates. Saves change only the blocks you edited.",
+  "description": "Edit Markdown, sheets, Word documents, slides and JSON beside your agent in bb, and see or undo what it changed. A save changes only what you edited.",
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
@@ -82,16 +82,16 @@
   },
   "keywords": [
     "bb-plugin",
-    "markdown",
     "wysiwyg",
-    "editor",
-    "slash-commands",
-    "templates",
-    "mermaid",
-    "diagrams",
-    "callouts",
-    "tables",
-    "agent-docs"
+    "mdx",
+    "xlsx",
+    "spreadsheet",
+    "docx",
+    "pptx",
+    "office",
+    "markdown",
+    "diff",
+    "templates"
   ],
   "bbMarketplace": {
     "category": "file-viewers-and-editors",
